@@ -21,7 +21,9 @@ import {
   Search,
 } from 'lucide-react';
 import { OUTLETS } from '../../data/mockData';
-import { INITIAL_PRODUCTS, ProductItem } from '../../data/productHppData';
+import { useOutletStore } from '../../hooks/useOutletStore';
+import { ProductItem } from '../../data/productHppData';
+import { useProductStore } from '../../hooks/useProductStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import {
   ChannelType,
@@ -60,10 +62,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 }) => {
   const { createTransaction, finalizeDraft, normalizePhoneNumber } = useTransactionStore();
 
+  const { products } = useProductStore();
+
   // Active products filterable for sale from Produk & HPP
   const availableProducts = useMemo(() => {
-    return INITIAL_PRODUCTS.filter((p) => p.status !== 'Pre-Order');
-  }, []);
+    return products.filter((p) => p.status !== 'Pre-Order');
+  }, [products]);
 
   // 1. Order Info State
   const [channelCategory, setChannelCategory] = useState<ChannelCategory>(
@@ -87,8 +91,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     return d.toISOString().slice(0, 16);
   });
 
+  const { activeOutlets } = useOutletStore();
   const [selectedOutlet, setSelectedOutlet] = useState<string>(
-    initialDraft?.outlet || OUTLETS[1].name
+    initialDraft?.outlet || activeOutlets[0]?.name || 'Warung Pusat Rumah'
   );
   const [orderStatus, setOrderStatus] = useState<TransactionStatus>(
     initialDraft?.status === 'draft' ? 'draft' : 'selesai'
@@ -629,9 +634,19 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
               <div className="lg:col-span-7 flex flex-col gap-3">
                 {/* 1. INFORMASI PESANAN */}
                 <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">Kanal Penjualan</span>
-                    <span className="text-[11px] text-slate-400">{selectedOutlet}</span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700">Kanal & Gerai</span>
+                    <select
+                      value={selectedOutlet}
+                      onChange={(e) => setSelectedOutlet(e.target.value)}
+                      className="text-[11px] font-semibold text-[#6C47FF] bg-white border border-slate-200 rounded-lg px-2 py-0.5 focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer max-w-[200px] truncate"
+                    >
+                      {activeOutlets.map((o) => (
+                        <option key={o.id} value={o.name}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Kanal Switcher */}

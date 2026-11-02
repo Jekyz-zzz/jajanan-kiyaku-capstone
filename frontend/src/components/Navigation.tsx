@@ -142,7 +142,7 @@ export const Navigation: React.FC<NavigationProps> = ({
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
             <span className="hidden sm:inline">Kasir POS</span>
-            <span className="sm:hidden">POS</span>
+            <span className="sm:hidden">Transaksi baru</span>
           </button>
 
           {/* Notifications Bell */}
@@ -164,12 +164,8 @@ export const Navigation: React.FC<NavigationProps> = ({
                 </div>
                 <div className="mt-2 space-y-2 text-xs">
                   <div className="p-2.5 rounded-xl bg-[#FAF7FD] border border-[#E9DCF8]">
-                    <p className="font-semibold text-[#1C1635]">Stok Risoles Menipis</p>
-                    <p className="text-slate-500 text-[11px] mt-0.5">Gerai Tebet tersisa 14 porsi, proyeksi habis pukul 16:30.</p>
-                  </div>
-                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
-                    <p className="font-semibold text-slate-800">Pesanan Katering Masuk</p>
-                    <p className="text-slate-500 text-[11px] mt-0.5">85 snack box untuk Gerai Senopati (Rp 3.440.000).</p>
+                    <p className="font-semibold text-[#1C1635]">Sistem Siap Digunakan</p>
+                    <p className="text-slate-500 text-[11px] mt-0.5">Katalog menu & 4 gerai telah dikonfigurasi.</p>
                   </div>
                 </div>
               </div>

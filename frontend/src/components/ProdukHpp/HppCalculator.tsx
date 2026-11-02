@@ -115,7 +115,7 @@ export const HppCalculator: React.FC<HppCalculatorProps> = ({
 
   const handleApply = () => {
     onApplyPriceToPos(activeProductId, suggestedOfflinePrice, suggestedOnlinePrice, totalHppPerPortion);
-    setIsSuccessToast('Harga HPP dan Rekomendasi Jual berhasil disinkronkan ke Kasir POS!');
+    setIsSuccessToast('Harga jual dan HPP produk berhasil diperbarui!');
     setTimeout(() => setIsSuccessToast(null), 3000);
   };
 
@@ -179,7 +179,7 @@ export const HppCalculator: React.FC<HppCalculatorProps> = ({
                 Komposisi Resep & Bahan Baku
               </h4>
               <p className="text-[11px] text-slate-400">
-                Harga per satuan bahan otomatis tersinkron dengan master data supplier
+                Atur takaran bahan dan biaya untuk menghitung HPP per porsi
               </p>
             </div>
             <button

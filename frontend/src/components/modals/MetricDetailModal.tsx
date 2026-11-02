@@ -149,7 +149,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       channel: validChannel,
-      outlet: tx.outlet || 'Gerai Tebet Central',
+      outlet: tx.outlet || 'Warung Pusat Rumah',
       customerName: 'Pelanggan Umum',
       items: [
         {
@@ -233,7 +233,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
                   onClick={() => onPeriodChange(p.id)}
                   className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                     isSelected
-                      ? 'bg-[#1C1635] text-white shadow-xs'
+                      ? 'bg-[#6C47FF] text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 bg-slate-100/70 hover:bg-slate-100'
                   }`}
                 >
@@ -602,7 +602,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
               </div>
 
               <div className="p-4 rounded-2xl bg-white border border-slate-200/80">
-                <span className="text-xs text-slate-500 block font-medium">Plafon Anggaran</span>
+                <span className="text-xs text-slate-500 block font-medium">Batas Anggaran</span>
                 <span className="text-xl font-bold text-slate-700 tabular-nums block mt-1">
                   Rp {data.budget.toLocaleString('id-ID')}
                 </span>
@@ -617,49 +617,49 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
             </div>
 
             {/* Kategori Pengeluaran: HPP vs Kemasan vs Operasional */}
-            <div className="p-4 rounded-2xl bg-[#1C1635] text-white space-y-3">
+            <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#1C1635]">
                     Kategori Pengeluaran Usaha
                   </h4>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-500">
                     Pemisahan antara Biaya Pokok (HPP) dan Beban Operasional Dapur
                   </p>
                 </div>
-                <span className="text-[10px] bg-white/10 px-2.5 py-1 rounded-full text-white">
+                <span className="text-[10px] bg-slate-100 font-bold px-2.5 py-1 rounded-full text-slate-700">
                   3 Kategori
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
-                  <span className="text-xs text-slate-400 block font-medium">1. Bahan Baku Pokok (HPP)</span>
-                  <span className="text-lg font-bold text-[#CB98ED] tabular-nums block mt-0.5">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <span className="text-xs text-slate-500 block font-medium">1. Bahan Baku Pokok (HPP)</span>
+                  <span className="text-lg font-bold text-[#6C47FF] tabular-nums block mt-0.5">
                     Rp {data.hppAmount.toLocaleString('id-ID')}
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Porsi: <strong className="text-white">{data.hppPercent}%</strong> (Daging, Tepung, Telur, Minyak)
+                  <span className="text-[10px] text-slate-500 mt-1 block">
+                    Porsi: <strong className="text-slate-800">{data.hppPercent}%</strong> (Daging, Tepung, Telur, Minyak)
                   </span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
-                  <span className="text-xs text-slate-400 block font-medium">2. Kemasan Makanan</span>
-                  <span className="text-lg font-bold text-[#CB98ED] tabular-nums block mt-0.5">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <span className="text-xs text-slate-500 block font-medium">2. Kemasan Makanan</span>
+                  <span className="text-lg font-bold text-[#6C47FF] tabular-nums block mt-0.5">
                     Rp {data.packagingAmount.toLocaleString('id-ID')}
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Porsi: <strong className="text-white">{data.packagingPercent}%</strong> (Box, Segel, Kantong)
+                  <span className="text-[10px] text-slate-500 mt-1 block">
+                    Porsi: <strong className="text-slate-800">{data.packagingPercent}%</strong> (Box, Segel, Kantong)
                   </span>
                 </div>
 
-                <div className="p-3 rounded-xl bg-white/5 border border-white/10">
-                  <span className="text-xs text-slate-400 block font-medium">3. Utilitas & Operasional</span>
-                  <span className="text-lg font-bold text-[#CB98ED] tabular-nums block mt-0.5">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <span className="text-xs text-slate-500 block font-medium">3. Utilitas & Operasional</span>
+                  <span className="text-lg font-bold text-[#6C47FF] tabular-nums block mt-0.5">
                     Rp {data.operationalAmount.toLocaleString('id-ID')}
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Porsi: <strong className="text-white">{data.operationalPercent}%</strong> (Gas Elpiji, Listrik, Air)
+                  <span className="text-[10px] text-slate-500 mt-1 block">
+                    Porsi: <strong className="text-slate-800">{data.operationalPercent}%</strong> (Gas Elpiji, Listrik, Air)
                   </span>
                 </div>
               </div>
@@ -783,38 +783,24 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
                 Margin Laba per Menu Camilan
               </h4>
               <div className="space-y-2 text-xs">
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
-                  <div>
-                    <span className="font-bold text-slate-800 block">Risoles Smoked Beef & Ragout</span>
-                    <span className="text-[11px] text-slate-500">HPP Rp 3.200 · Harga Jual Rp 9.500</span>
+                {[
+                  { name: 'Udang Keju', desc: 'Harga jual & HPP belum diset' },
+                  { name: 'Dimsum Goreng Keju Lumer', desc: 'Harga jual & HPP belum diset' },
+                  { name: 'Takoyaki', desc: 'Harga jual & HPP belum diset' },
+                  { name: 'Seblak Prasmanan', desc: '14 Varian Topping' },
+                  { name: 'Matcha & Cokelat', desc: 'Minuman' },
+                ].map((menu, idx) => (
+                  <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
+                    <div>
+                      <span className="font-bold text-slate-800 block">{menu.name}</span>
+                      <span className="text-[11px] text-slate-500">{menu.desc}</span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs font-semibold text-slate-400 block">-</span>
+                      <span className="text-[10px] text-slate-400">Belum diset</span>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <span className="text-xs font-bold text-emerald-700 block">Margin 66.3%</span>
-                    <span className="text-[10px] text-slate-400">Target Sehat</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
-                  <div>
-                    <span className="font-bold text-slate-800 block">Cireng Crispy Bumbu Rujak Pedas</span>
-                    <span className="text-[11px] text-slate-500">HPP Rp 4.200 · Harga Jual Rp 12.000</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs font-bold text-emerald-700 block">Margin 65.0%</span>
-                    <span className="text-[10px] text-slate-400">Target Sehat</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
-                  <div>
-                    <span className="font-bold text-slate-800 block">Dimsum Ayam Udang Siomay (4 pcs)</span>
-                    <span className="text-[11px] text-slate-500">HPP Rp 5.800 · Harga Jual Rp 16.000</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="text-xs font-bold text-emerald-700 block">Margin 63.8%</span>
-                    <span className="text-[10px] text-slate-400">Target Sehat</span>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
 
@@ -873,11 +859,10 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
               </h4>
               <div className="space-y-2 text-xs">
                 {[
-                  { name: 'Gerai Tebet Central (Pusat)', record: 18500000, actual: 18500000, status: 'Klop' },
-                  { name: 'Gerai Senopati Express', record: 11200000, actual: 11200000, status: 'Klop' },
-                  { name: 'Gerai Bintaro Sektor 9', record: 6800000, actual: 6800000, status: 'Klop' },
-                  { name: 'Gerai Kelapa Gading Boulevard', record: 5200000, actual: 5200000, status: 'Klop' },
-                  { name: 'Gerai Margonda Hub (Depok)', record: 3500000, actual: 3500000, status: 'Klop' },
+                  { name: 'Warung Pusat Rumah', record: 0, actual: 0, status: 'Klop' },
+                  { name: 'CFD Kerkof — Stand 1', record: 0, actual: 0, status: 'Klop' },
+                  { name: 'CFD Kerkof — Stand 2', record: 0, actual: 0, status: 'Klop' },
+                  { name: 'CFD Jl. Ibrahim Adjie', record: 0, actual: 0, status: 'Klop' },
                 ].map((item, idx) => (
                   <div key={idx} className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50">
                     <div>

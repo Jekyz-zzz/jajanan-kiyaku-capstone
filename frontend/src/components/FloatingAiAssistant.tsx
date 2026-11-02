@@ -106,7 +106,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
             suggestedOnline: onlinePrice,
           },
           suggestions: [
-            'Berapa margin menu Risoles Mayo?',
+            'Berapa margin menu Udang Keju?',
             'Bandingkan laba online vs offline',
           ],
         };
@@ -114,17 +114,17 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: '📊 Ringkasan Penjualan Hari Ini:\n• Total Penjualan: Rp 48.750.000 (+14.2% vs kemarin)\n• Jumlah Transaksi: 1.842 pesanan\n• Kanal Terlaris: GoFood (44%) dan Dine-In Gerai Tebet (32%)\n• Jam Puncak: Pukul 12:00-14:00 (312 pesanan) dan 16:30-19:00.\n\nCatatan Operasional: Siapkan 2 staf penggorengan tambahan mulai pukul 15:30 untuk mengantisipasi lonjakan pesanan camilan sore kantor.',
+          text: '📊 Ringkasan Penjualan Hari Ini:\n• Status: Sistem siap merekam transaksi perdana\n• Total Penjualan: Rp 0\n• Jumlah Transaksi: 0 pesanan\n• Gerai Aktif: Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, CFD Jl. Ibrahim Adjie.\n\nCatatan: Mulai catat pesanan melalui tombol Tambah Transaksi di kasir POS untuk mengaktifkan grafik penjualan real-time.',
           suggestions: [
             'Estimasi stok bahan baku',
-            'Menu mana yang marginnya terendah?',
+            'Hitung harga jual dari HPP',
           ],
         };
       } else if (lower.includes('stok') || lower.includes('estimasi') || lower.includes('bahan')) {
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: '📦 Proyeksi Kebutuhan Bahan Baku Akhir Pekan (Jumat-Minggu):\n• Daging Smoked Beef: Perlu restock 45 kg (sisa gudang: 14 kg)\n• Kulit Risoles & Lumpia: Perlu 120 pack isi 50 lembar\n• Minyak Goreng Curah: Tambahkan 6 jerigen (120 liter)\n• Saus Mayo & Keju: Cukup aman untuk 3 hari ke depan.\n\n💡 Batas waktu pemesanan ke Supplier: Kamis pukul 11:00 WIB agar dikirim tepat waktu Jumat pagi.',
+          text: '📦 Manajemen Bahan Baku & Topping Seblak:\n• Bahan Utama: Udang Kupas, Keju Quick Melt, Adonan Takoyaki, & Kulit Dimsum.\n• Topping Seblak: 14 varian (Kerupuk, Makaroni, Mie, Sosis, Bakso, Dumpling, dll.)\n• Minuman: Bubuk Matcha, Cokelat, & Cup 16oz.\n\n💡 Tip: Masuk ke menu Inventaris untuk mencatat tambah stok bahan baku sebelum CFD akhir pekan.',
           suggestions: [
             'Ringkasan penjualan hari ini',
             'Hitung harga jual dari HPP',
@@ -134,7 +134,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: '⭐ Evaluasi Margin Laba Kotor Jajanan Kiyaku:\n• Laba Kotor Berjalan: Rp 30.520.000 (Margin 62.6%)\n• Target Minimum Usaha: 60.0% (Status: Sehat & Tercapai)\n• Efisiensi tertinggi diraih oleh Gerai Senopati berkat pengurangan sisa minyak goreng dengan sistem batch penggorengan bertahap.\n\nCatatan: Estimasi laba bersih setelah seluruh biaya operasional gerai adalah Rp 12.290.000 (25.2%).',
+          text: '⭐ Panduan Margin & HPP Jajanan Kiyaku:\n• Target Minimum Margin Usaha: 50% - 60%\n• Rekomendasi: Masuk ke menu Produk & HPP untuk menentukan harga jual dan resep takaran bahan baku per porsi menu.',
           suggestions: [
             'Hitung harga jual dari HPP',
             'Ringkasan penjualan hari ini',
@@ -310,7 +310,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                 <div
                   className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     m.sender === 'user'
-                      ? 'bg-[#1C1635] text-white font-medium rounded-br-xs'
+                      ? 'bg-[#6C47FF] text-white font-medium rounded-br-xs'
                       : 'bg-white border border-purple-100/80 text-slate-800 shadow-xs rounded-bl-xs'
                   }`}
                 >

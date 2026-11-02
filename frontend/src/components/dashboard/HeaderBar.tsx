@@ -26,15 +26,15 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/70 hover:bg-white border border-slate-200/60 text-slate-700 text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap"
           title="Lihat Rincian Rekonsiliasi Kas dan Laba"
         >
-          <BarChart3 className="w-4 h-4 text-[#8B63DA]" />
+          <BarChart3 className="w-4 h-4 text-[#6C47FF]" />
           <span>Rekapitulasi Kas</span>
         </button>
 
         <button
           onClick={onOpenExportModal}
-          className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl bg-white/90 hover:bg-white border border-[#CB98ED]/60 hover:border-[#8B63DA] text-[#3C21B7] text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap group"
+          className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl bg-white/90 hover:bg-white border border-[#6C47FF]/20 hover:border-[#6C47FF]/50 text-[#6C47FF] text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap group"
         >
-          <Download className="w-4 h-4 text-[#8B63DA] group-hover:translate-y-0.5 transition-transform" />
+          <Download className="w-4 h-4 text-[#6C47FF] group-hover:translate-y-0.5 transition-transform" />
           <span>Ekspor Laporan</span>
         </button>
       </div>

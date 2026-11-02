@@ -162,17 +162,30 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
                 <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/70">
                   <span className="text-[11px] text-emerald-800 block font-medium">Laba Kotor per Unit</span>
-                  <div className="flex items-baseline gap-1 mt-0.5">
-                    <span className="text-lg font-bold text-emerald-700">
-                      Rp {grossProfitFixed.toLocaleString('id-ID')}
-                    </span>
-                    <span className="text-xs font-semibold text-emerald-600">
-                      ({marginPctFixed}%)
-                    </span>
-                  </div>
-                  <span className="text-[10px] text-emerald-700/80 mt-1 block">
-                    {parseFloat(marginPctFixed) >= 50 ? 'Margin sehat di atas target 50%' : 'Margin di bawah 50%, perlu evaluasi'}
-                  </span>
+                  {product.sellingPriceOffline > 0 && product.hpp > 0 ? (
+                    <>
+                      <div className="flex items-baseline gap-1 mt-0.5">
+                        <span className="text-lg font-bold text-emerald-700">
+                          Rp {grossProfitFixed.toLocaleString('id-ID')}
+                        </span>
+                        <span className="text-xs font-semibold text-emerald-600">
+                          ({marginPctFixed}%)
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-emerald-700/80 mt-1 block">
+                        {parseFloat(marginPctFixed) >= 50 ? 'Margin sehat di atas target 50%' : 'Margin di bawah 50%, perlu evaluasi'}
+                      </span>
+                    </>
+                  ) : (
+                    <div className="mt-1">
+                      <span className="text-sm font-semibold text-slate-500 italic block">
+                        Belum diset
+                      </span>
+                      <span className="text-[10px] text-slate-400 mt-0.5 block">
+                        Harga jual atau HPP belum ditentukan
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

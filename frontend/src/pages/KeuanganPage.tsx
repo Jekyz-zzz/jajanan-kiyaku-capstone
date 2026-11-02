@@ -16,6 +16,7 @@ import {
   Download,
   CheckCircle2,
   Eye,
+  Store,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -33,6 +34,7 @@ import {
   PaymentAccountType,
   isCompletedTransaction,
 } from '../data/transactionStore';
+import { OUTLETS } from '../data/mockData';
 import { NewExpenseModal } from '../components/modals/NewExpenseModal';
 import { ExpenseDetailModal } from '../components/modals/ExpenseDetailModal';
 import { ReceiptDetailModal } from '../components/modals/ReceiptDetailModal';
@@ -64,32 +66,32 @@ const CustomChartTooltip = ({ active, payload, label }: any) => {
     const net = pemasukan - pengeluaran;
 
     return (
-      <div className="bg-[#1C1635] text-white p-3 rounded-2xl shadow-xl border border-white/10 text-xs font-jakarta min-w-[190px] pointer-events-none z-50">
-        <div className="pb-1.5 border-b border-white/10 mb-2 font-bold text-slate-200">
+      <div className="bg-white text-[#1C1635] p-3 rounded-2xl shadow-xl border border-slate-200/80 text-xs font-jakarta min-w-[190px] pointer-events-none z-50">
+        <div className="pb-1.5 border-b border-slate-100 mb-2 font-bold text-[#1C1635]">
           {label}
         </div>
         <div className="space-y-1.5 text-[11px]">
           <div className="flex items-center justify-between">
-            <span className="text-slate-400 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#8B63DA]" />
+            <span className="text-slate-500 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-[#6C47FF]" />
               Pemasukan
             </span>
-            <span className="font-bold text-[#CB98ED]">
+            <span className="font-bold text-[#6C47FF]">
               Rp {pemasukan.toLocaleString('id-ID')}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-slate-400 flex items-center gap-1.5">
+            <span className="text-slate-500 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-[#FB7185]" />
               Pengeluaran
             </span>
-            <span className="font-bold text-[#FDA4AF]">
+            <span className="font-bold text-rose-500">
               Rp {pengeluaran.toLocaleString('id-ID')}
             </span>
           </div>
-          <div className="pt-1.5 mt-1 border-t border-white/10 flex items-center justify-between font-bold">
-            <span className="text-slate-300">Arus Kas Bersih</span>
-            <span className={net >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+          <div className="pt-1.5 mt-1 border-t border-slate-100 flex items-center justify-between font-bold">
+            <span className="text-slate-700">Arus Kas Bersih</span>
+            <span className={net >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
               {net >= 0 ? '+' : ''}Rp {net.toLocaleString('id-ID')}
             </span>
           </div>
@@ -119,6 +121,7 @@ export const KeuanganPage: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<LedgerTypeFilter>('semua');
   const [accountFilter, setAccountFilter] = useState<string>('semua');
   const [categoryFilter, setCategoryFilter] = useState<string>('semua');
+  const [outletFilter, setOutletFilter] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
 
@@ -158,7 +161,7 @@ export const KeuanganPage: React.FC = () => {
       start.setDate(now.getDate() - 6);
       start.setHours(0, 0, 0, 0);
       const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      return { start, end, label: '7 Hari Terakhir' };
+      return { start, end, label: '7 Hari' };
     }
 
     if (period === 'bulan_ini') {
@@ -176,17 +179,24 @@ export const KeuanganPage: React.FC = () => {
     // Custom
     const start = customStartDate ? new Date(customStartDate + 'T00:00:00') : new Date(0);
     const end = customEndDate ? new Date(customEndDate + 'T23:59:59.999') : now;
-    return { start, end, label: 'Periode Kustom' };
+    return { start, end, label: 'Custom' };
   }, [period, customStartDate, customEndDate]);
 
-  // Filtered completed transactions within date range
+  // Filtered completed transactions within date range & outlet
   const periodCompletedTransactions = useMemo(() => {
     return transactions.filter((t) => {
       if (!isCompletedTransaction(t.status)) return false;
       const d = new Date(t.createdAt);
-      return d >= dateRange.start && d <= dateRange.end;
+      const matchDate = d >= dateRange.start && d <= dateRange.end;
+      if (!matchDate) return false;
+      if (outletFilter === 'all') return true;
+      const selectedOutletObj = OUTLETS.find((o) => o.id === outletFilter);
+      if (!selectedOutletObj) return true;
+      const outletName = selectedOutletObj.name.toLowerCase();
+      const tOutlet = (t.outlet || '').toLowerCase();
+      return tOutlet.includes(outletName) || outletName.includes(tOutlet);
     });
-  }, [transactions, dateRange]);
+  }, [transactions, dateRange, outletFilter]);
 
   // Filtered active expenses within date range
   const periodActiveExpenses = useMemo(() => {
@@ -398,33 +408,33 @@ export const KeuanganPage: React.FC = () => {
     <div className="space-y-6 pb-12 font-jakarta">
       {/* Toast Feedback */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 px-4 py-3 bg-[#1C1635] text-white rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-3 duration-200 border border-white/10">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        <div className="fixed top-5 right-5 z-50 px-4 py-3 bg-white text-[#1C1635] rounded-2xl shadow-xl flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-top-3 duration-200 border border-slate-200/80">
+          <CheckCircle2 className="w-4 h-4 text-emerald-500" />
           <span>{toastMessage}</span>
         </div>
       )}
 
       {/* ==================================================================== */}
-      {/* 1. HEADER HALAMAN & FILTER PERIODE                                   */}
+      {/* 1. HEADER & FILTER PERIODE (MINIMALIST PILL SEGMENTED CONTROL)       */}
       {/* ==================================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight font-jakarta">
+          <h1 className="text-2xl font-extrabold text-[#1C1635] tracking-tight font-jakarta">
             Keuangan
           </h1>
         </div>
 
-        {/* Controls: Period Selector & Action CTAs */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Period Selector Tabs */}
-          <div className="bg-white p-1 rounded-xl border border-slate-200/80 shadow-xs flex items-center gap-0.5 text-xs font-semibold text-slate-600">
+        {/* Action Controls & Segmented Period Filter */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Segmented Control Pill Navigation */}
+          <div className="bg-[#ECEAF8]/90 p-1 rounded-2xl border border-[#DECDF6] shadow-xs flex items-center gap-1 overflow-x-auto max-w-full">
             {[
               { id: 'hari_ini', label: 'Hari Ini' },
               { id: 'kemarin', label: 'Kemarin' },
               { id: '7_hari', label: '7 Hari' },
               { id: 'bulan_ini', label: 'Bulan Ini' },
               { id: 'bulan_lalu', label: 'Bulan Lalu' },
-              { id: 'custom', label: 'Kustom' },
+              { id: 'custom', label: 'Custom', isCustom: true },
             ].map((p) => {
               const isActive = period === p.id;
               return (
@@ -434,22 +444,45 @@ export const KeuanganPage: React.FC = () => {
                     setPeriod(p.id as PeriodFilter);
                     setCurrentPage(1);
                   }}
-                  className={`px-3 py-1.5 rounded-lg transition-all duration-150 font-jakarta ${
-                    isActive
-                      ? 'bg-[#3C21B7] text-white shadow-xs font-bold'
-                      : 'hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-200 flex items-center gap-1.5 cursor-pointer font-jakarta ${isActive
+                    ? 'bg-[#6C47FF] text-white font-bold shadow-xs'
+                    : 'text-[#1C1635]/75 hover:text-[#1C1635] hover:bg-white/70'
+                    }`}
                 >
-                  {p.label}
+                  {p.isCustom && (
+                    <Calendar
+                      className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-[#6C47FF]'}`}
+                    />
+                  )}
+                  <span>{p.label}</span>
                 </button>
               );
             })}
           </div>
 
+          {/* Multi-Gerai Selector */}
+          <div className="bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 text-xs font-jakarta">
+            <Store className="w-3.5 h-3.5 text-[#6C47FF] shrink-0" />
+            <select
+              value={outletFilter}
+              onChange={(e) => {
+                setOutletFilter(e.target.value);
+                setCurrentPage(1);
+              }}
+              className="bg-transparent font-semibold text-[#1C1635] focus:outline-none cursor-pointer max-w-[150px] truncate"
+            >
+              {OUTLETS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Primary Action Button */}
           <button
             onClick={() => setIsNewExpenseOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-[#3C21B7] hover:bg-[#321B9B] text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 font-jakarta cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 font-jakarta cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Catat Pengeluaran</span>
@@ -459,7 +492,7 @@ export const KeuanganPage: React.FC = () => {
           <button
             onClick={() => setIsExportOpen(true)}
             title="Download Rekap"
-            className="p-2 rounded-xl bg-white border border-slate-200/80 text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-xs transition cursor-pointer"
+            className="p-2 rounded-xl bg-white border border-[#DECDF6] text-[#1C1635] hover:bg-[#ECEAF8] shadow-xs transition cursor-pointer"
           >
             <Download className="w-4 h-4" />
           </button>
@@ -468,141 +501,140 @@ export const KeuanganPage: React.FC = () => {
 
       {/* Custom Date Pickers when active */}
       {period === 'custom' && (
-        <div className="p-3 bg-white rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center gap-2.5 text-xs animate-in fade-in duration-150">
-          <span className="font-semibold text-slate-700 flex items-center gap-1.5 font-jakarta">
-            <Calendar className="w-4 h-4 text-[#8B63DA]" /> Tanggal:
+        <div className="p-3 bg-white rounded-2xl border border-[#DECDF6] shadow-xs flex flex-wrap items-center gap-2.5 text-xs animate-in fade-in duration-200">
+          <span className="font-semibold text-[#1C1635] flex items-center gap-1.5 font-jakarta">
+            <Calendar className="w-4 h-4 text-[#6C47FF]" /> Rentang Tanggal:
           </span>
           <div className="flex items-center gap-2">
             <input
               type="date"
               value={customStartDate}
               onChange={(e) => setCustomStartDate(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-purple-300 font-jakarta"
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-[#ECEAF8]/40 text-[#1C1635] text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] font-jakarta"
             />
             <span className="text-slate-400 font-medium">sampai</span>
             <input
               type="date"
               value={customEndDate}
               onChange={(e) => setCustomEndDate(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-purple-300 font-jakarta"
+              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-[#ECEAF8]/40 text-[#1C1635] text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] font-jakarta"
             />
           </div>
         </div>
       )}
 
       {/* ==================================================================== */}
-      {/* 2. HERO SECTION — FINANCIAL OVERVIEW                                 */}
+      {/* 2. STATISTIK KEUANGAN (ELEGANT DYNAMIC ASYMMETRICAL HIERARCHY)       */}
       {/* ==================================================================== */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Large Hero Card: Total Saldo (6 cols on LG) */}
-        <div className="lg:col-span-6 bg-[#1C1635] text-white p-6 rounded-3xl shadow-md border border-white/10 relative overflow-hidden flex flex-col justify-between">
+        {/* Total Saldo: Main Hero Card (5 cols on LG) */}
+        <div className="lg:col-span-5 bg-white text-[#1C1635] p-6 sm:p-7 rounded-3xl shadow-xs border border-slate-200/80 hover:border-[#6C47FF]/40 transition-all flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-bold text-purple-200/80 uppercase tracking-wider font-jakarta">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-bold text-[#6C47FF] uppercase tracking-wider font-jakarta">
                 Total Saldo
               </span>
-              <div className="w-8 h-8 rounded-xl bg-white/10 text-[#CB98ED] flex items-center justify-center">
-                <Wallet className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center border border-[#DECDF6]">
+                <Wallet className="w-4.5 h-4.5" />
               </div>
             </div>
 
-            <div className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight font-jakarta">
+            <div className="text-3xl sm:text-4xl font-extrabold text-[#1C1635] tracking-tight font-jakarta">
               Rp {totalBalance.toLocaleString('id-ID')}
             </div>
           </div>
 
-          {/* Sub-breakdown of Balances */}
-          <div className="grid grid-cols-3 gap-2 pt-5 mt-5 border-t border-white/10">
+          {/* Integrated Sub-breakdown of Balances */}
+          <div className="grid grid-cols-3 gap-2 pt-5 mt-5 border-t border-slate-100">
             {/* Kas Tunai */}
-            <div className="p-2.5 rounded-xl bg-white/[0.06] border border-white/5">
-              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-semibold text-purple-200/90">
-                <span className="w-2 h-2 rounded-full bg-[#8B63DA]" />
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-semibold text-slate-500">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#6C47FF]" />
                 <span className="truncate">Kas Tunai</span>
               </div>
-              <div className="text-sm font-bold text-white font-jakarta truncate">
+              <div className="text-sm font-bold text-[#1C1635] font-jakarta truncate">
                 Rp {(kasTunaiAccount?.currentBalance || 0).toLocaleString('id-ID')}
               </div>
             </div>
 
             {/* QRIS */}
-            <div className="p-2.5 rounded-xl bg-white/[0.06] border border-white/5">
-              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-semibold text-purple-200/90">
-                <span className="w-2 h-2 rounded-full bg-[#CB98ED]" />
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-semibold text-slate-500">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#CB98ED]" />
                 <span className="truncate">QRIS</span>
               </div>
-              <div className="text-sm font-bold text-white font-jakarta truncate">
+              <div className="text-sm font-bold text-[#1C1635] font-jakarta truncate">
                 Rp {(qrisAccount?.currentBalance || 0).toLocaleString('id-ID')}
               </div>
             </div>
 
             {/* Bank BCA */}
-            <div className="p-2.5 rounded-xl bg-white/[0.06] border border-white/5">
-              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-semibold text-purple-200/90">
-                <span className="w-2 h-2 rounded-full bg-[#60A5FA]" />
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+              <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-semibold text-slate-500">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#60A5FA]" />
                 <span className="truncate">Bank BCA</span>
               </div>
-              <div className="text-sm font-bold text-white font-jakarta truncate">
+              <div className="text-sm font-bold text-[#1C1635] font-jakarta truncate">
                 Rp {(bankAccount?.currentBalance || 0).toLocaleString('id-ID')}
               </div>
             </div>
           </div>
         </div>
 
-        {/* 3 Supporting Metric Cards (6 cols on LG) */}
-        <div className="lg:col-span-6 flex flex-col justify-between gap-3">
-          {/* Pemasukan */}
-          <div className="bg-white p-4 sm:p-4.5 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between">
+        {/* 3 Supporting Statistics (7 cols on LG) */}
+        <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+          {/* Total Pemasukan (Aksen Violet / Lavender Kiyaku) */}
+          <div className="bg-white p-4.5 sm:p-5 rounded-2xl border border-[#DECDF6] shadow-xs flex items-center justify-between hover:border-[#6C47FF]/50 transition-colors">
             <div>
               <span className="text-[11px] font-bold text-slate-400 font-jakarta uppercase tracking-wider block">
-                Pemasukan
+                Total Pemasukan
               </span>
-              <div className="text-xl font-extrabold text-slate-900 tracking-tight font-jakarta mt-0.5">
+              <div className="text-xl sm:text-2xl font-extrabold text-[#1C1635] tracking-tight font-jakarta mt-0.5">
                 Rp {totalRevenue.toLocaleString('id-ID')}
               </div>
-              <div className="text-[11px] text-slate-500 font-medium font-jakarta mt-0.5">
-                {periodCompletedTransactions.length} transaksi
+              <div className="text-[11px] text-[#6C47FF] font-semibold font-jakarta mt-0.5">
+                {periodCompletedTransactions.length} transaksi selesai
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0 border border-emerald-100/60">
-              <ArrowDownLeft className="w-4 h-4" />
+            <div className="w-11 h-11 rounded-xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center shrink-0 border border-[#DECDF6]">
+              <ArrowDownLeft className="w-5 h-5" />
             </div>
           </div>
 
-          {/* Pengeluaran */}
-          <div className="bg-white p-4 sm:p-4.5 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between">
+          {/* Total Pengeluaran (Aksen Coral Lembut Kiyaku) */}
+          <div className="bg-white p-4.5 sm:p-5 rounded-2xl border border-[#FEE2E2] shadow-xs flex items-center justify-between hover:border-[#FB7185]/50 transition-colors">
             <div>
               <span className="text-[11px] font-bold text-slate-400 font-jakarta uppercase tracking-wider block">
-                Pengeluaran
+                Total Pengeluaran
               </span>
-              <div className="text-xl font-extrabold text-slate-900 tracking-tight font-jakarta mt-0.5">
+              <div className="text-xl sm:text-2xl font-extrabold text-[#1C1635] tracking-tight font-jakarta mt-0.5">
                 Rp {totalExpense.toLocaleString('id-ID')}
               </div>
-              <div className="text-[11px] text-slate-500 font-medium font-jakarta mt-0.5">
-                {periodActiveExpenses.length} transaksi
+              <div className="text-[11px] text-[#FB7185] font-semibold font-jakarta mt-0.5">
+                {periodActiveExpenses.length} catatan pengeluaran
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0 border border-rose-100/60">
-              <ArrowUpRight className="w-4 h-4" />
+            <div className="w-11 h-11 rounded-xl bg-[#FFF1F2] text-[#FB7185] flex items-center justify-center shrink-0 border border-[#FECDD3]">
+              <ArrowUpRight className="w-5 h-5" />
             </div>
           </div>
 
-          {/* Keuntungan Bersih */}
-          <div className="bg-white p-4 sm:p-4.5 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between">
+          {/* Keuntungan Bersih (Aksen Lavender / Violet Khas) */}
+          <div className="bg-white p-4.5 sm:p-5 rounded-2xl border border-[#E2DCF0] shadow-xs flex items-center justify-between hover:border-[#7B57FF]/50 transition-colors">
             <div>
               <span className="text-[11px] font-bold text-slate-400 font-jakarta uppercase tracking-wider block">
                 Keuntungan Bersih
               </span>
-              <div className={`text-xl font-extrabold tracking-tight font-jakarta mt-0.5 ${
-                netProfit >= 0 ? 'text-slate-900' : 'text-rose-600'
-              }`}>
+              <div className={`text-xl sm:text-2xl font-extrabold tracking-tight font-jakarta mt-0.5 ${netProfit >= 0 ? 'text-[#1C1635]' : 'text-[#FB7185]'
+                }`}>
                 Rp {netProfit.toLocaleString('id-ID')}
               </div>
-              <div className="text-[11px] text-slate-500 font-medium font-jakarta mt-0.5">
+              <div className="text-[11px] text-[#7B57FF] font-semibold font-jakarta mt-0.5">
                 Margin {netProfitMarginPct}%
               </div>
             </div>
-            <div className="w-10 h-10 rounded-xl bg-purple-50 text-[#8B63DA] flex items-center justify-center shrink-0 border border-purple-100/60">
-              <PieChart className="w-4 h-4" />
+            <div className="w-11 h-11 rounded-xl bg-[#F4F2FA] text-[#7B57FF] flex items-center justify-center shrink-0 border border-[#DECDF6]">
+              <PieChart className="w-5 h-5" />
             </div>
           </div>
         </div>
@@ -618,31 +650,29 @@ export const KeuanganPage: React.FC = () => {
             <h2 className="text-base font-bold text-slate-800 font-jakarta">
               Arus Kas
             </h2>
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-purple-50 text-[#3C21B7]">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#ECEAF8] text-[#6C47FF]">
               {dateRange.label}
             </span>
           </div>
 
           {/* Summary Pills */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="px-3 py-1.5 rounded-xl bg-purple-50/60 border border-purple-100/70">
-              <span className="text-[10px] font-bold text-[#3C21B7] block font-jakarta">
+            <div className="px-3 py-1.5 rounded-xl bg-[#ECEAF8] border border-[#DECDF6]">
+              <span className="text-[10px] font-bold text-[#6C47FF] block font-jakarta">
                 Masuk: +Rp {cashInflow.toLocaleString('id-ID')}
               </span>
             </div>
 
-            <div className="px-3 py-1.5 rounded-xl bg-rose-50/60 border border-rose-100/70">
-              <span className="text-[10px] font-bold text-rose-700 block font-jakarta">
+            <div className="px-3 py-1.5 rounded-xl bg-[#FFF1F2] border border-[#FECDD3]">
+              <span className="text-[10px] font-bold text-[#FB7185] block font-jakarta">
                 Keluar: -Rp {cashOutflow.toLocaleString('id-ID')}
               </span>
             </div>
 
-            <div className={`px-3 py-1.5 rounded-xl border ${
-              netCashFlow >= 0 ? 'bg-indigo-50/60 border-indigo-100/70' : 'bg-amber-50/60 border-amber-100/70'
-            }`}>
-              <span className={`text-[10px] font-bold font-jakarta ${
-                netCashFlow >= 0 ? 'text-[#3C21B7]' : 'text-amber-700'
+            <div className={`px-3 py-1.5 rounded-xl border ${netCashFlow >= 0 ? 'bg-[#ECEAF8] border-[#DECDF6]' : 'bg-[#FFF1F2] border-[#FECDD3]'
               }`}>
+              <span className={`text-[10px] font-bold font-jakarta ${netCashFlow >= 0 ? 'text-[#6C47FF]' : 'text-[#FB7185]'
+                }`}>
                 Bersih: {netCashFlow >= 0 ? '+' : ''}Rp {netCashFlow.toLocaleString('id-ID')}
               </span>
             </div>
@@ -650,14 +680,21 @@ export const KeuanganPage: React.FC = () => {
         </div>
 
         {/* Recharts Area Canvas */}
-        <div className="pt-4">
+        <div className="pt-4 relative">
+          {performanceChartData.every((d) => d.pemasukan === 0 && d.pengeluaran === 0) && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+              <span className="px-3.5 py-1.5 rounded-full bg-slate-50/90 text-slate-500 text-xs font-semibold backdrop-blur-xs border border-slate-200/80 shadow-xs">
+                Belum ada transaksi pada periode ini
+              </span>
+            </div>
+          )}
           <div className="w-full h-64 sm:h-72">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={performanceChartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorPemasukan" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#8B63DA" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#8B63DA" stopOpacity={0.0} />
+                    <stop offset="5%" stopColor="#6C47FF" stopOpacity={0.22} />
+                    <stop offset="95%" stopColor="#6C47FF" stopOpacity={0.0} />
                   </linearGradient>
                   <linearGradient id="colorPengeluaran" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#FB7185" stopOpacity={0.18} />
@@ -693,7 +730,7 @@ export const KeuanganPage: React.FC = () => {
                   type="monotone"
                   dataKey="pemasukan"
                   name="Pemasukan"
-                  stroke="#8B63DA"
+                  stroke="#6C47FF"
                   strokeWidth={2}
                   fillOpacity={1}
                   fill="url(#colorPemasukan)"
@@ -715,7 +752,7 @@ export const KeuanganPage: React.FC = () => {
           {/* Minimal Legend */}
           <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-end gap-4 text-xs text-slate-500 font-jakarta">
             <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#8B63DA]" />
+              <span className="w-2.5 h-2.5 rounded-full bg-[#6C47FF]" />
               <span className="font-medium text-slate-600">Pemasukan</span>
             </div>
             <div className="flex items-center gap-1.5">
@@ -740,7 +777,7 @@ export const KeuanganPage: React.FC = () => {
           {/* Kas Tunai */}
           <div className="bg-gradient-to-br from-purple-50/40 via-white to-white p-4.5 rounded-2xl border border-purple-200/70 shadow-xs flex flex-col justify-between">
             <div>
-              <div className="w-9 h-9 rounded-xl bg-[#8B63DA]/15 text-[#3C21B7] flex items-center justify-center font-bold mb-3">
+              <div className="w-9 h-9 rounded-xl bg-[#6C47FF]/15 text-[#6C47FF] flex items-center justify-center font-bold mb-3">
                 <Banknote className="w-4.5 h-4.5" />
               </div>
               <h3 className="text-xs font-semibold text-slate-500 font-jakarta">
@@ -753,9 +790,9 @@ export const KeuanganPage: React.FC = () => {
             <div className="pt-3.5 mt-3.5 border-t border-purple-100/70 flex justify-end">
               <button
                 onClick={() => setSelectedAccountForModal('kas_tunai')}
-                className="text-xs font-bold text-[#3C21B7] hover:text-[#8B63DA] transition font-jakarta cursor-pointer"
+                className="text-xs font-bold text-[#6C47FF] hover:text-[#5835E5] transition font-jakarta cursor-pointer"
               >
-                Lihat Mutasi
+                Riwayat Transaksi
               </button>
             </div>
           </div>
@@ -778,30 +815,30 @@ export const KeuanganPage: React.FC = () => {
                 onClick={() => setSelectedAccountForModal('saldo_qris')}
                 className="text-xs font-bold text-[#7C3AED] hover:text-[#A855F7] transition font-jakarta cursor-pointer"
               >
-                Lihat Mutasi
+                Riwayat Transaksi
               </button>
             </div>
           </div>
 
           {/* Bank BCA */}
-          <div className="bg-[#1C1635] text-white p-4.5 rounded-2xl border border-white/10 shadow-xs flex flex-col justify-between">
+          <div className="bg-white text-[#1C1635] p-4.5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col justify-between hover:border-[#6C47FF]/40 transition-all">
             <div>
-              <div className="w-9 h-9 rounded-xl bg-white/10 text-[#CB98ED] flex items-center justify-center font-bold mb-3 border border-white/10">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold mb-3 border border-blue-100">
                 <CreditCard className="w-4.5 h-4.5" />
               </div>
-              <h3 className="text-xs font-semibold text-purple-200/80 font-jakarta">
+              <h3 className="text-xs font-semibold text-slate-500 font-jakarta">
                 Bank BCA
               </h3>
-              <div className="text-xl font-extrabold text-white tracking-tight font-jakarta mt-0.5">
+              <div className="text-xl font-extrabold text-[#1C1635] tracking-tight font-jakarta mt-0.5">
                 Rp {(bankAccount?.currentBalance || 0).toLocaleString('id-ID')}
               </div>
             </div>
-            <div className="pt-3.5 mt-3.5 border-t border-white/10 flex justify-end">
+            <div className="pt-3.5 mt-3.5 border-t border-slate-100 flex justify-end">
               <button
                 onClick={() => setSelectedAccountForModal('rekening_bank')}
-                className="text-xs font-bold text-[#CB98ED] hover:text-white transition font-jakarta cursor-pointer"
+                className="text-xs font-bold text-[#6C47FF] hover:text-[#5835E5] transition font-jakarta cursor-pointer"
               >
-                Lihat Mutasi
+                Riwayat Transaksi
               </button>
             </div>
           </div>
@@ -809,14 +846,14 @@ export const KeuanganPage: React.FC = () => {
       </div>
 
       {/* ==================================================================== */}
-      {/* 5. MUTASI TERBARU (TABEL AKTIVITAS)                                  */}
+      {/* 5. RIWAYAT TRANSAKSI TERBARU (TABEL AKTIVITAS)                       */}
       {/* ==================================================================== */}
       <div className="bg-white rounded-3xl border border-slate-100 shadow-xs overflow-hidden">
         {/* Table Header & Search Filter Bar */}
         <div className="p-4 sm:p-5 border-b border-slate-100 space-y-3">
           <div>
             <h2 className="text-base font-bold text-slate-800 font-jakarta">
-              Mutasi Terbaru
+              Riwayat Transaksi
             </h2>
           </div>
 
@@ -833,7 +870,7 @@ export const KeuanganPage: React.FC = () => {
                   setCurrentPage(1);
                 }}
                 placeholder="Cari transaksi..."
-                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#8B63DA] transition font-jakarta"
+                className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] transition font-jakarta"
               />
             </div>
 
@@ -845,7 +882,7 @@ export const KeuanganPage: React.FC = () => {
                   setTypeFilter(e.target.value as LedgerTypeFilter);
                   setCurrentPage(1);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#8B63DA] transition font-jakarta"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] transition font-jakarta"
               >
                 <option value="semua">Semua Jenis</option>
                 <option value="pemasukan">Pemasukan</option>
@@ -861,7 +898,7 @@ export const KeuanganPage: React.FC = () => {
                   setAccountFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#8B63DA] transition font-jakarta"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] transition font-jakarta"
               >
                 <option value="semua">Semua Akun</option>
                 <option value="kas_tunai">Kas Tunai</option>
@@ -878,7 +915,7 @@ export const KeuanganPage: React.FC = () => {
                   setCategoryFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#8B63DA] transition font-jakarta"
+                className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/60 text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] transition font-jakarta"
               >
                 <option value="semua">Semua Kategori</option>
                 <option value="Offline Store">Offline Store</option>
@@ -928,8 +965,8 @@ export const KeuanganPage: React.FC = () => {
                     item.account === 'kas_tunai'
                       ? 'Kas Tunai'
                       : item.account === 'saldo_qris'
-                      ? 'QRIS'
-                      : 'Bank BCA';
+                        ? 'QRIS'
+                        : 'Bank BCA';
 
                   return (
                     <tr
@@ -944,7 +981,7 @@ export const KeuanganPage: React.FC = () => {
 
                       {/* Keterangan */}
                       <td className="py-3 px-4 max-w-xs sm:max-w-sm">
-                        <div className="font-bold text-slate-800 group-hover:text-[#3C21B7] transition-colors truncate">
+                        <div className="font-bold text-slate-800 group-hover:text-[#6C47FF] transition-colors truncate">
                           {item.title}
                         </div>
                         {item.subtitle && (
@@ -964,11 +1001,10 @@ export const KeuanganPage: React.FC = () => {
                       {/* Jenis */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                            isIncome
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-rose-50 text-rose-600'
-                          }`}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${isIncome
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-rose-50 text-rose-600'
+                            }`}
                         >
                           {isIncome ? 'Pemasukan' : 'Pengeluaran'}
                         </span>
@@ -977,9 +1013,8 @@ export const KeuanganPage: React.FC = () => {
                       {/* Nominal */}
                       <td className="py-3 px-4 text-right whitespace-nowrap">
                         <span
-                          className={`text-xs font-bold font-jakarta ${
-                            isIncome ? 'text-emerald-600' : 'text-rose-600'
-                          }`}
+                          className={`text-xs font-bold font-jakarta ${isIncome ? 'text-emerald-600' : 'text-rose-600'
+                            }`}
                         >
                           {isIncome ? '+' : '-'}Rp {item.amount.toLocaleString('id-ID')}
                         </span>

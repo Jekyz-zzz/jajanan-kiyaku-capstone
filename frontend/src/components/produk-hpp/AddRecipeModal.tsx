@@ -9,9 +9,9 @@ import { PrimaryButton } from '../common/PrimaryButton';
 
 const addRecipeSchema = z.object({
   name: z.string().min(3, 'Nama camilan minimal 3 karakter'),
-  category: z.enum(['Risoles & Pastel', 'Dimsum', 'Gorengan Crispy', 'Minuman & Dessert']),
-  sellingPriceOffline: z.number().min(1000, 'Harga jual offline minimal Rp 1.000'),
-  hpp: z.number().min(500, 'HPP minimal Rp 500'),
+  category: z.enum(['Makanan', 'Minuman']),
+  sellingPriceOffline: z.number().min(0, 'Harga jual offline minimal Rp 0'),
+  hpp: z.number().min(0, 'HPP minimal Rp 0'),
 });
 
 type AddRecipeFormData = z.infer<typeof addRecipeSchema>;
@@ -39,9 +39,9 @@ export const AddRecipeModal: React.FC<AddRecipeModalProps> = ({
     resolver: zodResolver(addRecipeSchema),
     defaultValues: {
       name: '',
-      category: 'Risoles & Pastel',
-      sellingPriceOffline: 10000,
-      hpp: 3800,
+      category: 'Makanan',
+      sellingPriceOffline: 0,
+      hpp: 0,
     },
   });
 
@@ -122,7 +122,7 @@ export const AddRecipeModal: React.FC<AddRecipeModalProps> = ({
             <input
               type="text"
               {...register('name')}
-              placeholder="Contoh: Risoles Rogut Sapi Spesial"
+              placeholder="Contoh: Udang Keju Spesial"
               className="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#8B63DA]"
             />
             {errors.name && (
@@ -139,10 +139,8 @@ export const AddRecipeModal: React.FC<AddRecipeModalProps> = ({
               {...register('category')}
               className="w-full text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200/80 rounded-2xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#8B63DA]"
             >
-              <option value="Risoles & Pastel">Risoles & Pastel</option>
-              <option value="Dimsum">Dimsum</option>
-              <option value="Gorengan Crispy">Gorengan Crispy</option>
-              <option value="Minuman & Dessert">Minuman & Dessert</option>
+              <option value="Makanan">Makanan</option>
+              <option value="Minuman">Minuman</option>
             </select>
           </div>
 

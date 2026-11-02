@@ -20,22 +20,22 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({ isOpen, onCl
     },
     {
       role: 'assistant',
-      text: 'Berdasarkan data konsolidasi 5 gerai Kiyaku (Tebet, Senopati, Bintaro, Kelapa Gading, Depok):',
+      text: 'Berdasarkan data konsolidasi 4 gerai Kiyaku (Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, CFD Jl. Ibrahim Adjie):',
       details: [
-        '📈 Margin Kotor Konsolidasi naik dari 58.4% (Agustus) menjadi 62.6% (Oktober).',
-        '💡 Pendorong Utama: Efisiensi pengadaan minyak goreng curah & kontrak langsung dengan produsen daging asap smoked beef (menghemat 7.5% biaya HPP).',
-        '⭐ Menu Juara Margin: Risoles Mayo (HPP Rp 3.200 / Jual Rp 9.500 → Margin 66.3%) dan Pastel Spesial Ragout (Margin 64.0%).',
-        '⚠️ Rekomendasi Aksi: Dorong promo Bundling "Paket Box Sultan" di jam istirahat kantor 14:00-16:30 untuk memaksimalkan margin sebelum puncak malam.',
+        '✨ Sistem Jajanan Kiyaku siap mencatat transaksi operasional perdana.',
+        '💡 Seluruh 7 katalog menu dan 4 titik gerai telah terkonfigurasi dengan status Aktif.',
+        '⭐ Menu Utama: Udang Keju, Dimsum Goreng Keju Lumer, Takoyaki, Seblak Prasmanan, Matcha, Cokelat, dan Minuman Lainnya.',
+        '📋 Rekomendasi Aksi: Tentukan harga jual dan resep HPP di modul Produk & HPP untuk mengaktifkan pemantauan margin laba otomatis.',
       ],
     },
   ]);
   const [customInput, setCustomInput] = useState('');
 
   const quickPrompts = [
-    'Menu apa yang kontribusi marginnya tertinggi minggu ini?',
-    'Bagaimana proyeksi stok smoked beef & kulit lumpia akhir pekan?',
-    'Bandingkan efisiensi operasional gerai Tebet vs Senopati',
-    'Rekomendasi promo bundling snack untuk GoFood/GrabFood',
+    'Bagaimana cara mengoptimalkan margin HPP menu Kiyaku?',
+    'Bagaimana kesiapan operasional gerai dan stand CFD?',
+    'Rekomendasi pencatatan transaksi perdana kasir',
+    'Tips manajemen persediaan bahan baku & topping seblak',
   ];
 
   const handleAsk = (questionText: string) => {
@@ -45,25 +45,25 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({ isOpen, onCl
     // Simulate smart business analysis response
     let assistantMsg = {
       role: 'assistant' as const,
-      text: `Analisis AI Bisnis Kiyaku untuk: "${questionText}"`,
+      text: `Panduan AI Kiyaku untuk: "${questionText}"`,
       details: [
-        '🔍 Data transaksi menunjukkan konversi pesanan meningkat 18% saat bundling dengan Es Kopi Aren.',
-        '📦 Rekomendasi Restock: Lakukan re-order 40kg bahan baku segar sebelum hari Kamis pukul 15:00 WIB.',
-        '💰 Potensi Penghematan Kas: Rp 3.450.000 per bulan jika porsi bumbu saus distandarisasi dengan timbangan digital presisi 2 gram.',
+        '🔍 Input pesanan penjualan melalui tombol Tambah Transaksi di kasir POS untuk mengaktifkan pelacakan omzet otomatis.',
+        '📦 Pantau ketersediaan bahan baku dan topping seblak di modul Inventaris.',
+        '💰 Pastikan setiap pengeluaran dicatat dengan akun kas yang sesuai agar saldo kas selalu sinkron.',
       ],
     };
 
-    if (questionText.includes('stok')) {
+    if (questionText.includes('stok') || questionText.includes('persediaan')) {
       assistantMsg.details = [
-        '🥩 Kebutuhan Daging Smoked Beef: Est. 65 kg (Safety stock tersisa 18 kg di cold storage).',
-        '🥟 Kulit Lumpia & Risoles: Perlu dipesan 120 pack isi 50 lembar dari supplier Tangerang.',
-        '⏰ Batas Waktu Order: Kamis jam 11:00 WIB untuk pengiriman Jumat pagi sebelum jam produksi.',
+        '🦐 Udang Kupas & Keju: Pastikan ketersediaan stok aman sebelum jadwal CFD akhir pekan.',
+        '🍲 Topping Seblak: Pantau 14 varian topping seperti kerupuk, makaroni, sosis, dan bakso di modul Inventaris.',
+        '⏰ Lakukan stock opname berkala untuk memastikan kecocokan fisik persediaan.',
       ];
-    } else if (questionText.includes('efisiensi')) {
+    } else if (questionText.includes('gerai') || questionText.includes('CFD')) {
       assistantMsg.details = [
-        'Gerai Senopati: Beban energi (listrik/gas) lebih efisien 14% karena penggunaan fryer otomatis modular.',
-        'Gerai Tebet: Omzet volume tertinggi namun HPP kemasan lebih boros 6% karena penggunaan box tebal pada dine-in.',
-        'Saran: Standardisasi piring bambu ramah lingkungan untuk pelanggan makan di tempat gerai Tebet.',
+        'Warung Pusat Rumah: Sebagai pusat dapur produksi dan penjualan harian utama.',
+        'CFD Kerkof (Stand 1 & 2): Maksimalkan stok porsi cepat saji seperti Takoyaki dan Dimsum Goreng.',
+        'CFD Jl. Ibrahim Adjie: Siapkan varian minuman dingin Matcha & Cokelat untuk menyambut pengunjung olahraga pagi.',
       ];
     }
 
@@ -124,7 +124,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({ isOpen, onCl
               <div
                 className={`max-w-[88%] rounded-2xl p-4 text-xs sm:text-sm leading-relaxed ${
                   m.role === 'user'
-                    ? 'bg-[#1C1635] text-white font-medium rounded-br-xs'
+                    ? 'bg-[#6C47FF] text-white font-medium rounded-br-xs'
                     : 'bg-[#F6F2FC] border border-[#E9DCF8] text-slate-800 rounded-bl-xs'
                 }`}
               >

@@ -106,19 +106,16 @@ export const ProdukHppMetrics: React.FC<ProdukHppMetricsProps> = ({ onCardClick 
           <div className="w-full bg-[#FAF7FD] rounded-2xl p-2.5 border border-[#E9DCF8] flex flex-col justify-between h-20">
             <div className="flex items-center justify-between text-[10px] text-slate-500 font-medium">
               <span>Sebaran Kategori</span>
-              <span className="text-[#3C21B7] font-semibold">4 Kategori</span>
+              <span className="text-[#3C21B7] font-semibold">2 Kategori</span>
             </div>
             {/* Multi-segment Progress Bar */}
             <div className="w-full h-3 rounded-full bg-slate-100 overflow-hidden flex my-auto">
-              <div className="bg-[#3C21B7] h-full" style={{ width: '42%' }} title="Risoles & Pastel 42%" />
-              <div className="bg-[#8B63DA] h-full" style={{ width: '32%' }} title="Dimsum 32%" />
-              <div className="bg-[#CB98ED] h-full" style={{ width: '18%' }} title="Gorengan Crispy 18%" />
-              <div className="bg-slate-300 h-full" style={{ width: '8%' }} title="Minuman 8%" />
+              <div className="bg-[#3C21B7] h-full" style={{ width: '57%' }} title="Makanan 57%" />
+              <div className="bg-[#8B63DA] h-full" style={{ width: '43%' }} title="Minuman 43%" />
             </div>
             <div className="flex items-center justify-between text-[9px] text-slate-400">
-              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#3C21B7]" />Risoles</span>
-              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#8B63DA]" />Dimsum</span>
-              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#CB98ED]" />Gorengan</span>
+              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#3C21B7]" />Makanan (4)</span>
+              <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#8B63DA]" />Minuman (3)</span>
             </div>
           </div>
         </div>
@@ -189,17 +186,17 @@ export const ProdukHppMetrics: React.FC<ProdukHppMetricsProps> = ({ onCardClick 
             {/* Value */}
             <div className="flex items-baseline gap-2">
               <span className="text-xl lg:text-[22px] font-bold text-white tracking-tight leading-snug font-['Plus_Jakarta_Sans'] line-clamp-1">
-                Risoles Smoked Beef
+                Katalog Menu Baru
               </span>
             </div>
 
             {/* Sub-stat */}
             <div className="flex items-center gap-2 text-[11px] text-white/85 mt-1 mb-3">
               <span className="font-bold text-white bg-white/20 px-2 py-0.5 rounded-md">
-                Margin 66.3%
+                7 Produk Terdaftar
               </span>
               <span className="text-white/40">·</span>
-              <span className="text-white/80">+Rp 6.300/pcs</span>
+              <span className="text-white/80">Siap Dihitung</span>
             </div>
           </div>
 

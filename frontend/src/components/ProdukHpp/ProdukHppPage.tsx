@@ -80,7 +80,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({
         return p;
       })
     );
-    showNotification(`Harga jual dan HPP berhasil disinkronkan ke POS (Dine-In Rp ${offlinePrice.toLocaleString('id-ID')})`);
+    showNotification(`Harga jual dan HPP berhasil diperbarui (Rp ${offlinePrice.toLocaleString('id-ID')})`);
   };
 
   const handleApplyAiRecommendation = (productName: string, newPrice: number) => {
@@ -256,7 +256,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({
       <ImportIngredientsModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
-        onSuccess={(count) => showNotification(`${count} bahan baku berhasil disinkronkan dari CSV!`)}
+        onSuccess={(count) => showNotification(`${count} bahan baku berhasil diperbarui dari CSV!`)}
       />
 
       {/* Toast Notice */}

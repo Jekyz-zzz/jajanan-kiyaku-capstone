@@ -15,6 +15,7 @@ import {
   X
 } from 'lucide-react';
 import { useTransactionStore } from '../hooks/useTransactionStore';
+import { useOutletStore } from '../hooks/useOutletStore';
 import {
   TransactionRecord,
   TransactionItem,
@@ -46,10 +47,13 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
     return new Date().toISOString().slice(0, 10);
   });
 
+  const { activeOutlets } = useOutletStore();
+
   // 2. Search & Table Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [channelFilter, setChannelFilter] = useState<string>('Semua');
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
+  const [outletFilter, setOutletFilter] = useState<string>('Semua');
 
   // 3. Modal State for viewing receipt/details
   const [selectedTxForReceipt, setSelectedTxForReceipt] = useState<TransactionRecord | null>(null);
@@ -186,6 +190,13 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         if (statusFilter === 'Draft' && t.status !== 'draft') return false;
       }
 
+      // Outlet Filter (Multi-Gerai)
+      if (outletFilter !== 'Semua') {
+        const outletLower = outletFilter.toLowerCase();
+        const tOutlet = (t.outlet || '').toLowerCase();
+        if (!tOutlet.includes(outletLower) && !outletLower.includes(tOutlet)) return false;
+      }
+
       // Search Query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -199,7 +210,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
 
       return true;
     });
-  }, [dateFilteredTransactions, channelFilter, statusFilter, searchQuery]);
+  }, [dateFilteredTransactions, channelFilter, statusFilter, outletFilter, searchQuery]);
 
   // Format concise product summary for table
   const formatTableProductSummary = (items: TransactionItem[]) => {
@@ -279,7 +290,11 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
     setStatusFilter((prev) => (prev === 'Selesai' ? 'Semua' : 'Selesai'));
   };
 
-  const hasActiveFilter = channelFilter !== 'Semua' || statusFilter !== 'Semua' || searchQuery.trim() !== '';
+  const hasActiveFilter =
+    channelFilter !== 'Semua' ||
+    statusFilter !== 'Semua' ||
+    outletFilter !== 'Semua' ||
+    searchQuery.trim() !== '';
 
   return (
     <div className="w-full flex flex-col gap-4 font-['Plus_Jakarta_Sans'] pb-12 animate-in fade-in duration-150">
@@ -299,7 +314,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         <button
           type="button"
           onClick={onOpenNewTransaction}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] active:bg-[#271285] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-98 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span> Transaksi Baru</span>
@@ -314,7 +329,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         <div
           onClick={handleCardClickTotalSales}
           className={`p-4 rounded-2xl bg-white border shadow-xs transition-all cursor-pointer ${statusFilter === 'Selesai'
-              ? 'border-[#3C21B7] ring-1 ring-[#3C21B7]/20 bg-purple-50/20'
+              ? 'border-[#6C47FF] ring-1 ring-[#6C47FF]/20 bg-purple-50/20'
               : 'border-slate-100 hover:border-slate-200'
             }`}
           title="Klik untuk memfilter transaksi selesai"
@@ -349,14 +364,14 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         <div
           onClick={handleCardClickOffline}
           className={`p-4 rounded-2xl bg-white border shadow-xs transition-all cursor-pointer ${channelFilter === 'Offline Store'
-              ? 'border-[#3C21B7] ring-1 ring-[#3C21B7]/20 bg-purple-50/20'
+              ? 'border-[#6C47FF] ring-1 ring-[#6C47FF]/20 bg-purple-50/20'
               : 'border-slate-100 hover:border-slate-200'
             }`}
           title="Klik untuk memfilter pesanan Offline Store"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
             <span className="font-semibold text-slate-600 flex items-center gap-1.5">
-              <Store className="w-3.5 h-3.5 text-[#3C21B7]" />
+              <Store className="w-3.5 h-3.5 text-[#6C47FF]" />
               Offline Store
             </span>
             <span className="text-[11px] font-medium text-slate-400">
@@ -430,7 +445,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
       <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-100 shadow-xs space-y-2">
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#3C21B7]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#6C47FF]" />
             <span className="text-slate-600 font-medium">Offline Store:</span>
             <span className="font-bold text-[#1C1635]">
               Rp {summaryMetrics.offline.sales.toLocaleString('id-ID')}
@@ -452,7 +467,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
           <div
             style={{ width: `${summaryMetrics.offline.pct}%` }}
-            className="h-full bg-[#3C21B7] transition-all duration-300"
+            className="h-full bg-[#6C47FF] transition-all duration-300"
           />
           <div
             style={{ width: `${summaryMetrics.online.pct}%` }}
@@ -475,7 +490,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
               placeholder="Cari transaksi, pelanggan, atau menu..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B63DA]"
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
             />
           </div>
 
@@ -531,6 +546,20 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
               <option value="Draft">Draft</option>
             </select>
 
+            {/* Filter Gerai (Multi-Gerai) */}
+            <select
+              value={outletFilter}
+              onChange={(e) => setOutletFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none cursor-pointer max-w-[150px] truncate"
+            >
+              <option value="Semua">Semua Gerai</option>
+              {activeOutlets.map((o) => (
+                <option key={o.id} value={o.name}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+
             {/* Reset Filter Button if active */}
             {hasActiveFilter && (
               <button
@@ -538,6 +567,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                 onClick={() => {
                   setChannelFilter('Semua');
                   setStatusFilter('Semua');
+                  setOutletFilter('Semua');
                   setSearchQuery('');
                 }}
                 className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
@@ -611,7 +641,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                       <td className="py-3.5 px-3">
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-medium ${channelCat === 'Offline Store'
-                              ? 'bg-purple-50 text-[#3C21B7]'
+                              ? 'bg-purple-50 text-[#6C47FF]'
                               : 'bg-emerald-50 text-emerald-700'
                             }`}
                         >
@@ -665,7 +695,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setSelectedTxForReceipt(tx)}
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#EDE7F6] hover:text-[#3C21B7] text-slate-700 text-[11px] font-medium transition-colors cursor-pointer"
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#ECEAF8] hover:text-[#6C47FF] text-slate-700 text-[11px] font-medium transition-colors cursor-pointer"
                           >
                             Detail
                           </button>
@@ -689,7 +719,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                                 if (onOpenDraft) onOpenDraft(tx);
                                 else onOpenNewTransaction();
                               }}
-                              className="px-2 py-1 rounded-lg bg-[#3C21B7] hover:bg-[#3119A3] text-white text-[10px] font-semibold transition-colors"
+                              className="px-2 py-1 rounded-lg bg-[#6C47FF] hover:bg-[#5B3AE0] text-white text-[10px] font-semibold transition-colors"
                             >
                               Bayar
                             </button>

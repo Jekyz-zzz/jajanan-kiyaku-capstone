@@ -30,9 +30,6 @@ export const BahanBakuTable: React.FC<BahanBakuTableProps> = ({
           <h3 className="text-base font-bold text-[#1C1635]">
             Master Data Bahan Baku & Supplier
           </h3>
-          <p className="text-xs text-slate-500">
-            Daftar harga satuan yang terhubung langsung ke seluruh formula resep HPP
-          </p>
         </div>
 
         <div className="flex items-center gap-2">
@@ -72,11 +69,10 @@ export const BahanBakuTable: React.FC<BahanBakuTableProps> = ({
             <button
               key={c}
               onClick={() => setFilterCategory(c)}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                filterCategory === c
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${filterCategory === c
                   ? 'bg-[#1C1635] text-white font-semibold'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
+                }`}
             >
               {c}
             </button>

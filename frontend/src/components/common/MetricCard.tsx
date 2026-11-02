@@ -37,13 +37,13 @@ export const MetricCard: React.FC<MetricCardProps> = ({
 }) => {
   // Variant styles
   const variantStyles = {
-    white: 'bg-white text-[#1C1635] border border-white/60 shadow-xs hover:shadow-md',
-    lavender: 'bg-gradient-to-b from-[#F3ECFC] to-[#E7DCF8] text-[#1C1635] border border-[#DECDF6] shadow-xs hover:shadow-md',
-    indigo: 'bg-[#1C1635] text-white border border-white/10 shadow-lg shadow-[#1C1635]/20 hover:shadow-xl',
-    purple: 'bg-gradient-to-br from-[#8B63DA] via-[#7B53CD] to-[#5930BD] text-white shadow-lg shadow-[#8B63DA]/25 hover:shadow-xl',
+    white: 'bg-white text-[#1C1635] border border-slate-200/80 shadow-xs hover:shadow-md',
+    lavender: 'bg-white text-[#1C1635] border border-[#DECDF6] shadow-xs hover:shadow-md',
+    indigo: 'bg-white text-[#1C1635] border border-slate-200/80 shadow-xs hover:shadow-md',
+    purple: 'bg-white text-[#1C1635] border border-purple-200/80 shadow-xs hover:shadow-md',
   };
 
-  const isDark = variant === 'indigo' || variant === 'purple';
+  const isDark = false;
 
   return (
     <div

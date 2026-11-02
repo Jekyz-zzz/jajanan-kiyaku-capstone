@@ -78,16 +78,16 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Panduan Struktur Keuangan & Rekonsiliasi Kas"
-      subtitle="Standar Pencatatan Keuangan dan Operasional Usaha Jajanan Kiyaku"
+      title="Struktur Keuangan Usaha"
+      subtitle="Standar Pencatatan Transaksi & Keuangan Jajanan Kiyaku"
       maxWidth="2xl"
     >
       {/* Notice on simulated sample data */}
-      <div className="my-2 p-3.5 bg-[#FAF7FD] border border-[#DECDF6] rounded-2xl flex items-start gap-3">
-        <Info className="w-5 h-5 text-[#8B63DA] shrink-0 mt-0.5" />
+      <div className="my-2 p-3.5 bg-[#ECEAF8]/50 border border-[#6C47FF]/20 rounded-2xl flex items-start gap-3">
+        <Info className="w-5 h-5 text-[#6C47FF] shrink-0 mt-0.5" />
         <div className="text-xs text-slate-700">
-          <span className="font-bold text-[#1C1635]">Data Contoh Simulasi: </span>
-          Semua angka pada dasbor merupakan ilustrasi untuk memastikan pemisahan tegas antara Total Penjualan, HPP, Laba Kotor, Laba Bersih, dan Rekonsiliasi Kas.
+          <span className="font-bold text-[#1C1635]">Simulasi Data: </span>
+          Angka pada dashboard memisahkan secara terstruktur antara Penjualan, HPP, Laba Kotor, Laba Bersih, dan Rekonsiliasi Kas.
         </div>
       </div>
 
@@ -106,7 +106,7 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-[#EDE7F6] flex items-center justify-center text-[#3C21B7]">
+                    <div className="w-7 h-7 rounded-lg bg-[#ECEAF8] flex items-center justify-center text-[#6C47FF]">
                       <Icon className="w-4 h-4" />
                     </div>
                     <h5 className="text-xs sm:text-sm font-bold text-[#1C1635]">{item.title}</h5>
@@ -122,7 +122,7 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] bg-slate-50 p-2 rounded-xl border border-slate-100 gap-1.5 font-medium">
                   <span className="text-slate-500">Rumus: <strong className="text-slate-800 font-semibold">{item.formula}</strong></span>
-                  <span className="text-[#8B63DA] font-medium">{item.note}</span>
+                  <span className="text-[#6C47FF] font-medium">{item.note}</span>
                 </div>
               </div>
             );
@@ -133,9 +133,9 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
       {/* Bagian 2: Rekonsiliasi Kas */}
       <div className="my-4 pt-3 border-t border-slate-100">
         <div className="flex items-center gap-2 mb-2.5">
-          <Scale className="w-4 h-4 text-[#3C21B7]" />
+          <Scale className="w-4 h-4 text-[#6C47FF]" />
           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-            2. Rekonsiliasi Kas (Pengecekan Fisik Kasir)
+            2. Rekonsiliasi Kas
           </h4>
         </div>
 
@@ -155,9 +155,9 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
       <div className="flex justify-end pt-3 border-t border-slate-100">
         <button
           onClick={onClose}
-          className="px-4 py-2 rounded-xl bg-[#1C1635] text-white text-xs font-semibold hover:bg-[#2F1F54] transition-colors cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5B3AE0] text-white text-xs font-semibold transition-colors cursor-pointer"
         >
-          Tutup Panduan
+          Tutup
         </button>
       </div>
     </Modal>

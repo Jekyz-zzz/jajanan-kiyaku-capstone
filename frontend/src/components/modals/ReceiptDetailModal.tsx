@@ -552,7 +552,7 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
                 className="text-xs text-rose-600 hover:text-rose-800 font-semibold flex items-center gap-1.5 cursor-pointer py-1"
               >
                 <AlertTriangle className="w-3.5 h-3.5" />
-                <span>Batalkan Transaksi & Koreksi Mutasi Kas</span>
+                <span>Batalkan Transaksi & Koreksi Saldo Kas</span>
               </button>
             ) : (
               <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs space-y-2">
@@ -560,7 +560,7 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
                   Konfirmasi Pembatalan Transaksi {transaction.code}
                 </span>
                 <p className="text-slate-600 text-[11.5px]">
-                  Pembatalan transaksi lunas akan otomatis mencatat mutasi pengeluaran penyesuaian (reversal)
+                  Pembatalan transaksi lunas akan otomatis mencatat pengeluaran penyesuaian (reversal)
                   pada akun kas terkait dan mengembalikan saldo.
                 </p>
                 <input

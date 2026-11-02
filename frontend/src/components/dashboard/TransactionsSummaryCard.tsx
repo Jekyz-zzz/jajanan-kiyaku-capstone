@@ -1,5 +1,5 @@
-import React from 'react';
-import { ChevronRight } from 'lucide-react';
+import React, { useMemo } from 'react';
+import { ChevronRight, Receipt, ShoppingBag } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { TransactionRecord } from '../../data/transactionStore';
 
@@ -15,6 +15,41 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
   const { transactions } = useTransactionStore();
   const recentTwo = transactions.slice(0, 2);
 
+  // Dynamic calculation of best selling products from actual recorded transactions
+  const bestSellers = useMemo(() => {
+    if (transactions.length === 0) return [];
+
+    const productMap = new Map<string, { name: string; portions: number }>();
+    let totalPortions = 0;
+
+    transactions.forEach((tx) => {
+      if (tx.status === 'lunas' || tx.status === 'selesai') {
+        tx.items.forEach((it) => {
+          totalPortions += it.quantity;
+          const existing = productMap.get(it.productName);
+          if (existing) {
+            existing.portions += it.quantity;
+          } else {
+            productMap.set(it.productName, {
+              name: it.productName,
+              portions: it.quantity,
+            });
+          }
+        });
+      }
+    });
+
+    if (totalPortions === 0) return [];
+
+    return Array.from(productMap.values())
+      .sort((a, b) => b.portions - a.portions)
+      .slice(0, 3)
+      .map((item) => ({
+        ...item,
+        percentage: Number(((item.portions / totalPortions) * 100).toFixed(1)),
+      }));
+  }, [transactions]);
+
   return (
     <div className="h-full flex flex-col justify-between font-['Plus_Jakarta_Sans']">
       {/* Top Header: Transaksi Terbaru & Lihat Semua */}
@@ -24,144 +59,129 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
         </h3>
         <button
           onClick={onViewAllTransactions}
-          className="text-xs font-semibold text-slate-500 hover:text-[#3C21B7] flex items-center gap-0.5 transition-colors cursor-pointer"
+          className="text-xs font-semibold text-slate-500 hover:text-[#6C47FF] flex items-center gap-0.5 transition-colors cursor-pointer"
         >
           <span>Lihat Semua</span>
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Dark Indigo Container matching reference card */}
-      <div className="flex-1 bg-[#1C1635] rounded-[30px] p-5 sm:p-6 text-white flex flex-col justify-between shadow-lg shadow-[#1C1635]/15">
-        
+      {/* White Surface Card */}
+      <div className="flex-1 bg-white rounded-[30px] p-5 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
         {/* UPPER SECTION: Transaksi Penjualan Masuk */}
         <div>
-          <span className="text-[11px] font-semibold text-slate-400 block mb-3 uppercase tracking-wider">
+          <span className="text-[11px] font-semibold text-slate-500 block mb-3 uppercase tracking-wider">
             Pesanan Masuk Terkini
           </span>
 
-          <div className="space-y-3">
-            {recentTwo.map((tx, idx) => {
-              const initials = tx.code.slice(0, 2);
-              const timeStr = new Date(tx.createdAt).toLocaleTimeString('id-ID', {
-                hour: '2-digit',
-                minute: '2-digit',
-              });
+          {recentTwo.length === 0 ? (
+            <div className="py-6 px-4 rounded-2xl bg-slate-50/70 border border-slate-100 flex flex-col items-center justify-center text-center">
+              <Receipt className="w-6 h-6 text-slate-300 mb-1.5" />
+              <span className="text-xs font-semibold text-slate-600">Belum ada transaksi</span>
+              <span className="text-[10px] text-slate-400 mt-0.5">
+                Transaksi kasir terbaru akan muncul di sini
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {recentTwo.map((tx, idx) => {
+                const initials = tx.code.slice(0, 2);
+                const timeStr = new Date(tx.createdAt).toLocaleTimeString('id-ID', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                });
 
-              return (
-                <div 
-                  key={tx.id || idx}
-                  onClick={() => onSelectTransaction ? onSelectTransaction(tx) : onViewAllTransactions()}
-                  className="flex items-center justify-between group cursor-pointer hover:bg-white/5 p-1.5 rounded-xl transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-full bg-slate-700/70 border border-slate-600 flex items-center justify-center font-bold text-white text-xs">
-                      {initials}
+                return (
+                  <div
+                    key={tx.id || idx}
+                    onClick={() =>
+                      onSelectTransaction ? onSelectTransaction(tx) : onViewAllTransactions()
+                    }
+                    className="flex items-center justify-between group cursor-pointer hover:bg-slate-50 p-1.5 rounded-xl transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-[#ECEAF8] text-[#6C47FF] border border-[#DECDF6] flex items-center justify-center font-bold text-xs shrink-0">
+                        {initials}
+                      </div>
+                      <div>
+                        <h4 className="text-xs sm:text-sm font-bold text-[#1C1635] leading-tight group-hover:text-[#6C47FF] transition-colors">
+                          {tx.itemsSummary.split(',')[0]} ({tx.channel})
+                        </h4>
+                        <p className="text-[10px] text-slate-400">
+                          {tx.outlet} · {tx.status === 'lunas' ? 'Lunas' : tx.status === 'draft' ? 'Draft' : 'Batal'}
+                        </p>
+                      </div>
                     </div>
-                    <div>
-                      <h4 className="text-xs sm:text-sm font-bold text-white leading-tight group-hover:text-[#CB98ED] transition-colors">
-                        {tx.itemsSummary.split(',')[0]} ({tx.channel})
-                      </h4>
-                      <p className="text-[10px] text-slate-400">
-                        {tx.outlet} · {tx.status === 'lunas' ? 'Lunas' : tx.status === 'draft' ? 'Draft' : 'Batal'}
-                      </p>
+                    <div className="text-right shrink-0">
+                      <span className="text-xs sm:text-sm font-bold text-[#1C1635] tabular-nums tracking-tight block">
+                        Rp {tx.totalAmount.toLocaleString('id-ID')}
+                      </span>
+                      <span className="text-[9px] text-emerald-600 font-semibold">
+                        {timeStr} WIB
+                      </span>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <span className="text-xs sm:text-sm font-bold text-white tabular-nums tracking-tight block">
-                      Rp {tx.totalAmount.toLocaleString('id-ID')}
-                    </span>
-                    <span className="text-[9px] text-emerald-400 font-medium">
-                      {timeStr} WIB
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
-        {/* Hairline Divider */}
-        <div className="border-t border-slate-800/80 my-3.5" />
+        {/* Divider */}
+        <div className="border-t border-slate-100 my-3.5" />
 
         {/* LOWER SECTION: Produk Terlaris & Kontribusi Penjualan per Produk */}
         <div>
-          <span className="text-[11px] font-semibold text-slate-400 block mb-3 uppercase tracking-wider">
-            Kontribusi Produk Terlaris
+          <span className="text-[11px] font-semibold text-slate-500 block mb-3 uppercase tracking-wider">
+            Produk Terlaris
           </span>
 
-          <div className="space-y-3">
-            {/* Category 1: Risoles Aneka Rasa */}
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold text-slate-200 block">
-                  Risoles Aneka Rasa
-                </span>
-                <span className="text-[10px] text-slate-400">
-                  1.480 porsi terjual
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="w-16 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                  <div className="h-full bg-[#8B63DA] rounded-full" style={{ width: '42.5%' }} />
-                </div>
-                <div className="text-right w-10">
-                  <span className="text-xs font-bold text-white tabular-nums block">
-                    42.5%
-                  </span>
-                </div>
-              </div>
+          {bestSellers.length === 0 ? (
+            <div className="py-6 px-4 rounded-2xl bg-slate-50/70 border border-slate-100 flex flex-col items-center justify-center text-center">
+              <ShoppingBag className="w-6 h-6 text-slate-300 mb-1.5" />
+              <span className="text-xs font-semibold text-slate-600">
+                Belum ada data penjualan tercatat
+              </span>
+              <span className="text-[10px] text-slate-400 mt-0.5">
+                Data terlaris akan otomatis terisi saat pesanan masuk
+              </span>
             </div>
+          ) : (
+            <div className="space-y-3">
+              {bestSellers.map((item, idx) => {
+                const barColors = ['bg-[#6C47FF]', 'bg-[#7B57FF]', 'bg-[#CB98ED]'];
+                const barColor = barColors[idx % barColors.length];
 
-            {/* Category 2: Dimsum Kukus & Goreng */}
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold text-slate-200 block">
-                  Dimsum Kukus & Goreng
-                </span>
-                <span className="text-[10px] text-slate-400">
-                  1.120 porsi terjual
-                </span>
-              </div>
+                return (
+                  <div key={item.name} className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-semibold text-[#1C1635] block">
+                        {item.name}
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        {item.portions} porsi terjual
+                      </span>
+                    </div>
 
-              <div className="flex items-center gap-3">
-                <div className="w-16 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                  <div className="h-full bg-[#CB98ED] rounded-full" style={{ width: '31.8%' }} />
-                </div>
-                <div className="text-right w-10">
-                  <span className="text-xs font-bold text-white tabular-nums block">
-                    31.8%
-                  </span>
-                </div>
-              </div>
+                    <div className="flex items-center gap-3">
+                      <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full ${barColor} rounded-full`}
+                          style={{ width: `${Math.min(100, item.percentage)}%` }}
+                        />
+                      </div>
+                      <div className="text-right w-10">
+                        <span className="text-xs font-bold text-[#1C1635] tabular-nums block">
+                          {item.percentage}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
-
-            {/* Category 3: Pastel & Cireng Crispy */}
-            <div className="flex items-center justify-between">
-              <div>
-                <span className="text-xs font-semibold text-slate-200 block">
-                  Pastel & Cireng Crispy
-                </span>
-                <span className="text-[10px] text-slate-400">
-                  890 porsi terjual
-                </span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="w-16 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                  <div className="h-full bg-[#7B53CD] rounded-full" style={{ width: '25.7%' }} />
-                </div>
-                <div className="text-right w-10">
-                  <span className="text-xs font-bold text-white tabular-nums block">
-                    25.7%
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
-
       </div>
     </div>
   );

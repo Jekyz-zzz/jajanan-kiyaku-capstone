@@ -16,9 +16,9 @@ export const AddRecipeModal: React.FC<AddRecipeModalProps> = ({
   if (!isOpen) return null;
 
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<'Risoles & Pastel' | 'Dimsum' | 'Gorengan Crispy' | 'Minuman & Dessert'>('Risoles & Pastel');
-  const [sellingPriceOffline, setSellingPriceOffline] = useState('10000');
-  const [hpp, setHpp] = useState('3800');
+  const [category, setCategory] = useState<'Makanan' | 'Minuman'>('Makanan');
+  const [sellingPriceOffline, setSellingPriceOffline] = useState('0');
+  const [hpp, setHpp] = useState('0');
   const [isSuccess, setIsSuccess] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -102,7 +102,7 @@ export const AddRecipeModal: React.FC<AddRecipeModalProps> = ({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Contoh: Risoles Beef Mozzarella"
+                placeholder="Contoh: Udang Keju Spesial"
                 className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#8B63DA]"
                 required
               />
@@ -117,10 +117,8 @@ export const AddRecipeModal: React.FC<AddRecipeModalProps> = ({
                 onChange={(e: any) => setCategory(e.target.value)}
                 className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#8B63DA]"
               >
-                <option value="Risoles & Pastel">Risoles & Pastel</option>
-                <option value="Dimsum">Dimsum</option>
-                <option value="Gorengan Crispy">Gorengan Crispy</option>
-                <option value="Minuman & Dessert">Minuman & Dessert</option>
+                <option value="Makanan">Makanan</option>
+                <option value="Minuman">Minuman</option>
               </select>
             </div>
 

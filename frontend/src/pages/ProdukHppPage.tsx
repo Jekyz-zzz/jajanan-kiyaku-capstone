@@ -13,7 +13,8 @@ import {
   Edit2,
   Trash2
 } from 'lucide-react';
-import { INITIAL_PRODUCTS, ProductItem, DEFAULT_PRODUCT_CATEGORIES } from '../data/productHppData';
+import { ProductItem, DEFAULT_PRODUCT_CATEGORIES } from '../data/productHppData';
+import { useProductStore } from '../hooks/useProductStore';
 import { ProductCard } from '../components/produk-hpp/ProductCard';
 import { ProductDetailModal } from '../components/produk-hpp/ProductDetailModal';
 import { ProductFormModal } from '../components/produk-hpp/ProductFormModal';
@@ -24,8 +25,8 @@ interface ProdukHppPageProps {
 }
 
 export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => {
-  // Product state initialized from actual mock data
-  const [products, setProducts] = useState<ProductItem[]>(INITIAL_PRODUCTS);
+  // Product state from persistent reactive store
+  const { products, addProduct, updateProduct, deleteProduct } = useProductStore();
 
   // Search & Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -86,21 +87,18 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
   };
 
   const handleSaveProduct = (savedProduct: ProductItem) => {
-    setProducts((prev) => {
-      const exists = prev.some((p) => p.id === savedProduct.id);
-      if (exists) {
-        return prev.map((p) => (p.id === savedProduct.id ? savedProduct : p));
-      } else {
-        return [savedProduct, ...prev];
-      }
-    });
+    if (productToEdit) {
+      updateProduct(savedProduct.id, savedProduct);
+    } else {
+      addProduct(savedProduct);
+    }
     const actionLabel = productToEdit ? 'diperbarui' : 'ditambahkan';
     onShowToast(`Produk "${savedProduct.name}" berhasil ${actionLabel}.`);
   };
 
   const handleDeleteConfirmed = (productId: string) => {
     const target = products.find((p) => p.id === productId);
-    setProducts((prev) => prev.filter((p) => p.id !== productId));
+    deleteProduct(productId);
     if (target) {
       onShowToast(`Produk "${target.name}" telah dihapus.`);
     }
@@ -123,15 +121,13 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1C1635]">
             Produk & HPP
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Kelola produk, harga jual, dan biaya produksi.
-          </p>
+
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <button
             onClick={handleOpenAdd}
-            className="flex items-center gap-2 px-4 py-2 sm:py-2.5 rounded-2xl bg-[#8B63DA] hover:bg-[#7A52CE] active:bg-[#6941BD] text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            className="flex items-center gap-2 px-4 py-2 sm:py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-98 text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" strokeWidth={2.5} />
             <span>Tambah Produk</span>
@@ -139,16 +135,16 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
         </div>
       </div>
 
-      {/* 2. Summary Metrics: 4 clean cards matching Dashboard MetricCards */}
+      {/* 2. Summary Metrics: 4 clean cards */}
       <section aria-label="Ringkasan Katalog Produk" className="w-full">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
 
           {/* Card 1: Total Produk */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#8B63DA]/40 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-6 h-6 rounded-full bg-purple-50 flex items-center justify-center text-[#3C21B7]">
+                  <div className="w-6 h-6 rounded-full bg-purple-50 flex items-center justify-center text-[#6C47FF]">
                     <Package className="w-3.5 h-3.5" />
                   </div>
                   <span className="text-xs font-semibold text-slate-700">Total Produk</span>
@@ -163,15 +159,11 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                   {totalProducts} Menu
                 </span>
               </div>
-
-              <div className="text-[11px] text-slate-500 mt-1">
-                Terdaftar dalam sistem operasional
-              </div>
             </div>
           </div>
 
           {/* Card 2: Produk Aktif */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#8B63DA]/40 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
@@ -190,17 +182,15 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                   {activeProducts} Menu
                 </span>
               </div>
-
-
             </div>
           </div>
 
           {/* Card 3: Kategori Menu */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#8B63DA]/40 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-6 h-6 rounded-full bg-indigo-50 flex items-center justify-center text-[#8B63DA]">
+                  <div className="w-6 h-6 rounded-full bg-purple-50 flex items-center justify-center text-[#6C47FF]">
                     <Layers className="w-3.5 h-3.5" />
                   </div>
                   <span className="text-xs font-semibold text-slate-700">Kategori Menu</span>
@@ -215,15 +205,11 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                   {totalCategories} Kategori
                 </span>
               </div>
-
-              <div className="text-[11px] text-slate-500 mt-1">
-                Risoles, dimsum, & gorengan renyah
-              </div>
             </div>
           </div>
 
           {/* Card 4: Margin Perlu Evaluasi */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#8B63DA]/40 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
@@ -242,10 +228,6 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                   {needsEvaluationCount} Menu
                 </span>
               </div>
-
-              <div className="text-[11px] text-slate-500 mt-1">
-                Margin kotor di bawah ambang target 50%
-              </div>
             </div>
           </div>
 
@@ -263,7 +245,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama produk cemilan..."
-            className="w-full pl-10 pr-4 py-2 rounded-2xl bg-slate-50/80 border border-slate-200/80 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#8B63DA] transition-all"
+            className="w-full pl-10 pr-4 py-2 rounded-2xl bg-slate-50/80 border border-slate-200/80 text-xs text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6C47FF] transition-all"
           />
         </div>
 
@@ -275,7 +257,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B63DA] cursor-pointer"
+              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer"
             >
               {availableCategories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -291,7 +273,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B63DA] cursor-pointer"
+              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer"
             >
               {availableStatuses.map((st) => (
                 <option key={st} value={st}>
@@ -318,8 +300,8 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
             <button
               onClick={() => setViewMode('grid')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'grid'
-                  ? 'bg-white text-[#1C1635] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
+                ? 'bg-white text-[#1C1635] shadow-xs'
+                : 'text-slate-500 hover:text-slate-900'
                 }`}
               title="Tampilan Katalog Kartu Foto"
             >
@@ -329,8 +311,8 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
             <button
               onClick={() => setViewMode('table')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'table'
-                  ? 'bg-white text-[#1C1635] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-900'
+                ? 'bg-white text-[#1C1635] shadow-xs'
+                : 'text-slate-500 hover:text-slate-900'
                 }`}
               title="Tampilan Tabel Ringkas"
             >
@@ -434,7 +416,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                               />
                             ) : null}
                             <div>
-                              <div className="font-semibold text-slate-900 group-hover:text-[#3C21B7] transition-colors">
+                              <div className="font-semibold text-slate-900 group-hover:text-[#6C47FF] transition-colors">
                                 {product.name}
                               </div>
                               <div className="text-[11px] text-slate-400">
@@ -475,7 +457,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                         <td className="py-3 px-3 text-right">
                           {product.productKind === 'topping' ? (
                             <div>
-                              <span className="font-semibold text-[#3C21B7] text-xs">Mengikuti Topping</span>
+                              <span className="font-semibold text-[#6C47FF] text-xs">Mengikuti Topping</span>
                               <span className="block text-[10px] text-slate-400">
                                 {product.toppings?.filter((t) => t.isActive).length || 0} topping aktif
                               </span>
@@ -495,10 +477,10 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                         <td className="py-3 px-3 text-center">
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium ${product.status === 'Tersedia'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                                : product.status === 'Stok Kritis'
-                                  ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                                  : 'bg-purple-50 text-purple-700 border border-purple-200/60'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                              : product.status === 'Stok Kritis'
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
+                                : 'bg-purple-50 text-purple-700 border border-purple-200/60'
                               }`}
                           >
                             {product.status}
@@ -509,7 +491,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               onClick={() => handleOpenDetail(product)}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#3C21B7] bg-[#FAF7FD] hover:bg-[#EDE7F6] border border-[#DECDF6] transition-colors cursor-pointer"
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#6C47FF] bg-[#ECEAF8]/60 hover:bg-[#ECEAF8] border border-[#6C47FF]/20 transition-colors cursor-pointer"
                               title="Lihat rincian kalkulasi HPP"
                             >
                               <Eye className="w-3.5 h-3.5" />

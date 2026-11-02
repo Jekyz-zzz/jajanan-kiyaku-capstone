@@ -246,7 +246,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
           </div>
         )}
 
-        {/* Sub-tab Navigation: Mutasi vs Penjualan */}
+        {/* Sub-tab Navigation: Riwayat Transaksi vs Penjualan */}
         <div className="flex items-center justify-between border-b border-slate-200/80 pb-2 gap-2 text-xs">
           <div className="flex items-center gap-1.5">
             <button
@@ -254,18 +254,18 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
               onClick={() => setActiveSubTab('mutasi')}
               className={`px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer ${
                 activeSubTab === 'mutasi'
-                  ? 'bg-[#3C21B7] text-white shadow-xs'
+                  ? 'bg-[#6C47FF] text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Riwayat Mutasi ({accountMutations.length})
+              Riwayat Transaksi ({accountMutations.length})
             </button>
             <button
               type="button"
               onClick={() => setActiveSubTab('transaksi')}
               className={`px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer ${
                 activeSubTab === 'transaksi'
-                  ? 'bg-[#3C21B7] text-white shadow-xs'
+                  ? 'bg-[#6C47FF] text-white shadow-xs'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -278,7 +278,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cari transaksi / mutasi..."
+              placeholder="Cari transaksi..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full pl-8 pr-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-xl text-slate-800 text-[11px] placeholder:text-slate-400 focus:bg-white focus:outline-none"
@@ -286,7 +286,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
           </div>
         </div>
 
-        {/* 2. TAB A: Riwayat Mutasi Akun */}
+        {/* 2. TAB A: Riwayat Transaksi Akun */}
         {activeSubTab === 'mutasi' && (
           <div className="border border-slate-200/80 rounded-2xl overflow-hidden text-xs max-h-[360px] overflow-y-auto">
             <table className="w-full text-left">
@@ -340,7 +340,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
                 ) : (
                   <tr>
                     <td colSpan={4} className="py-6 text-center text-slate-400">
-                      Tidak ada catatan mutasi yang cocok.
+                      Tidak ada riwayat transaksi yang cocok.
                     </td>
                   </tr>
                 )}
@@ -410,7 +410,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
                 ) : (
                   <tr>
                     <td colSpan={4} className="py-6 text-center text-slate-400">
-                      Belum ada transaksi penjualan yang terhubung ke akun ini.
+                      Belum ada riwayat transaksi pada akun ini.
                     </td>
                   </tr>
                 )}

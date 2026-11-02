@@ -45,7 +45,7 @@ export const ImportIngredientsModal: React.FC<ImportIngredientsModalProps> = ({
                 Impor Data Bahan Baku
               </h2>
               <p className="text-xs text-slate-500">
-                Sinkronisasi Harga Satuan dari File CSV / Supplier
+                Perbarui harga dan satuan bahan dari file CSV
               </p>
             </div>
           </div>

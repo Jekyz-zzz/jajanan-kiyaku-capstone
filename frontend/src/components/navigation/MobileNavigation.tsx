@@ -58,7 +58,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
       path: '/keuangan',
       label: 'Keuangan',
       icon: Wallet,
-      description: 'Buku kas harian & rekonsiliasi'
+      description: 'Pemasukan, pengeluaran & saldo'
     },
     {
       path: '/inventaris',
@@ -71,6 +71,12 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
       label: 'Laporan',
       icon: FileBarChart,
       description: 'Laba rugi bulanan & ekspor'
+    },
+    {
+      path: '/kelola-gerai',
+      label: 'Kelola Gerai',
+      icon: Store,
+      description: 'Lokasi cabang & stand operasional'
     },
   ];
 
@@ -93,7 +99,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="relative w-80 max-w-[85vw] h-full bg-[#EDE7F6] p-5 shadow-2xl flex flex-col justify-between overflow-y-auto font-['Plus_Jakarta_Sans'] border-l border-white/60"
+            className="relative w-80 max-w-[85vw] h-full bg-[#ECEAF8] p-5 shadow-2xl flex flex-col justify-between overflow-y-auto font-['Plus_Jakarta_Sans'] border-l border-white/60"
           >
             <div>
               {/* Header */}
@@ -160,7 +166,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                         }`
                       }
                     >
-                      <div className="w-8 h-8 rounded-xl bg-[#EDE7F6] text-[#3C21B7] flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-xl bg-white text-[#6C47FF] flex items-center justify-center shrink-0 shadow-xs">
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="flex-1 min-w-0">
@@ -184,7 +190,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                     onClose();
                     onOpenNewTransaction();
                   }}
-                  className="w-full py-2.5 px-3 rounded-2xl bg-[#8B63DA] text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-2xl bg-[#6C47FF] hover:bg-[#5B3AE0] text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Transaksi Baru</span>
@@ -193,12 +199,12 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                 <button
                   onClick={() => {
                     onClose();
-                    onOpenLedgerModal();
+                    navigate('/kelola-gerai');
                   }}
-                  className="w-full py-2.5 px-3 rounded-2xl bg-white text-[#3C21B7] border border-purple-200 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer"
+                  className="w-full py-2.5 px-3 rounded-2xl bg-white text-[#6C47FF] border border-[#6C47FF]/20 hover:bg-[#6C47FF]/5 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors"
                 >
-                  <Sparkles className="w-4 h-4 text-[#8B63DA]" />
-                  <span>Definisi Omzet vs Laba</span>
+                  <Store className="w-4 h-4 text-[#6C47FF]" />
+                  <span>Pengaturan Gerai</span>
                 </button>
               </div>
             </div>

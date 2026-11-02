@@ -33,19 +33,19 @@ const CATEGORIES: { value: ExpenseCategory; label: string; desc: string }[] = [
 ];
 
 const PIC_OPTIONS = [
-  'Siti Rahmawati (Pemilik)',
-  'Agus Subekti (Dapur Pusat)',
-  'Budi Santoso (Logistik & Driver)',
-  'Kasir Tebet Central',
-  'Kasir Senopati Express',
-  'Kasir Bintaro Sektor 9',
+  'Pemilik Usaha',
+  'Kasir Warung Pusat',
+  'Kasir CFD Kerkof 1',
+  'Kasir CFD Kerkof 2',
+  'Kasir CFD Ibrahim Adjie',
+  'Staf Logistik',
 ];
 
 const OUTLET_OPTIONS = [
-  'Gerai Tebet Central (Pusat)',
-  'Gerai Senopati Express',
-  'Gerai Bintaro Sektor 9',
-  'Dapur Pusat Tebet',
+  'Warung Pusat Rumah',
+  'CFD Kerkof — Stand 1',
+  'CFD Kerkof — Stand 2',
+  'CFD Jl. Ibrahim Adjie',
   'Semua Gerai',
 ];
 
@@ -68,8 +68,8 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   const [title, setTitle] = useState('');
   const [amountStr, setAmountStr] = useState('');
   const [paymentAccount, setPaymentAccount] = useState<PaymentAccountType>('kas_tunai');
-  const [pic, setPic] = useState('Siti Rahmawati (Pemilik)');
-  const [outlet, setOutlet] = useState('Gerai Tebet Central (Pusat)');
+  const [pic, setPic] = useState('Pemilik Usaha');
+  const [outlet, setOutlet] = useState('Warung Pusat Rumah');
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -361,16 +361,6 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-[#8B63DA]/30 focus:border-[#8B63DA] transition placeholder:text-slate-400 font-jakarta resize-none"
             />
           </div>
-
-          {/* Notice about HPP and OpEx */}
-          {(category === 'Bahan Baku' || category === 'Kemasan') && (
-            <div className="p-3 bg-purple-50/70 border border-purple-200/80 rounded-2xl text-[11px] text-purple-900 flex items-start gap-2">
-              <Info className="w-4 h-4 text-[#8B63DA] shrink-0 mt-0.5" />
-              <div>
-                <span className="font-semibold">Info Integrasi HPP:</span> Pengeluaran bahan baku & kemasan otomatis tercatat pada Arus Kas dan Buku Besar. Pada laporan Keuntungan Bersih, biaya bahan dihitung akurat per unit produk terjual untuk mencegah pencatatan biaya ganda.
-              </div>
-            </div>
-          )}
         </form>
 
         {/* Footer */}

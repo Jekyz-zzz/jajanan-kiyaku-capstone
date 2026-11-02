@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
+import { ChevronRight, AlertTriangle } from 'lucide-react';
+import { useInventoryStore } from '../hooks/useInventoryStore';
 import { HeaderBar } from '../components/dashboard/HeaderBar';
 import { MetricCards } from '../components/dashboard/MetricCards';
 import { AiInsightsCard } from '../components/dashboard/AiInsightsCard';
@@ -23,6 +26,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenNewTransaction,
   onOpenAiAssistant,
 }) => {
+  const { metrics: invMetrics } = useInventoryStore();
   const [selectedPeriod, setSelectedPeriod] = useState<Period>('1M');
   const [selectedMetricDetail, setSelectedMetricDetail] = useState<MetricType | null>(null);
   const [selectedTxForReceipt, setSelectedTxForReceipt] = useState<TransactionRecord | null>(null);
@@ -48,6 +52,31 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           setSelectedMetricDetail(metricId);
         }}
       />
+
+      {/* 2b. Contextual Inventory Health Banner if items are critical or needing repair */}
+      {(invMetrics.criticalCount > 0 || invMetrics.maintenanceUnits > 0) && (
+        <div className="bg-amber-50/90 border border-amber-200/80 rounded-2xl px-4 py-2.5 flex items-center justify-between text-xs text-amber-950 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0" />
+            <span className="font-semibold">
+              <strong>Peringatan Inventaris:</strong>{' '}
+              {invMetrics.criticalCount > 0 && (
+                <span>{invMetrics.criticalCount} bahan baku mendekati batas minimum. </span>
+              )}
+              {invMetrics.maintenanceUnits > 0 && (
+                <span>{invMetrics.maintenanceUnits} unit peralatan membutuhkan servis.</span>
+              )}
+            </span>
+          </div>
+          <Link
+            to="/inventaris"
+            className="inline-flex items-center gap-1 font-bold text-[#6C47FF] hover:text-[#5835E5] shrink-0 ml-3"
+          >
+            <span>Buka Inventaris</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      )}
 
       {/* 3. Asymmetrical Three-Column Main Section (25% AI Insights : 50% Chart : 25% Transactions) */}
       <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch min-h-[380px]">

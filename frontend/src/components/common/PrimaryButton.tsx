@@ -28,9 +28,9 @@ export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
   };
 
   const variantStyles = {
-    primary: 'bg-[#8B63DA] hover:bg-[#7B53CD] active:bg-[#6A42BD] text-white shadow-xs font-semibold',
-    secondary: 'bg-[#3C21B7] hover:bg-[#2F1796] text-white shadow-md shadow-[#3C21B7]/25 font-semibold',
-    dark: 'bg-[#1C1635] hover:bg-[#2A1E4F] active:scale-[0.98] text-white shadow-md shadow-[#1C1635]/20 font-semibold',
+    primary: 'bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-[0.98] text-white shadow-xs font-semibold',
+    secondary: 'bg-[#7B57FF] hover:bg-[#6844EE] text-white shadow-xs font-semibold',
+    dark: 'bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-[0.98] text-white shadow-xs font-semibold',
     outline: 'bg-white/70 hover:bg-white text-slate-700 border border-slate-200/80 shadow-xs font-medium',
     ghost: 'hover:bg-slate-100 text-slate-600 hover:text-slate-900 font-medium',
     danger: 'bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-semibold',

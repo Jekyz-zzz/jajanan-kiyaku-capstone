@@ -8,6 +8,9 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ProdukHppPage } from './pages/ProdukHppPage';
 import { TransaksiPage } from './pages/TransaksiPage';
 import { KeuanganPage } from './pages/KeuanganPage';
+import { InventarisPage } from './pages/InventarisPage';
+import { LaporanPage } from './pages/LaporanPage';
+import { KelolaGeraiPage } from './pages/KelolaGeraiPage';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant';
 import { FinancialLedgerModal } from './components/modals/FinancialLedgerModal';
 import { ExportReportModal } from './components/modals/ExportReportModal';
@@ -120,21 +123,15 @@ export default function App() {
           />
           <Route
             path="/inventaris"
-            element={<Navigate to="/produk-hpp" replace />}
+            element={<InventarisPage onShowToast={showToast} />}
           />
           <Route
             path="/laporan"
-            element={
-              <DashboardPage
-                onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
-                onOpenExportModal={() => setIsExportModalOpen(true)}
-                onOpenNewTransaction={() => {
-                  setSelectedDraftToOpen(null);
-                  setIsNewTxModalOpen(true);
-                }}
-                onOpenAiAssistant={() => setIsFloatingAiOpen(true)}
-              />
-            }
+            element={<LaporanPage />}
+          />
+          <Route
+            path="/kelola-gerai"
+            element={<KelolaGeraiPage onShowToast={showToast} />}
           />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>

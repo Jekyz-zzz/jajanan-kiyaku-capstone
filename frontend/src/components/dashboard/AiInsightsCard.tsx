@@ -11,21 +11,21 @@ export interface BusinessInsightItem {
 const BUSINESS_INSIGHTS: BusinessInsightItem[] = [
   {
     id: 'ins-1',
-    category: 'Kontribusi Produk',
-    title: 'Risoles Smoked Beef Mayo menyumbang 42,5% dari total penjualan hari ini.',
-    note: 'Volume penjualan tertinggi terjadi di jam makan siang dengan 1.480 porsi terjual.',
+    category: 'Sistem Siap Digunakan',
+    title: 'Sistem Jajanan Kiyaku siap mencatat transaksi operasional perdana.',
+    note: 'Katalog 7 menu Kiyaku dan 4 gerai telah terkonfigurasi. Mulai catat pesanan melalui kasir POS.',
   },
   {
     id: 'ins-2',
-    category: 'Evaluasi Margin HPP',
-    title: 'Margin kotor Pastel Ayam Jumbo (38,2%) berada di bawah target minimal 60%.',
-    note: 'Kenaikan harga telur & keju memicu penurunan margin. Disarankan penyesuaian harga atau porsi resep.',
+    category: 'Pengaturan HPP & Harga',
+    title: 'Atur harga jual dan resep HPP untuk memantau margin keuntungan.',
+    note: 'Buka modul Produk & HPP untuk menentukan harga porsi dan takaran bahan baku secara akurat.',
   },
   {
     id: 'ins-3',
-    category: 'Waktu Penjualan Tertinggi',
-    title: 'Puncak pesanan harian tercatat pada pukul 12:00–14:00 dengan 312 transaksi.',
-    note: 'Kanal pemesanan online GoFood & GrabFood berkontribusi 64% pada jam sibuk siang.',
+    category: 'Monitoring Multi-Gerai',
+    title: 'Kelola 4 gerai usaha dari Warung Pusat hingga stand CFD.',
+    note: 'Pantau omzet dan arus kas terpisah untuk Warung Pusat Rumah, CFD Kerkof, dan CFD Ibrahim Adjie.',
   },
 ];
 
@@ -39,15 +39,15 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
   const currentItem = BUSINESS_INSIGHTS[currentIndex];
 
   return (
-    <div className="h-full bg-gradient-to-b from-[#EFE5FD] via-[#E8DCFA] to-[#DFCEF7] border border-[#D5C2F3] rounded-[30px] p-6 flex flex-col justify-between shadow-xs relative overflow-hidden group font-['Plus_Jakarta_Sans']">
+    <div className="h-full bg-white border border-slate-200/80 rounded-[30px] p-6 flex flex-col justify-between shadow-xs relative overflow-hidden group font-['Plus_Jakarta_Sans']">
       
       {/* Top row: Pill badge */}
       <div className="flex items-center justify-between">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 backdrop-blur-xs text-[#1C1635] text-[11px] font-semibold shadow-xs">
-          <span className="w-2 h-2 rounded-full bg-[#8B63DA]" />
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/70 text-slate-700 text-[11px] font-semibold">
+          <span className="w-2 h-2 rounded-full bg-[#6C47FF]" />
           <span>Ringkasan Kinerja Usaha</span>
         </div>
-        <span className="text-[10px] font-bold text-[#8B63DA] uppercase tracking-wider">
+        <span className="text-[10px] font-bold text-[#6C47FF] uppercase tracking-wider">
           {currentItem.category}
         </span>
       </div>
@@ -102,8 +102,8 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
               onClick={() => setCurrentIndex(idx)}
               className={`transition-all cursor-pointer ${
                 idx === currentIndex
-                  ? 'w-6 h-2 rounded-full bg-[#3C21B7]'
-                  : 'w-2 h-2 rounded-full bg-[#8B63DA]/40 hover:bg-[#8B63DA]'
+                  ? 'w-6 h-2 rounded-full bg-[#6C47FF]'
+                  : 'w-2 h-2 rounded-full bg-slate-200 hover:bg-slate-300'
               }`}
               title={`Catatan Kinerja ${idx + 1}`}
             />
@@ -114,9 +114,9 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
       {/* Bottom Button */}
       <button
         onClick={onOpenAiAssistant}
-        className="w-full py-3 px-4 rounded-2xl bg-[#1C1635] hover:bg-[#2A1E4F] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-md shadow-[#1C1635]/20 transition-all cursor-pointer"
+        className="w-full py-3 px-4 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm shadow-[#6C47FF]/20 transition-all cursor-pointer"
       >
-        <Sparkles className="w-4 h-4 text-[#CB98ED]" />
+        <Sparkles className="w-4 h-4 text-white" />
         <span>Konsultasi Asisten Usaha</span>
       </button>
 

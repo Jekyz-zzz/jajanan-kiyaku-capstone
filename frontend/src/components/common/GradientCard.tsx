@@ -14,10 +14,10 @@ export const GradientCard: React.FC<GradientCardProps> = ({
   onClick,
 }) => {
   const gradientStyles = {
-    purple: 'bg-gradient-to-br from-[#8B63DA] via-[#7B53CD] to-[#3C21B7] text-white shadow-lg shadow-[#8B63DA]/25 border border-white/20',
-    indigo: 'bg-[#1C1635] text-white shadow-lg shadow-[#1C1635]/20 border border-white/10',
-    lavender: 'bg-gradient-to-b from-[#EFE5FD] via-[#E8DCFA] to-[#DFCEF7] text-[#1C1635] border border-[#D5C2F3] shadow-xs',
-    alert: 'bg-gradient-to-r from-amber-50 via-rose-50 to-purple-50 border border-amber-200/80 text-[#1C1635] shadow-xs',
+    purple: 'bg-white text-[#1C1635] shadow-xs border border-purple-200/80',
+    indigo: 'bg-white text-[#1C1635] shadow-xs border border-slate-200/80',
+    lavender: 'bg-white text-[#1C1635] border border-slate-200/80 shadow-xs',
+    alert: 'bg-amber-50/60 border border-amber-200/80 text-[#1C1635] shadow-xs',
   };
 
   return (

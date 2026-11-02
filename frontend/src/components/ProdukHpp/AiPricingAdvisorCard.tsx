@@ -28,10 +28,10 @@ export const AiPricingAdvisorCard: React.FC<AiPricingAdvisorCardProps> = ({
             </span>
           </div>
           <h3 className="text-sm sm:text-base font-bold text-white mt-1 leading-snug">
-            Kenaikan Minyak Sawit (+4.5%) Terkompensasi Efisiensi Daging Smoked Beef
+            Sistem Perhitungan HPP & Margin Siap Digunakan
           </h3>
           <p className="text-white/80 text-xs mt-1 max-w-2xl leading-relaxed">
-            AI mendeteksi fluktuasi bahan baku minggu ini. Menu <strong>Risoles Mayo Melt</strong> masih menghasilkan margin optimal <strong>66.3%</strong>. Untuk <strong>Pastel Ayam Jumbo</strong>, AI menyarankan penyesuaian harga jual ke <strong>Rp 12.500</strong> guna memulihkan margin dari 38.2% ke <strong>45.6%</strong>.
+            Atur harga jual dan gramatur resep pada setiap produk menu untuk mulai menghitung estimasi margin keuntungan usaha secara otomatis.
           </p>
         </div>
       </div>
@@ -39,11 +39,11 @@ export const AiPricingAdvisorCard: React.FC<AiPricingAdvisorCardProps> = ({
       {/* Right Action */}
       <div className="flex items-center gap-2.5 shrink-0 self-end md:self-auto relative z-10">
         <button
-          onClick={() => onApplyRecommendation('Pastel Ayam Jumbo Spesial', 12500)}
+          onClick={() => onApplyRecommendation('Udang Keju', 15000)}
           className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#FAF7FD] text-[#3C21B7] text-xs font-bold flex items-center gap-1.5 shadow-md transition-all active:scale-95 cursor-pointer whitespace-nowrap"
         >
           <Zap className="w-3.5 h-3.5 text-[#8B63DA]" />
-          <span>Terapkan Harga Rp 12.500</span>
+          <span>Atur Harga Jual</span>
         </button>
       </div>
     </div>

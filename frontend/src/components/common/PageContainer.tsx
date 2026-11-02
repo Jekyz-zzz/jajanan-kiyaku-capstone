@@ -6,7 +6,7 @@ interface PageContainerProps {
 
 export const PageContainer: React.FC<PageContainerProps> = ({ children }) => {
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-[#EAE4F5] via-[#E4DCEC] to-[#DCD2E7] text-[#1C1635] font-['Plus_Jakarta_Sans'] flex flex-col items-center">
+    <div className="min-h-screen w-full bg-gradient-to-br from-[#EAE4F5] via-[#F8F7FC] to-[#DDD3F0] text-[#1C1635] font-['Plus_Jakarta_Sans'] flex flex-col items-center selection:bg-[#6C47FF]/15 selection:text-[#1C1635]">
       {/* Responsive Open Canvas without outer frame, comfortable desktop padding */}
       <div className="w-full max-w-[1400px] px-4 sm:px-6 lg:px-8 py-3.5 sm:py-5 flex flex-col gap-4 sm:gap-5 flex-1 pb-4">
         {children}

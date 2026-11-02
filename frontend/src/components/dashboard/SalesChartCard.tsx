@@ -43,32 +43,32 @@ const CustomTooltip: React.FC<CustomTooltipProps> = ({ active, payload }) => {
     const margin = data.revenue > 0 ? ((data.grossProfit / data.revenue) * 100).toFixed(1) : '0';
 
     return (
-      <div className="bg-[#1C1635] text-white p-3.5 rounded-2xl shadow-xl border border-white/10 text-xs font-['Plus_Jakarta_Sans'] min-w-[210px] pointer-events-none z-50">
-        <div className="flex items-center justify-between pb-1.5 border-b border-slate-700/80 mb-2">
-          <span className="font-bold text-white tracking-tight">{data.label}</span>
+      <div className="bg-white text-[#1C1635] p-3.5 rounded-2xl shadow-xl border border-slate-200/80 text-xs font-['Plus_Jakarta_Sans'] min-w-[210px] pointer-events-none z-50">
+        <div className="flex items-center justify-between pb-1.5 border-b border-slate-100 mb-2">
+          <span className="font-bold text-[#1C1635] tracking-tight">{data.label}</span>
           {data.isPeak && (
-            <span className="bg-[#8B63DA] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md">
+            <span className="bg-[#6C47FF] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md">
               Tertinggi
             </span>
           )}
         </div>
         <div className="space-y-1.5 text-[11px]">
           <div className="flex items-center justify-between">
-            <span className="text-slate-400">Total Penjualan:</span>
-            <span className="font-bold text-[#CB98ED] tabular-nums">
+            <span className="text-slate-500">Total Penjualan:</span>
+            <span className="font-bold text-[#6C47FF] tabular-nums">
               Rp {fullRevenue.toLocaleString('id-ID')}
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-slate-400">Laba Kotor:</span>
-            <span className="font-bold text-emerald-400 tabular-nums">
+            <span className="text-slate-500">Laba Kotor:</span>
+            <span className="font-bold text-emerald-600 tabular-nums">
               Rp {fullProfit.toLocaleString('id-ID')}
-              <span className="text-[10px] text-emerald-300/80 font-normal ml-1">({margin}%)</span>
+              <span className="text-[10px] text-emerald-700 font-normal ml-1">({margin}%)</span>
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-slate-400">Jumlah Transaksi:</span>
-            <span className="font-semibold text-white tabular-nums">
+            <span className="text-slate-500">Jumlah Transaksi:</span>
+            <span className="font-semibold text-slate-800 tabular-nums">
               {data.orders.toLocaleString('id-ID')} transaksi
             </span>
           </div>
@@ -231,6 +231,13 @@ export const SalesChartCard: React.FC<SalesChartCardProps> = ({
         className="relative my-3 flex-1 min-h-[190px] w-full"
         onClick={(e) => e.stopPropagation()}
       >
+        {chartData.every((d) => d.revenue === 0) && (
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
+            <span className="px-3.5 py-1.5 rounded-full bg-slate-50/90 text-slate-500 text-xs font-semibold backdrop-blur-xs border border-slate-200/80 shadow-xs">
+              Belum ada transaksi pada periode ini
+            </span>
+          </div>
+        )}
         <ResponsiveContainer width="100%" height="100%">
           {chartMode === 'bar' ? (
             <BarChart
@@ -365,7 +372,7 @@ export const SalesChartCard: React.FC<SalesChartCardProps> = ({
                 title={p.tooltip}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   isSelected
-                    ? 'bg-[#1C1635] text-white shadow-xs'
+                    ? 'bg-[#6C47FF] text-white shadow-xs'
                     : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
