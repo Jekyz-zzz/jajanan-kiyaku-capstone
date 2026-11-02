@@ -1,0 +1,6 @@
+{
+  "name": "Jajanan Kiyaku Dashboard",
+  "description": "High-fidelity financial & operations desktop dashboard for Jajanan Kiyaku F&B management SaaS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

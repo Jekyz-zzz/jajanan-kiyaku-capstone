@@ -1,0 +1,726 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Receipt,
+  Plus,
+  Search,
+  RotateCcw,
+  Send,
+  Calendar,
+  Store,
+  Globe,
+  ShoppingBag,
+  ArrowUpRight,
+  ArrowDownRight,
+  ChevronRight,
+  X
+} from 'lucide-react';
+import { useTransactionStore } from '../hooks/useTransactionStore';
+import {
+  TransactionRecord,
+  TransactionItem,
+  isCompletedTransaction,
+  getStatusBadgeInfo,
+  getChannelCategory,
+} from '../data/transactionStore';
+import { ReceiptDetailModal } from '../components/modals/ReceiptDetailModal';
+
+interface TransaksiPageProps {
+  onOpenNewTransaction: () => void;
+  onOpenDraft?: (draft: TransactionRecord) => void;
+}
+
+type DateFilterOption = 'hari_ini' | 'kemarin' | '7_hari' | 'semua' | 'custom';
+
+export const TransaksiPage: React.FC<TransaksiPageProps> = ({
+  onOpenNewTransaction,
+  onOpenDraft,
+}) => {
+  const {
+    transactions,
+    normalizePhoneNumber,
+  } = useTransactionStore();
+
+  // 1. Date Filter (Default: Hari Ini)
+  const [dateFilter, setDateFilter] = useState<DateFilterOption>('hari_ini');
+  const [customDate, setCustomDate] = useState<string>(() => {
+    return new Date().toISOString().slice(0, 10);
+  });
+
+  // 2. Search & Table Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [channelFilter, setChannelFilter] = useState<string>('Semua');
+  const [statusFilter, setStatusFilter] = useState<string>('Semua');
+
+  // 3. Modal State for viewing receipt/details
+  const [selectedTxForReceipt, setSelectedTxForReceipt] = useState<TransactionRecord | null>(null);
+
+  // Helper date strings
+  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const yesterdayStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d.toISOString().slice(0, 10);
+  }, []);
+
+  // Filter transactions by the selected Date Filter
+  const dateFilteredTransactions = useMemo(() => {
+    return transactions.filter((t) => {
+      const txDateStr = t.createdAt.slice(0, 10);
+      if (dateFilter === 'hari_ini') {
+        return txDateStr === todayStr;
+      }
+      if (dateFilter === 'kemarin') {
+        return txDateStr === yesterdayStr;
+      }
+      if (dateFilter === '7_hari') {
+        const diffDays = Math.floor(
+          (new Date().getTime() - new Date(t.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+        );
+        return diffDays >= 0 && diffDays < 7;
+      }
+      if (dateFilter === 'custom') {
+        return txDateStr === customDate;
+      }
+      return true; // 'semua'
+    });
+  }, [transactions, dateFilter, todayStr, yesterdayStr, customDate]);
+
+  // Yesterday completed transactions for Day-Over-Day comparison
+  const yesterdayTransactions = useMemo(() => {
+    return transactions.filter((t) => {
+      const txDateStr = t.createdAt.slice(0, 10);
+      return txDateStr === yesterdayStr && isCompletedTransaction(t.status);
+    });
+  }, [transactions, yesterdayStr]);
+
+  const yesterdaySalesTotal = useMemo(() => {
+    return yesterdayTransactions.reduce((sum, t) => sum + t.totalAmount, 0);
+  }, [yesterdayTransactions]);
+
+  // ============================================================================
+  // SUMMARY METRICS COMPUTATION (CLEAN & CONCISE)
+  // ============================================================================
+  const summaryMetrics = useMemo(() => {
+    const all = dateFilteredTransactions;
+    const completed = all.filter((t) => isCompletedTransaction(t.status));
+
+    // 1. Total Penjualan
+    const totalSales = completed.reduce((sum, t) => sum + t.totalAmount, 0);
+    const completedCount = completed.length;
+
+    // Perubahan vs kemarin
+    let growthVsYesterday: number | null = null;
+    if (dateFilter === 'hari_ini' && yesterdaySalesTotal > 0) {
+      growthVsYesterday = Number(
+        (((totalSales - yesterdaySalesTotal) / yesterdaySalesTotal) * 100).toFixed(1)
+      );
+    }
+
+    // 2. Offline Store
+    const offlineAll = all.filter(
+      (t) => (t.channelCategory || getChannelCategory(t.channel)) === 'Offline Store'
+    );
+    const offlineCompleted = offlineAll.filter((t) => isCompletedTransaction(t.status));
+    const offlineSales = offlineCompleted.reduce((sum, t) => sum + t.totalAmount, 0);
+    const offlineOrders = offlineCompleted.length;
+
+    // 3. Online Store
+    const onlineAll = all.filter(
+      (t) => (t.channelCategory || getChannelCategory(t.channel)) === 'Online Store'
+    );
+    const onlineCompleted = onlineAll.filter((t) => isCompletedTransaction(t.status));
+    const onlineSales = onlineCompleted.reduce((sum, t) => sum + t.totalAmount, 0);
+    const onlineOrders = onlineCompleted.length;
+
+    // 4. Total Pesanan
+    const totalOrders = all.length;
+    const finishedOrders = completedCount;
+    const pendingOrders = all.filter(
+      (t) => t.status === 'menunggu_pembayaran' || t.status === 'diproses'
+    ).length;
+
+    // Distribusi Kanal (Persentase)
+    const totalChannelSales = offlineSales + onlineSales;
+    const offlinePct = totalChannelSales > 0 ? Math.round((offlineSales / totalChannelSales) * 100) : 50;
+    const onlinePct = totalChannelSales > 0 ? 100 - offlinePct : 50;
+
+    return {
+      totalSales,
+      completedCount,
+      growthVsYesterday,
+      offline: {
+        sales: offlineSales,
+        orders: offlineOrders,
+        pct: offlinePct,
+      },
+      online: {
+        sales: onlineSales,
+        orders: onlineOrders,
+        pct: onlinePct,
+      },
+      orders: {
+        total: totalOrders,
+        finished: finishedOrders,
+        pending: pendingOrders,
+      },
+    };
+  }, [dateFilteredTransactions, dateFilter, yesterdaySalesTotal]);
+
+  // ============================================================================
+  // FILTERED TRANSACTIONS FOR TABLE
+  // ============================================================================
+  const filteredTableTransactions = useMemo(() => {
+    return dateFilteredTransactions.filter((t) => {
+      // Channel Filter
+      if (channelFilter !== 'Semua') {
+        const cat = t.channelCategory || getChannelCategory(t.channel);
+        if (cat !== channelFilter) return false;
+      }
+
+      // Status Filter
+      if (statusFilter !== 'Semua') {
+        if (statusFilter === 'Selesai' && !isCompletedTransaction(t.status)) return false;
+        if (statusFilter === 'Diproses' && t.status !== 'diproses') return false;
+        if (statusFilter === 'Menunggu Pembayaran' && t.status !== 'menunggu_pembayaran') return false;
+        if (statusFilter === 'Dibatalkan' && t.status !== 'dibatalkan' && t.status !== 'refund') return false;
+        if (statusFilter === 'Draft' && t.status !== 'draft') return false;
+      }
+
+      // Search Query
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchCode = t.code.toLowerCase().includes(q);
+        const matchCust = t.customerName?.toLowerCase().includes(q) || false;
+        const matchPhone = t.customerPhone?.includes(q) || false;
+        const matchItems = t.itemsSummary.toLowerCase().includes(q);
+        const matchSource = t.orderSource?.toLowerCase().includes(q) || false;
+        return matchCode || matchCust || matchPhone || matchItems || matchSource;
+      }
+
+      return true;
+    });
+  }, [dateFilteredTransactions, channelFilter, statusFilter, searchQuery]);
+
+  // Format concise product summary for table
+  const formatTableProductSummary = (items: TransactionItem[]) => {
+    if (!items || items.length === 0) return '-';
+    if (items.length === 1) {
+      return `${items[0].quantity}x ${items[0].productName}`;
+    }
+    const first = `${items[0].quantity}x ${items[0].productName}`;
+    const extra = items.length - 1;
+    return `${first} +${extra} menu`;
+  };
+
+  // WhatsApp receipt generator link
+  const getWhatsAppReceiptUrl = (tx: TransactionRecord) => {
+    if (!tx.customerPhone) return '#';
+    const normalized = normalizePhoneNumber(tx.customerPhone);
+    const dateStr = new Date(tx.createdAt).toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const channelCat = tx.channelCategory || getChannelCategory(tx.channel);
+
+    let msg = `*STRUK PEMBELIAN JAJANAN KIYAKU*\n`;
+    msg += `No. Transaksi : ${tx.code}\n`;
+    msg += `Waktu          : ${dateStr} WIB\n`;
+    msg += `Gerai          : ${tx.outlet}\n`;
+    msg += `Kanal          : ${channelCat}${tx.orderSource ? ` (${tx.orderSource})` : ''}\n`;
+    if (tx.customerName) msg += `Pelanggan      : ${tx.customerName}\n`;
+    msg += `--------------------------------\n`;
+
+    tx.items.forEach((it, idx) => {
+      msg += `${idx + 1}. ${it.productName} (${it.quantity}x)\n`;
+      if (it.toppings && it.toppings.length > 0) {
+        it.toppings.forEach((top) => {
+          msg += `   + ${top.name} (${top.quantity}x @ Rp ${top.sellingPrice.toLocaleString('id-ID')})\n`;
+        });
+      }
+      msg += `   Subtotal: Rp ${it.subtotalPrice.toLocaleString('id-ID')}\n`;
+      if (it.itemNotes) msg += `   Catatan: ${it.itemNotes}\n`;
+    });
+
+    msg += `--------------------------------\n`;
+    msg += `Subtotal       : Rp ${tx.subtotal.toLocaleString('id-ID')}\n`;
+    if (tx.discountAmount > 0) {
+      msg += `Diskon (${tx.discountReason || 'Promo'}): -Rp ${tx.discountAmount.toLocaleString('id-ID')}\n`;
+    }
+    if (tx.extraFee && tx.extraFee > 0) {
+      msg += `Biaya Tambahan : +Rp ${tx.extraFee.toLocaleString('id-ID')}\n`;
+    }
+    msg += `*TOTAL BAYAR   : Rp ${tx.totalAmount.toLocaleString('id-ID')}*\n`;
+    msg += `Metode Pembayaran: ${tx.payment?.method?.toUpperCase() || 'LUNAS'}\n`;
+    msg += `--------------------------------\n`;
+    msg += `Terima kasih telah jajan di Jajanan Kiyaku!\nKunjungi kami kembali ya! ✨`;
+
+    return `https://wa.me/${normalized}?text=${encodeURIComponent(msg)}`;
+  };
+
+  // Card filter interaction handlers
+  const handleCardClickOffline = () => {
+    setChannelFilter((prev) => (prev === 'Offline Store' ? 'Semua' : 'Offline Store'));
+  };
+
+  const handleCardClickOnline = () => {
+    setChannelFilter((prev) => (prev === 'Online Store' ? 'Semua' : 'Online Store'));
+  };
+
+  const handleCardClickTotalOrders = () => {
+    setChannelFilter('Semua');
+    setStatusFilter('Semua');
+  };
+
+  const handleCardClickTotalSales = () => {
+    setStatusFilter((prev) => (prev === 'Selesai' ? 'Semua' : 'Selesai'));
+  };
+
+  const hasActiveFilter = channelFilter !== 'Semua' || statusFilter !== 'Semua' || searchQuery.trim() !== '';
+
+  return (
+    <div className="w-full flex flex-col gap-4 font-['Plus_Jakarta_Sans'] pb-12 animate-in fade-in duration-150">
+      {/* =========================================================================
+          1. HEADER HALAMAN
+      ========================================================================= */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-xs">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#1C1635] tracking-tight">
+            Transaksi
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Pantau penjualan dan kelola pesanan tokomu.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenNewTransaction}
+          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] active:bg-[#271285] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span> Transaksi Baru</span>
+        </button>
+      </div>
+
+      {/* =========================================================================
+          2. SUMMARY CARDS (MINIMAL, CLEAN, INFORMATIF)
+      ========================================================================= */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* 1. Total Penjualan */}
+        <div
+          onClick={handleCardClickTotalSales}
+          className={`p-4 rounded-2xl bg-white border shadow-xs transition-all cursor-pointer ${statusFilter === 'Selesai'
+              ? 'border-[#3C21B7] ring-1 ring-[#3C21B7]/20 bg-purple-50/20'
+              : 'border-slate-100 hover:border-slate-200'
+            }`}
+          title="Klik untuk memfilter transaksi selesai"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold text-slate-600">Total Penjualan</span>
+            {summaryMetrics.growthVsYesterday !== null && (
+              <span
+                className={`flex items-center gap-0.5 text-[11px] font-bold ${summaryMetrics.growthVsYesterday >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                  }`}
+              >
+                {summaryMetrics.growthVsYesterday >= 0 ? (
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                ) : (
+                  <ArrowDownRight className="w-3.5 h-3.5" />
+                )}
+                {summaryMetrics.growthVsYesterday >= 0 ? `+${summaryMetrics.growthVsYesterday}%` : `${summaryMetrics.growthVsYesterday}%`}
+              </span>
+            )}
+          </div>
+
+          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+            Rp {summaryMetrics.totalSales.toLocaleString('id-ID')}
+          </div>
+
+          <p className="text-xs text-slate-500 mt-1">
+            {summaryMetrics.completedCount} transaksi
+          </p>
+        </div>
+
+        {/* 2. Offline Store */}
+        <div
+          onClick={handleCardClickOffline}
+          className={`p-4 rounded-2xl bg-white border shadow-xs transition-all cursor-pointer ${channelFilter === 'Offline Store'
+              ? 'border-[#3C21B7] ring-1 ring-[#3C21B7]/20 bg-purple-50/20'
+              : 'border-slate-100 hover:border-slate-200'
+            }`}
+          title="Klik untuk memfilter pesanan Offline Store"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold text-slate-600 flex items-center gap-1.5">
+              <Store className="w-3.5 h-3.5 text-[#3C21B7]" />
+              Offline Store
+            </span>
+            <span className="text-[11px] font-medium text-slate-400">
+              {summaryMetrics.offline.pct}%
+            </span>
+          </div>
+
+          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+            Rp {summaryMetrics.offline.sales.toLocaleString('id-ID')}
+          </div>
+
+          <p className="text-xs text-slate-500 mt-1">
+            {summaryMetrics.offline.orders} transaksi
+          </p>
+        </div>
+
+        {/* 3. Online Store */}
+        <div
+          onClick={handleCardClickOnline}
+          className={`p-4 rounded-2xl bg-white border shadow-xs transition-all cursor-pointer ${channelFilter === 'Online Store'
+              ? 'border-emerald-600 ring-1 ring-emerald-600/20 bg-emerald-50/20'
+              : 'border-slate-100 hover:border-slate-200'
+            }`}
+          title="Klik untuk memfilter pesanan Online Store"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold text-slate-600 flex items-center gap-1.5">
+              <Globe className="w-3.5 h-3.5 text-emerald-600" />
+              Online Store
+            </span>
+            <span className="text-[11px] font-medium text-slate-400">
+              {summaryMetrics.online.pct}%
+            </span>
+          </div>
+
+          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+            Rp {summaryMetrics.online.sales.toLocaleString('id-ID')}
+          </div>
+
+          <p className="text-xs text-slate-500 mt-1">
+            {summaryMetrics.online.orders} transaksi
+          </p>
+        </div>
+
+        {/* 4. Total Pesanan */}
+        <div
+          onClick={handleCardClickTotalOrders}
+          className="p-4 rounded-2xl bg-white border border-slate-100 shadow-xs hover:border-slate-200 transition-all cursor-pointer"
+          title="Klik untuk menampilkan seluruh pesanan"
+        >
+          <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
+            <span className="font-semibold text-slate-600 flex items-center gap-1.5">
+              <ShoppingBag className="w-3.5 h-3.5 text-slate-600" />
+              Total Pesanan
+            </span>
+          </div>
+
+          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+            {summaryMetrics.orders.total} pesanan
+          </div>
+
+          <p className="text-xs text-slate-500 mt-1">
+            {summaryMetrics.orders.finished} selesai · {summaryMetrics.orders.pending} diproses
+          </p>
+        </div>
+      </div>
+
+      {/* =========================================================================
+          3. DISTRIBUSI PENJUALAN (SATU BARIS RINGKAS)
+      ========================================================================= */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-100 shadow-xs space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#3C21B7]" />
+            <span className="text-slate-600 font-medium">Offline Store:</span>
+            <span className="font-bold text-[#1C1635]">
+              Rp {summaryMetrics.offline.sales.toLocaleString('id-ID')}
+            </span>
+            <span className="text-slate-400">({summaryMetrics.offline.pct}%)</span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+            <span className="text-slate-600 font-medium">Online Store:</span>
+            <span className="font-bold text-[#1C1635]">
+              Rp {summaryMetrics.online.sales.toLocaleString('id-ID')}
+            </span>
+            <span className="text-slate-400">({summaryMetrics.online.pct}%)</span>
+          </div>
+        </div>
+
+        {/* Single Segmented Bar */}
+        <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
+          <div
+            style={{ width: `${summaryMetrics.offline.pct}%` }}
+            className="h-full bg-[#3C21B7] transition-all duration-300"
+          />
+          <div
+            style={{ width: `${summaryMetrics.online.pct}%` }}
+            className="h-full bg-emerald-500 transition-all duration-300"
+          />
+        </div>
+      </div>
+
+      {/* =========================================================================
+          4. FILTER & TABEL TRANSAKSI
+      ========================================================================= */}
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
+        {/* Unified Filter Bar */}
+        <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 text-xs">
+          {/* Search Input */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Cari transaksi, pelanggan, atau menu..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200/80 rounded-xl text-slate-800 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#8B63DA]"
+            />
+          </div>
+
+          {/* Grouped Select Controls */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Filter Tanggal */}
+            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/80 rounded-xl px-2 py-1">
+              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+              <select
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value as DateFilterOption)}
+                className="bg-transparent font-medium text-slate-700 focus:outline-none cursor-pointer"
+              >
+                <option value="hari_ini">Hari Ini</option>
+                <option value="kemarin">Kemarin</option>
+                <option value="7_hari">7 Hari Terakhir</option>
+                <option value="semua">Semua Tanggal</option>
+                <option value="custom">Pilih Tanggal...</option>
+              </select>
+
+              {dateFilter === 'custom' && (
+                <input
+                  type="date"
+                  value={customDate}
+                  onChange={(e) => setCustomDate(e.target.value)}
+                  className="bg-white border border-slate-200 rounded px-1 text-xs text-slate-700 focus:outline-none ml-1"
+                />
+              )}
+            </div>
+
+            {/* Filter Kanal */}
+            <select
+              value={channelFilter}
+              onChange={(e) => setChannelFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="Semua">Semua Kanal</option>
+              <option value="Offline Store">Offline Store</option>
+              <option value="Online Store">Online Store</option>
+            </select>
+
+            {/* Filter Status */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none cursor-pointer"
+            >
+              <option value="Semua">Semua Status</option>
+              <option value="Selesai">Selesai</option>
+              <option value="Diproses">Diproses</option>
+              <option value="Menunggu Pembayaran">Menunggu</option>
+              <option value="Dibatalkan">Dibatalkan</option>
+              <option value="Draft">Draft</option>
+            </select>
+
+            {/* Reset Filter Button if active */}
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setChannelFilter('Semua');
+                  setStatusFilter('Semua');
+                  setSearchQuery('');
+                }}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                title="Reset filter"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Clean Transactions Table */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50/60 text-slate-400 font-semibold text-[11px] uppercase border-b border-slate-100">
+              <tr>
+                <th className="py-3 px-4">No. Transaksi</th>
+                <th className="py-3 px-3">Pelanggan</th>
+                <th className="py-3 px-3">Kanal</th>
+                <th className="py-3 px-4">Produk</th>
+                <th className="py-3 px-3 text-right">Total</th>
+                <th className="py-3 px-3 text-center">Pembayaran</th>
+                <th className="py-3 px-3 text-center">Status</th>
+                <th className="py-3 px-4 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredTableTransactions.length > 0 ? (
+                filteredTableTransactions.map((tx) => {
+                  const channelCat = tx.channelCategory || getChannelCategory(tx.channel);
+                  const statusInfo = getStatusBadgeInfo(tx.status);
+                  const isDraft = tx.status === 'draft';
+
+                  return (
+                    <tr
+                      key={tx.id}
+                      onClick={() => setSelectedTxForReceipt(tx)}
+                      className="hover:bg-slate-50/80 transition-colors cursor-pointer"
+                    >
+                      {/* No. Transaksi & Waktu */}
+                      <td className="py-3.5 px-4">
+                        <div className="font-bold text-[#1C1635]">
+                          {tx.code}
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {new Date(tx.createdAt).toLocaleDateString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          WIB
+                        </div>
+                      </td>
+
+                      {/* Pelanggan & WhatsApp */}
+                      <td className="py-3.5 px-3">
+                        <div className="font-medium text-slate-800">
+                          {tx.customerName || 'Pelanggan Umum'}
+                        </div>
+                        {tx.customerPhone ? (
+                          <div className="text-[11px] text-slate-400">
+                            +{tx.customerPhone}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-300">-</div>
+                        )}
+                      </td>
+
+                      {/* Kanal */}
+                      <td className="py-3.5 px-3">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-medium ${channelCat === 'Offline Store'
+                              ? 'bg-purple-50 text-[#3C21B7]'
+                              : 'bg-emerald-50 text-emerald-700'
+                            }`}
+                        >
+                          {channelCat === 'Offline Store' ? 'Offline' : 'Online'}
+                          {tx.orderSource && ` · ${tx.orderSource}`}
+                        </span>
+                      </td>
+
+                      {/* Ringkasan Produk (Simple & Concise) */}
+                      <td className="py-3.5 px-4 max-w-xs">
+                        <div className="font-medium text-slate-800 truncate" title={tx.itemsSummary}>
+                          {formatTableProductSummary(tx.items)}
+                        </div>
+                      </td>
+
+                      {/* Total */}
+                      <td className="py-3.5 px-3 text-right">
+                        <span className="font-bold text-slate-900">
+                          Rp {tx.totalAmount.toLocaleString('id-ID')}
+                        </span>
+                      </td>
+
+                      {/* Pembayaran */}
+                      <td className="py-3.5 px-3 text-center">
+                        {tx.payment ? (
+                          <span className="text-[11px] font-semibold text-slate-600 uppercase">
+                            {tx.payment.method}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-amber-600 font-medium">
+                            Belum Bayar
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3.5 px-3 text-center">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusInfo.badgeClass}`}
+                        >
+                          {statusInfo.label}
+                        </span>
+                      </td>
+
+                      {/* Aksi */}
+                      <td
+                        className="py-3.5 px-4 text-center"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTxForReceipt(tx)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-[#EDE7F6] hover:text-[#3C21B7] text-slate-700 text-[11px] font-medium transition-colors cursor-pointer"
+                          >
+                            Detail
+                          </button>
+
+                          {tx.customerPhone && (
+                            <a
+                              href={getWhatsAppReceiptUrl(tx)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="w-6 h-6 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600 flex items-center justify-center transition-colors"
+                              title="Kirim via WhatsApp"
+                            >
+                              <Send className="w-3 h-3" />
+                            </a>
+                          )}
+
+                          {isDraft && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onOpenDraft) onOpenDraft(tx);
+                                else onOpenNewTransaction();
+                              }}
+                              className="px-2 py-1 rounded-lg bg-[#3C21B7] hover:bg-[#3119A3] text-white text-[10px] font-semibold transition-colors"
+                            >
+                              Bayar
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
+                    <Receipt className="w-8 h-8 mx-auto mb-1.5 text-slate-300" />
+                    <p className="font-medium text-slate-600">Tidak ada transaksi yang cocok</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Ubah filter atau buat transaksi baru.
+                    </p>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Modal Detail Transaksi & Cetak Nota */}
+      <ReceiptDetailModal
+        transaction={selectedTxForReceipt}
+        isOpen={!!selectedTxForReceipt}
+        onClose={() => setSelectedTxForReceipt(null)}
+      />
+    </div>
+  );
+};
