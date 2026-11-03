@@ -1,8 +1,11 @@
 import { TransactionRecord } from './transactionStore';
 
 export type OutletType =
-  | 'Gerai Tetap'
+  | 'Outlet Tetap'
   | 'Stand CFD'
+  | 'Outlet Cabang'
+  | 'Outlet Sementara'
+  | 'Gerai Tetap'
   | 'Gerai Cabang'
   | 'Gerai Sementara'
   | 'Lainnya';
@@ -36,7 +39,7 @@ export const INITIAL_OUTLETS: OutletItem[] = [
   {
     id: 'warung_pusat',
     name: 'Warung Pusat Rumah',
-    type: 'Gerai Tetap',
+    type: 'Outlet Tetap',
     address: '-',
     city: '-',
     managerName: '-',

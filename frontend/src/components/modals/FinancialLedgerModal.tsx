@@ -23,7 +23,7 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
       badge: 'Rp 48.750.000',
       badgeColor: 'bg-indigo-50 text-[#3C21B7] border-[#CB98ED]/40',
       icon: ShoppingBag,
-      definition: 'Akumulasi nilai penjualan kotor dari seluruh gerai (Dine-In, GoFood, GrabFood, ShopeeFood, dan Katering) dalam periode berjalan sebelum dikurangi biaya apa pun.',
+      definition: 'Akumulasi nilai penjualan kotor dari seluruh outlet (Dine-In, GoFood, GrabFood, ShopeeFood, dan Katering) dalam periode berjalan sebelum dikurangi biaya apa pun.',
       formula: 'Total Penjualan = Jumlah Unit Terjual × Harga Jual Produk',
       note: 'Bukan keuntungan bersih usaha; mencerminkan volume transaksi.',
     },
@@ -34,7 +34,7 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
       icon: ReceiptText,
       definition: 'Total biaya bahan baku langsung (daging smoked beef, telur, tepung, minyak) serta kemasan makanan yang melekat pada produk yang telah terjual.',
       formula: 'HPP = Biaya Bahan Baku Terpakai + Biaya Kemasan Makanan',
-      note: 'Tidak mencakup sewa gerai atau gaji karyawan.',
+      note: 'Tidak mencakup sewa outlet atau gaji karyawan.',
     },
     {
       title: '3. Laba Kotor Usaha',
@@ -65,7 +65,7 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
     {
       title: 'Saldo Kas Aktual (Fisik & Rekening)',
       value: 'Rp 45.200.000',
-      desc: 'Uang riil yang dihitung di laci kasir gerai ditambah saldo bank operasional.',
+      desc: 'Uang riil yang dihitung di laci kasir outlet ditambah saldo bank operasional.',
     },
     {
       title: 'Selisih Kas',

@@ -49,7 +49,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
       case 'kas_tunai':
         return {
           title: 'Detail Kas Tunai',
-          subtitle: 'Saldo fisik uang tunai di laci kasir gerai',
+          subtitle: 'Saldo fisik uang tunai di laci kasir outlet',
           icon: Banknote,
           iconColor: 'bg-emerald-50 text-emerald-600',
           accountName: currentAccount?.name || 'Kas Tunai (Laci Kasir)',

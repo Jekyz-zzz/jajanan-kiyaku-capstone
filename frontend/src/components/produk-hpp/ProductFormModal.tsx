@@ -467,9 +467,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           {/* ================================================================ */}
           {/* MODAL HEADER                                                     */}
           {/* ================================================================ */}
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
             <div>
-              <h2 className="text-lg sm:text-xl font-extrabold text-[#1C1635]">
+              <h2 className="text-base sm:text-xl font-extrabold text-[#1C1635]">
                 {isEditing ? 'Edit Produk' : 'Tambah Produk Baru'}
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -478,16 +478,16 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition-all cursor-pointer"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 flex items-center justify-center transition-all cursor-pointer shrink-0 ml-2"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
           </div>
 
           {/* ================================================================ */}
           {/* TAB NAVIGATION / STEPPER                                         */}
           {/* ================================================================ */}
-          <div className="bg-[#ECEAF8]/60 px-6 py-2 border-b border-slate-200/60 shrink-0">
+          <div className="bg-[#ECEAF8]/60 px-4 sm:px-6 py-2 border-b border-slate-200/60 shrink-0">
             <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
               <button
                 type="button"
@@ -1405,7 +1405,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           {/* ================================================================ */}
           {/* MODAL FOOTER                                                     */}
           {/* ================================================================ */}
-          <div className="px-6 py-4 bg-white border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+          <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
             {/* Inline validation status info */}
             <div>
               {!isValid ? (

@@ -42,8 +42,12 @@ import {
 import { getStockStatus } from '../data/inventoryStore';
 import { ExportReportModal, ExportReportScope } from '../components/modals/ExportReportModal';
 import { OUTLETS } from '../data/mockData';
+import {
+  CompactPeriodFilter,
+  CompactPeriodValue,
+  getDefaultPeriodValue,
+} from '../components/common/CompactPeriodFilter';
 
-type PeriodFilter = 'hari_ini' | 'kemarin' | '7_hari' | 'bulan_ini' | 'bulan_lalu' | 'custom';
 type ReportTab = 'ringkasan' | 'penjualan' | 'keuangan' | 'persediaan';
 
 export const LaporanPage: React.FC = () => {
@@ -53,69 +57,28 @@ export const LaporanPage: React.FC = () => {
   // Active Report Tab
   const [activeTab, setActiveTab] = useState<ReportTab>('ringkasan');
 
-  // Period Filter State
-  const [period, setPeriod] = useState<PeriodFilter>('bulan_ini');
-  const [customStartDate, setCustomStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().slice(0, 10);
-  });
-  const [customEndDate, setCustomEndDate] = useState(() => {
-    return new Date().toISOString().slice(0, 10);
-  });
+  // Compact Period Filter State (defaults to current month)
+  const [periodValue, setPeriodValue] = useState<CompactPeriodValue>(() =>
+    getDefaultPeriodValue()
+  );
 
   // Export Modal State
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [exportScope, setExportScope] = useState<ExportReportScope>('semua');
 
-  // Multi-Gerai Filter State
+  // Multi-Outlet Filter State
   const [outletFilter, setOutletFilter] = useState<string>('all');
 
   // ============================================================================
-  // 1. DATE RANGE CALCULATION (SYNCHRONIZED WITH BUSINESS RULES)
+  // 1. DATE RANGE CALCULATION (SYNCHRONIZED WITH COMPACT PERIOD SELECTOR)
   // ============================================================================
   const dateRange = useMemo(() => {
-    const now = new Date();
-
-    if (period === 'hari_ini') {
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      return { start, end, label: 'Hari Ini' };
-    }
-
-    if (period === 'kemarin') {
-      const yesterday = new Date(now);
-      yesterday.setDate(now.getDate() - 1);
-      const start = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 0, 0, 0);
-      const end = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 23, 59, 59, 999);
-      return { start, end, label: 'Kemarin' };
-    }
-
-    if (period === '7_hari') {
-      const start = new Date(now);
-      start.setDate(now.getDate() - 6);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      return { start, end, label: '7 Hari Terakhir' };
-    }
-
-    if (period === 'bulan_ini') {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-      return { start, end, label: 'Bulan Ini' };
-    }
-
-    if (period === 'bulan_lalu') {
-      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-      return { start, end, label: 'Bulan Lalu' };
-    }
-
-    // Custom
-    const start = customStartDate ? new Date(customStartDate + 'T00:00:00') : new Date(0);
-    const end = customEndDate ? new Date(customEndDate + 'T23:59:59.999') : now;
-    return { start, end, label: 'Periode Kustom' };
-  }, [period, customStartDate, customEndDate]);
+    return {
+      start: periodValue.startDate,
+      end: periodValue.endDate,
+      label: periodValue.label,
+    };
+  }, [periodValue]);
 
   // ============================================================================
   // 2. ACTUAL FILTERED DATA (COMPLETED TRANSACTIONS & ACTIVE EXPENSES)
@@ -337,52 +300,78 @@ export const LaporanPage: React.FC = () => {
       net: number;
     }[] = [];
 
+    const start = new Date(dateRange.start);
     const end = new Date(dateRange.end);
-    let daysToGenerate = 7;
+    const diffDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
 
-    if (period === 'hari_ini' || period === 'kemarin') {
-      daysToGenerate = 1;
-    } else if (period === '7_hari') {
-      daysToGenerate = 7;
-    } else if (period === 'bulan_ini' || period === 'bulan_lalu') {
-      daysToGenerate = 14;
+    if (diffDays > 35) {
+      // Aggregate by month for long ranges or full year
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+      const year = start.getFullYear();
+      for (let m = 0; m < 12; m++) {
+        const monthStart = new Date(year, m, 1, 0, 0, 0);
+        const monthEnd = new Date(year, m + 1, 0, 23, 59, 59, 999);
+        if (monthStart > end) break;
+
+        const monthTxs = periodTransactions.filter((t) => {
+          const d = new Date(t.createdAt);
+          return d >= monthStart && d <= monthEnd;
+        });
+        const monthExps = periodExpenses.filter((e) => {
+          const d = new Date(e.date);
+          return d >= monthStart && d <= monthEnd;
+        });
+
+        const dayOmzet = monthTxs.reduce((sum, t) => sum + t.totalAmount, 0);
+        const dayHpp = monthTxs.reduce((sum, t) => sum + t.totalHpp, 0);
+        const dayExp = monthExps.reduce((sum, e) => sum + e.amount, 0);
+        const dayOpExp = monthExps
+          .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
+          .reduce((sum, e) => sum + e.amount, 0);
+        const dayNet = dayOmzet - dayHpp - dayOpExp;
+
+        points.push({
+          dateStr: `${year}-${String(m + 1).padStart(2, '0')}`,
+          label: months[m],
+          omzet: dayOmzet,
+          pengeluaran: dayExp,
+          hpp: dayHpp,
+          net: dayNet,
+        });
+      }
     } else {
-      const diffDays = Math.ceil(
-        (dateRange.end.getTime() - dateRange.start.getTime()) / (1000 * 60 * 60 * 24)
-      );
-      daysToGenerate = Math.min(Math.max(diffDays, 1), 30);
-    }
+      const daysToGenerate = Math.min(diffDays, 31);
+      for (let i = daysToGenerate - 1; i >= 0; i--) {
+        const d = new Date(end);
+        d.setDate(d.getDate() - i);
+        const dateIso = d.toISOString().slice(0, 10);
 
-    for (let i = daysToGenerate - 1; i >= 0; i--) {
-      const d = new Date(end);
-      d.setDate(d.getDate() - i);
-      const dateIso = d.toISOString().slice(0, 10);
+        const dayTxs = periodTransactions.filter(
+          (t) => t.createdAt.slice(0, 10) === dateIso
+        );
+        const dayExps = periodExpenses.filter((e) => e.date.slice(0, 10) === dateIso);
 
-      const dayTxs = periodTransactions.filter(
-        (t) => t.createdAt.slice(0, 10) === dateIso
-      );
-      const dayExps = periodExpenses.filter((e) => e.date.slice(0, 10) === dateIso);
+        const dayOmzet = dayTxs.reduce((sum, t) => sum + t.totalAmount, 0);
+        const dayHpp = dayTxs.reduce((sum, t) => sum + t.totalHpp, 0);
+        const dayExp = dayExps.reduce((sum, e) => sum + e.amount, 0);
+        const dayOpExp = dayExps
+          .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
+          .reduce((sum, e) => sum + e.amount, 0);
+        const dayNet = dayOmzet - dayHpp - dayOpExp;
 
-      const dayOmzet = dayTxs.reduce((sum, t) => sum + t.totalAmount, 0);
-      const dayHpp = dayTxs.reduce((sum, t) => sum + t.totalHpp, 0);
-      const dayExp = dayExps.reduce((sum, e) => sum + e.amount, 0);
-      const dayOpExp = dayExps
-        .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
-        .reduce((sum, e) => sum + e.amount, 0);
-      const dayNet = dayOmzet - dayHpp - dayOpExp;
-
-      points.push({
-        dateStr: dateIso,
-        label: d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
-        omzet: dayOmzet,
-        pengeluaran: dayExp,
-        hpp: dayHpp,
-        net: dayNet,
-      });
+        points.push({
+          dateStr: dateIso,
+          label: d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+          omzet: dayOmzet,
+          pengeluaran: dayExp,
+          hpp: dayHpp,
+          net: dayNet,
+        });
+      }
     }
 
     return points;
-  }, [dateRange, period, periodTransactions, periodExpenses]);
+  }, [dateRange, periodTransactions, periodExpenses]);
 
   // Open Export Modal with current scope
   const handleOpenExport = (scope: ExportReportScope = 'semua') => {
@@ -395,84 +384,23 @@ export const LaporanPage: React.FC = () => {
       {/* ==================================================================== */}
       {/* 1. HEADER & PERIOD FILTER BAR                                        */}
       {/* ==================================================================== */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-[#1C1635] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1C1635] tracking-tight">
             Laporan
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Rekap dan analisis performa usaha, penjualan, keuangan, dan persediaan.
-          </p>
+
         </div>
 
-        {/* Action Controls & Segmented Period Filter */}
+        {/* Action Controls: Compact Period Filter, Outlet Selector, Export Button */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Segmented Period Filter */}
-          <div className="bg-[#ECEAF8]/90 p-1 rounded-2xl border border-[#DECDF6] shadow-xs flex items-center gap-1 overflow-x-auto max-w-full">
-            <button
-              onClick={() => setPeriod('hari_ini')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                period === 'hari_ini'
-                  ? 'bg-[#6C47FF] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-              }`}
-            >
-              Hari Ini
-            </button>
-            <button
-              onClick={() => setPeriod('kemarin')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                period === 'kemarin'
-                  ? 'bg-[#6C47FF] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-              }`}
-            >
-              Kemarin
-            </button>
-            <button
-              onClick={() => setPeriod('7_hari')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                period === '7_hari'
-                  ? 'bg-[#6C47FF] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-              }`}
-            >
-              7 Hari
-            </button>
-            <button
-              onClick={() => setPeriod('bulan_ini')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                period === 'bulan_ini'
-                  ? 'bg-[#6C47FF] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-              }`}
-            >
-              Bulan Ini
-            </button>
-            <button
-              onClick={() => setPeriod('bulan_lalu')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
-                period === 'bulan_lalu'
-                  ? 'bg-[#6C47FF] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-              }`}
-            >
-              Bulan Lalu
-            </button>
-            <button
-              onClick={() => setPeriod('custom')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1 ${
-                period === 'custom'
-                  ? 'bg-[#6C47FF] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Custom</span>
-            </button>
-          </div>
+          {/* Reusable Compact Period Filter */}
+          <CompactPeriodFilter
+            value={periodValue}
+            onChange={setPeriodValue}
+          />
 
-          {/* Multi-Gerai Selector */}
+          {/* Multi-Outlet Selector */}
           <div className="bg-white/90 backdrop-blur-sm px-3 py-2 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 text-xs">
             <Store className="w-3.5 h-3.5 text-[#6C47FF] shrink-0" />
             <select
@@ -491,7 +419,7 @@ export const LaporanPage: React.FC = () => {
           {/* Export Button */}
           <button
             onClick={() => handleOpenExport(activeTab === 'ringkasan' ? 'semua' : activeTab)}
-            className="px-4 py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-2 cursor-pointer"
+            className="px-4 py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export Laporan</span>
@@ -499,56 +427,33 @@ export const LaporanPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Custom Date Pickers */}
-      {period === 'custom' && (
-        <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center gap-3 text-xs">
-          <span className="font-semibold text-slate-600">Rentang Tanggal:</span>
-          <input
-            type="date"
-            value={customStartDate}
-            onChange={(e) => setCustomStartDate(e.target.value)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
-          />
-          <span className="text-slate-400">s.d.</span>
-          <input
-            type="date"
-            value={customEndDate}
-            onChange={(e) => setCustomEndDate(e.target.value)}
-            className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-800 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
-          />
-        </div>
-      )}
-
       {/* ==================================================================== */}
       {/* 2. SUB-TAB NAVIGATION (RINGKASAN, PENJUALAN, KEUANGAN, PERSEDIAAN)    */}
       {/* ==================================================================== */}
       <div className="bg-[#ECEAF8]/90 p-1 rounded-2xl border border-[#DECDF6] shadow-xs inline-flex items-center gap-1 overflow-x-auto max-w-full">
         <button
           onClick={() => setActiveTab('ringkasan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-            activeTab === 'ringkasan'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'ringkasan'
               ? 'bg-[#6C47FF] text-white shadow-xs'
               : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-          }`}
+            }`}
         >
           <TrendingUp className="w-4 h-4" />
-          <span>Ringkasan Usaha</span>
+          <span>Ringkasan</span>
         </button>
 
         <button
           onClick={() => setActiveTab('penjualan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-            activeTab === 'penjualan'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'penjualan'
               ? 'bg-[#6C47FF] text-white shadow-xs'
               : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-          }`}
+            }`}
         >
           <ShoppingBag className="w-4 h-4" />
-          <span>Laporan Penjualan</span>
+          <span>Penjualan</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-              activeTab === 'penjualan' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'
-            }`}
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${activeTab === 'penjualan' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'
+              }`}
           >
             {totalOrders}
           </span>
@@ -556,30 +461,27 @@ export const LaporanPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('keuangan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-            activeTab === 'keuangan'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'keuangan'
               ? 'bg-[#6C47FF] text-white shadow-xs'
               : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-          }`}
+            }`}
         >
           <DollarSign className="w-4 h-4" />
-          <span>Laporan Keuangan</span>
+          <span>Keuangan</span>
         </button>
 
         <button
           onClick={() => setActiveTab('persediaan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-            activeTab === 'persediaan'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'persediaan'
               ? 'bg-[#6C47FF] text-white shadow-xs'
               : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
-          }`}
+            }`}
         >
           <Boxes className="w-4 h-4" />
-          <span>Laporan Persediaan</span>
+          <span>Persediaan</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-              activeTab === 'persediaan' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'
-            }`}
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${activeTab === 'persediaan' ? 'bg-white/20 text-white' : 'bg-slate-200/80 text-slate-700'
+              }`}
           >
             {ingredients.length}
           </span>
@@ -641,9 +543,8 @@ export const LaporanPage: React.FC = () => {
                 </span>
                 <div className="mt-1">
                   <span
-                    className={`text-2xl font-extrabold ${
-                      netProfit >= 0 ? 'text-[#1C1635]' : 'text-rose-600'
-                    }`}
+                    className={`text-2xl font-extrabold ${netProfit >= 0 ? 'text-[#1C1635]' : 'text-rose-600'
+                      }`}
                   >
                     Rp {netProfit.toLocaleString('id-ID')}
                   </span>
@@ -877,8 +778,8 @@ export const LaporanPage: React.FC = () => {
       {/* ==================================================================== */}
       {activeTab === 'penjualan' && (
         <div className="space-y-6">
-          {/* Key Sales Stats */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Key Sales Stats: Max 4 Cards per Row on Desktop */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
                 Total Penjualan
@@ -895,18 +796,26 @@ export const LaporanPage: React.FC = () => {
               </span>
               <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
                 {totalOrders}{' '}
-                <span className="text-xs text-slate-400 font-semibold">transaksi</span>
+                <span className="text-xs text-slate-400 font-semibold">pesanan</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Rata-rata keranjang: Rp {averageOrderValue.toLocaleString('id-ID')}
-              </p>
+              <p className="text-[11px] text-slate-500 mt-1">Status transaksi selesai</p>
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
+                Rata-rata Transaksi
+              </span>
+              <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
+                Rp {averageOrderValue.toLocaleString('id-ID')}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">Nilai per keranjang belanja</p>
+            </div>
+
+            <div className="bg-white rounded-2xl p-4 border border-[#DECDF6] shadow-xs">
+              <span className="text-[11px] font-semibold text-[#6C47FF] uppercase tracking-wider block">
                 Produk Terlaris Utama
               </span>
-              <div className="mt-1 text-base font-extrabold text-[#6C47FF] truncate">
+              <div className="mt-1 text-lg font-extrabold text-[#1C1635] truncate">
                 {topProducts[0]?.name || '-'}
               </div>
               <p className="text-[11px] text-slate-500 mt-1">

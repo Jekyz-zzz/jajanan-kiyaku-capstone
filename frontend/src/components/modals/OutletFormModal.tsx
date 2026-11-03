@@ -10,10 +10,10 @@ export interface OutletFormModalProps {
 }
 
 const OUTLET_TYPES: OutletType[] = [
-  'Gerai Tetap',
+  'Outlet Tetap',
   'Stand CFD',
-  'Gerai Cabang',
-  'Gerai Sementara',
+  'Outlet Cabang',
+  'Outlet Sementara',
   'Lainnya',
 ];
 
@@ -26,7 +26,7 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
   const isEditing = !!outletToEdit;
 
   const [name, setName] = useState('');
-  const [type, setType] = useState<OutletType>('Gerai Tetap');
+  const [type, setType] = useState<OutletType>('Outlet Tetap');
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [managerName, setManagerName] = useState('');
@@ -48,7 +48,7 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
       setStatus(outletToEdit.status);
     } else {
       setName('');
-      setType('Gerai Tetap');
+      setType('Outlet Tetap');
       setAddress('');
       setCity('Jakarta Selatan');
       setManagerName('');
@@ -63,8 +63,8 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
 
   const validate = () => {
     const errs: { [key: string]: string } = {};
-    if (!name.trim()) errs.name = 'Nama gerai wajib diisi.';
-    if (!address.trim()) errs.address = 'Alamat / lokasi gerai wajib diisi.';
+    if (!name.trim()) errs.name = 'Nama outlet wajib diisi.';
+    if (!address.trim()) errs.address = 'Alamat / lokasi outlet wajib diisi.';
     if (!managerName.trim()) errs.managerName = 'Nama penanggung jawab wajib diisi.';
     setErrors(errs);
     return Object.keys(errs).length === 0;
@@ -98,12 +98,12 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-[#1C1635]">
-                {isEditing ? 'Edit Informasi Gerai' : 'Tambah Gerai Baru'}
+                {isEditing ? 'Edit Informasi Outlet' : 'Tambah Outlet Baru'}
               </h2>
               <p className="text-xs text-slate-500">
                 {isEditing
-                  ? 'Perbarui data operasional dan lokasi gerai'
-                  : 'Daftarkan lokasi gerai, stand, atau cabang usaha'}
+                  ? 'Perbarui data operasional dan lokasi outlet'
+                  : 'Daftarkan lokasi outlet, stand, atau cabang usaha'}
               </p>
             </div>
           </div>
@@ -118,10 +118,10 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-          {/* Nama Gerai */}
+          {/* Nama Outlet */}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Nama Gerai <span className="text-rose-500">*</span>
+              Nama Outlet <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
@@ -135,11 +135,11 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
             {errors.name && <p className="text-[11px] text-rose-500 mt-1">{errors.name}</p>}
           </div>
 
-          {/* Jenis Gerai & Status */}
+          {/* Jenis Outlet & Status */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Jenis Gerai
+                Jenis Outlet
               </label>
               <select
                 value={type}
@@ -245,7 +245,7 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
           {/* Keterangan Tambahan */}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-              Keterangan Gerai (Opsional)
+              Keterangan Outlet (Opsional)
             </label>
             <div className="relative">
               <FileText className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
@@ -253,7 +253,7 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Fokus penjualan, jam buka, atau catatan khusus gerai..."
+                placeholder="Fokus penjualan, jam buka, atau catatan khusus outlet..."
                 className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] resize-none"
               />
             </div>
@@ -273,7 +273,7 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
               className="px-5 py-2.5 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isEditing ? 'Simpan Perubahan' : 'Tambah Gerai'}</span>
+              <span>{isEditing ? 'Simpan Perubahan' : 'Tambah Outlet'}</span>
             </button>
           </div>
         </form>

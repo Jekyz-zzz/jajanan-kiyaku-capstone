@@ -20,10 +20,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       </div>
 
       {/* Right: Action Buttons (Rekapitulasi Kas & Ekspor Laporan) */}
-      <div className="flex items-center gap-2 sm:gap-2.5 self-end sm:self-auto shrink-0">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-start sm:justify-end shrink-0">
         <button
           onClick={onOpenMarginAnalysis}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/70 hover:bg-white border border-slate-200/60 text-slate-700 text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap"
+          className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-2xl bg-white/80 hover:bg-white border border-slate-200/80 text-slate-700 text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-98"
           title="Lihat Rincian Rekonsiliasi Kas dan Laba"
         >
           <BarChart3 className="w-4 h-4 text-[#6C47FF]" />
@@ -32,7 +32,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
 
         <button
           onClick={onOpenExportModal}
-          className="flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-2xl bg-white/90 hover:bg-white border border-[#6C47FF]/20 hover:border-[#6C47FF]/50 text-[#6C47FF] text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap group"
+          className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 sm:px-4 py-2 rounded-2xl bg-white/95 hover:bg-white border border-[#6C47FF]/25 hover:border-[#6C47FF]/50 text-[#6C47FF] text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap group active:scale-98"
         >
           <Download className="w-4 h-4 text-[#6C47FF] group-hover:translate-y-0.5 transition-transform" />
           <span>Ekspor Laporan</span>

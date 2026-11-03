@@ -57,7 +57,7 @@ const LOCATIONS = [
   'CFD Kerkof — Stand 1',
   'CFD Kerkof — Stand 2',
   'CFD Jl. Ibrahim Adjie',
-  'Semua Gerai',
+  'Semua Outlet',
 ];
 
 const PIC_OPTIONS = [
@@ -166,16 +166,16 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
       : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 bg-slate-50/60">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 bg-slate-50/60">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#6C47FF]/10 text-[#6C47FF] flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-[#6C47FF]/10 text-[#6C47FF] flex items-center justify-center shrink-0">
               {isEdit ? <Edit3 className="w-5 h-5" /> : <PlusCircle className="w-5 h-5" />}
             </div>
             <div>
-              <h2 className="text-lg font-bold text-[#1C1635]">
+              <h2 className="text-base sm:text-lg font-bold text-[#1C1635]">
                 {isEdit ? 'Edit Peralatan & Perlengkapan' : 'Tambah Peralatan Baru'}
               </h2>
               <p className="text-xs text-slate-500">
@@ -187,14 +187,14 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
           {/* Nama Peralatan */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">

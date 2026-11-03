@@ -11,7 +11,9 @@ import {
   Plus,
   ChevronRight,
   Store,
-  Sparkles
+  Sparkles,
+  User,
+  ShieldCheck
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { OUTLETS, OutletOption } from '../../data/mockData';
@@ -31,7 +33,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
   selectedOutlet,
   setSelectedOutlet,
   onOpenNewTransaction,
-  onOpenLedgerModal,
+  onOpenLedgerModal: _onOpenLedgerModal,
 }) => {
   const navigate = useNavigate();
 
@@ -46,7 +48,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
       path: '/produk-hpp',
       label: 'Produk & HPP',
       icon: UtensilsCrossed,
-      description: 'Kelola produk, harga jual, dan biaya produksi'
+      description: 'Kelola produk, resep, dan HPP otomatis'
     },
     {
       path: '/transaksi',
@@ -58,23 +60,23 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
       path: '/keuangan',
       label: 'Keuangan',
       icon: Wallet,
-      description: 'Pemasukan, pengeluaran & saldo'
+      description: 'Pemasukan, pengeluaran & saldo kas'
     },
     {
       path: '/inventaris',
       label: 'Inventaris',
       icon: Boxes,
-      description: 'Manajemen persediaan & bahan'
+      description: 'Bahan baku, peralatan & stok'
     },
     {
       path: '/laporan',
       label: 'Laporan',
       icon: FileBarChart,
-      description: 'Laba rugi bulanan & ekspor'
+      description: 'Laba rugi bulanan & ekspor data'
     },
     {
       path: '/kelola-gerai',
-      label: 'Kelola Gerai',
+      label: 'Kelola Outlet',
       icon: Store,
       description: 'Lokasi cabang & stand operasional'
     },
@@ -120,36 +122,52 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
 
                 <button
                   onClick={onClose}
-                  className="w-8 h-8 rounded-full bg-white/70 hover:bg-white flex items-center justify-center text-slate-600 cursor-pointer shadow-xs"
+                  className="w-8 h-8 rounded-full bg-white/80 hover:bg-white flex items-center justify-center text-slate-600 cursor-pointer shadow-xs active:scale-95 transition-all"
+                  aria-label="Tutup Menu"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              {/* Outlet Selector */}
-              <div className="mb-4 bg-white/80 p-3 rounded-2xl border border-white">
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  Outlet Aktif
-                </label>
-                <select
-                  value={selectedOutlet.id}
-                  onChange={(e) => {
-                    const found = OUTLETS.find((o) => o.id === e.target.value);
-                    if (found) setSelectedOutlet(found);
-                  }}
-                  className="w-full text-xs font-semibold text-[#1C1635] bg-transparent focus:outline-none"
-                >
-                  {OUTLETS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
+              {/* User Profile Card */}
+              <div className="mb-4 bg-white/90 p-3 rounded-2xl border border-white shadow-xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-extrabold text-xs shrink-0 border border-purple-100 shadow-xs">
+                    SR
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-[#1C1635] truncate">Siti Rahmawati</span>
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#6C47FF] shrink-0" />
+                    </div>
+                    <p className="text-[10px] text-slate-400 truncate">Pemilik & Pengelola Utama</p>
+                  </div>
+                </div>
+
+                <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                    Outlet Aktif
+                  </span>
+                  <select
+                    value={selectedOutlet.id}
+                    onChange={(e) => {
+                      const found = OUTLETS.find((o) => o.id === e.target.value);
+                      if (found) setSelectedOutlet(found);
+                    }}
+                    className="text-[11px] font-bold text-[#6C47FF] bg-purple-50/80 px-2 py-1 rounded-lg border border-purple-100 focus:outline-none cursor-pointer max-w-[150px] truncate"
+                  >
+                    {OUTLETS.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              {/* Main Nav Links (Direct Navigation, No Submenus) */}
-              <div className="space-y-1.5 mb-4">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block px-1 mb-1">
+              {/* Main Nav Links */}
+              <div className="space-y-1 mb-4">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block px-1 mb-1.5">
                   Menu Utama
                 </span>
                 {navItems.map((item) => {
@@ -160,27 +178,27 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                       to={item.path}
                       onClick={onClose}
                       className={({ isActive }) =>
-                        `flex items-center gap-3 p-2.5 rounded-2xl transition-all ${isActive
-                          ? 'bg-white text-[#1C1635] shadow-xs font-bold ring-1 ring-black/5'
+                        `flex items-center gap-3 p-2 rounded-2xl transition-all ${isActive
+                          ? 'bg-white text-[#1C1635] shadow-xs font-bold ring-1 ring-purple-100'
                           : 'text-slate-700 hover:bg-white/60 font-medium'
                         }`
                       }
                     >
-                      <div className="w-8 h-8 rounded-xl bg-white text-[#6C47FF] flex items-center justify-center shrink-0 shadow-xs">
+                      <div className="w-8 h-8 rounded-xl bg-white text-[#6C47FF] flex items-center justify-center shrink-0 shadow-xs border border-purple-50">
                         <Icon className="w-4 h-4" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="text-xs font-semibold">{item.label}</div>
                         <div className="text-[10px] text-slate-400 truncate">{item.description}</div>
                       </div>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
                     </NavLink>
                   );
                 })}
               </div>
 
               {/* Quick Actions */}
-              <div className="space-y-2 pt-2">
+              <div className="space-y-2 pt-1">
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block px-1">
                   Aksi Cepat
                 </span>
@@ -190,10 +208,10 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                     onClose();
                     onOpenNewTransaction();
                   }}
-                  className="w-full py-2.5 px-3 rounded-2xl bg-[#6C47FF] hover:bg-[#5B3AE0] text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors"
+                  className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-[#6C47FF] to-[#7B57FF] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer active:scale-98 transition-all"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>Transaksi Baru</span>
+                  <span>+ Transaksi Baru</span>
                 </button>
 
                 <button
@@ -201,10 +219,10 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                     onClose();
                     navigate('/kelola-gerai');
                   }}
-                  className="w-full py-2.5 px-3 rounded-2xl bg-white text-[#6C47FF] border border-[#6C47FF]/20 hover:bg-[#6C47FF]/5 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors"
+                  className="w-full py-2.5 px-3 rounded-2xl bg-white text-[#6C47FF] border border-[#6C47FF]/20 hover:bg-purple-50/50 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition-all"
                 >
                   <Store className="w-4 h-4 text-[#6C47FF]" />
-                  <span>Pengaturan Gerai</span>
+                  <span>Kelola Outlet & Stand</span>
                 </button>
               </div>
             </div>

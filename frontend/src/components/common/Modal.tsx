@@ -43,7 +43,7 @@ export const Modal: React.FC<ModalProps> = ({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -59,7 +59,7 @@ export const Modal: React.FC<ModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 15 }}
             transition={{ duration: 0.2, ease: 'easeOut' }}
-            className={`bg-white w-full ${maxWidthStyles[maxWidth]} rounded-[32px] p-6 sm:p-7 shadow-2xl border border-slate-100 relative z-10 max-h-[90vh] overflow-y-auto font-['Plus_Jakarta_Sans']`}
+            className={`bg-white w-full ${maxWidthStyles[maxWidth]} rounded-3xl sm:rounded-[32px] p-4 sm:p-6 lg:p-7 shadow-2xl border border-slate-100 relative z-10 max-h-[92vh] overflow-y-auto font-['Plus_Jakarta_Sans']`}
           >
             {/* Header */}
             {(title || icon) && (

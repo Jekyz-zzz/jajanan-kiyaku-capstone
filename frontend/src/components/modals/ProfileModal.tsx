@@ -37,7 +37,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           <div className="w-16 h-16 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center text-xl font-bold border-2 border-white shadow-md mb-2.5">
             SR
           </div>
-          <h3 className="text-base font-bold text-[#1C1635]">Siti Rahmawati</h3>
+          <h3 className="text-base font-bold text-[#1C1635]">Listy Zakiah Nurani</h3>
           <p className="text-xs text-slate-500">Pemilik & Pengelola Utama Jajanan Kiyaku</p>
           <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
@@ -52,7 +52,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <Mail className="w-4 h-4 text-slate-400" />
               <span>Email Bisnis</span>
             </span>
-            <span className="font-semibold text-slate-800">siti.rahmawati@jajanankiyaku.id</span>
+            <span className="font-semibold text-slate-800">jajanankiyaku@gmail.com</span>
           </div>
 
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -66,7 +66,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
             <span className="text-slate-500 flex items-center gap-2">
               <Store className="w-4 h-4 text-slate-400" />
-              <span>Gerai Aktif Saat Ini</span>
+              <span>Outlet Aktif Saat Ini</span>
             </span>
             <span className="font-semibold text-[#6C47FF] truncate max-w-[180px]">
               {selectedOutlet.name}
@@ -78,7 +78,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               <MapPin className="w-4 h-4 text-slate-400" />
               <span>Wilayah Operasional</span>
             </span>
-            <span className="font-semibold text-slate-800">Jabodetabek</span>
+            <span className="font-semibold text-slate-800">Garut</span>
           </div>
         </div>
 

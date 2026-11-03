@@ -65,7 +65,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     if (e.status === 'Dibatalkan') return false;
     const d = new Date(e.date);
     if (d < effectiveStart || d > effectiveEnd) return false;
-    if (selectedOutlet !== 'all' && e.outlet !== selectedOutlet && e.outlet !== 'Semua Gerai')
+    if (selectedOutlet !== 'all' && e.outlet !== selectedOutlet && e.outlet !== 'Semua Gerai' && e.outlet !== 'Semua Outlet')
       return false;
     return true;
   });
@@ -129,14 +129,14 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       });
       const outletName =
         selectedOutlet === 'all'
-          ? 'Konsolidasi Seluruh Gerai'
+          ? 'Konsolidasi Seluruh Outlet'
           : OUTLETS.find((o) => o.id === selectedOutlet)?.name || selectedOutlet;
 
       if (format === 'csv') {
         let csv = '\uFEFF'; // UTF-8 BOM for Microsoft Excel compatibility
         csv += 'JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA\n';
         csv += `Periode Laporan;${periodLabel} (${effectiveStart.toLocaleDateString('id-ID')} s.d. ${effectiveEnd.toLocaleDateString('id-ID')})\n`;
-        csv += `Gerai Cabang;${outletName}\n`;
+        csv += `Outlet Cabang;${outletName}\n`;
         csv += `Tanggal Ekspor;${dateNowStr}\n\n`;
 
         // Scope 1: Ringkasan Usaha / Keuangan
@@ -227,7 +227,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
             </head>
             <body>
               <h1>JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA</h1>
-              <div class="subtitle">Periode: ${periodLabel} • Gerai: ${outletName} • Dicetak: ${dateNowStr}</div>
+              <div class="subtitle">Periode: ${periodLabel} • Outlet: ${outletName} • Dicetak: ${dateNowStr}</div>
 
               <div class="summary-grid">
                 <div class="card">
@@ -454,7 +454,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
         {/* Outlet Selector */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-            Cakupan Gerai
+            Cakupan Outlet
           </label>
           <div className="relative">
             <Store className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />

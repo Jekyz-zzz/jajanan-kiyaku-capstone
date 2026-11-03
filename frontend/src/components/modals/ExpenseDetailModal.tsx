@@ -192,7 +192,7 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
 
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
               <span className="text-slate-400 block mb-1 font-jakarta font-medium flex items-center gap-1">
-                <Building2 className="w-3.5 h-3.5" /> Gerai / Outlet
+                <Building2 className="w-3.5 h-3.5" /> Outlet
               </span>
               <span className="font-semibold text-slate-700 font-jakarta">
                 {expense.outlet}

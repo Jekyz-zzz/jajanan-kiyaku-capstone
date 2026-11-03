@@ -227,11 +227,11 @@ export const INITIAL_EQUIPMENT: EquipmentItem[] = [
     category: 'Peralatan Produksi',
     totalUnits: 6,
     condition: 'Baik',
-    storageLocation: 'Semua Gerai',
+    storageLocation: 'Semua Outlet',
     purchaseDate: '2026-03-01',
     purchasePrice: 500000,
     supplier: 'Agen Gas Resmi Pertamina',
-    notes: 'Tabung operasional gerai & cadangan dapur',
+    notes: 'Tabung operasional outlet & cadangan dapur',
   },
   {
     id: 'eq-7',
@@ -275,11 +275,11 @@ export const INITIAL_EQUIPMENT: EquipmentItem[] = [
     category: 'Perlengkapan Pendukung',
     totalUnits: 5,
     condition: 'Baik',
-    storageLocation: 'Semua Gerai',
+    storageLocation: 'Semua Outlet',
     purchaseDate: '2026-09-01',
     purchasePrice: 180000,
     supplier: 'Percetakan Prima Grafika',
-    notes: 'Media promosi menu gerai dan booth CFD',
+    notes: 'Media promosi menu outlet dan booth CFD',
   },
   {
     id: 'eq-11',
@@ -1000,7 +1000,7 @@ class InventoryStore {
       type: 'kerusakan',
       conditionBefore,
       conditionAfter: condition,
-      actor: actor || 'Tim Operasional Gerai',
+      actor: actor || 'Tim Operasional Outlet',
       notes: notes.trim() || `Peralatan dilaporkan ${condition.toLowerCase()}`,
     });
 

@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { PageContainer } from './components/common/PageContainer';
 import { TopNavigation } from './components/navigation/TopNavigation';
 import { MobileNavigation } from './components/navigation/MobileNavigation';
+import { MobileBottomNav } from './components/navigation/MobileBottomNav';
 import { Toast } from './components/common/Toast';
 import { DashboardPage } from './pages/DashboardPage';
 import { ProdukHppPage } from './pages/ProdukHppPage';
@@ -81,6 +82,15 @@ export default function App() {
           onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
         />
 
+        {/* Mobile Bottom Thumb Navigation */}
+        <MobileBottomNav
+          onOpenNewTransaction={() => {
+            setSelectedDraftToOpen(null);
+            setIsNewTxModalOpen(true);
+          }}
+          onOpenMenuDrawer={() => setIsMobileMenuOpen(true)}
+        />
+
         {/* Main Routed Content */}
         <Routes>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -131,6 +141,10 @@ export default function App() {
           />
           <Route
             path="/kelola-gerai"
+            element={<KelolaGeraiPage onShowToast={showToast} />}
+          />
+          <Route
+            path="/kelola-outlet"
             element={<KelolaGeraiPage onShowToast={showToast} />}
           />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />

@@ -159,13 +159,13 @@ export const Navigation: React.FC<NavigationProps> = ({
             {showNotifications && (
               <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-100 p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <span className="text-xs font-bold text-slate-800">Notifikasi Gerai (3)</span>
+                  <span className="text-xs font-bold text-slate-800">Notifikasi Outlet (3)</span>
                   <span className="text-[10px] text-[#8B63DA] font-semibold cursor-pointer">Tandai Baca</span>
                 </div>
                 <div className="mt-2 space-y-2 text-xs">
                   <div className="p-2.5 rounded-xl bg-[#FAF7FD] border border-[#E9DCF8]">
-                    <p className="font-semibold text-[#1C1635]">Sistem Siap Digunakan</p>
-                    <p className="text-slate-500 text-[11px] mt-0.5">Katalog menu & 4 gerai telah dikonfigurasi.</p>
+
+
                   </div>
                 </div>
               </div>
@@ -176,25 +176,17 @@ export const Navigation: React.FC<NavigationProps> = ({
           <div className="relative shrink-0">
             <button
               onClick={() => setShowProfileMenu(!showProfileMenu)}
-              className="w-8 h-8 rounded-full ring-2 ring-[#8B63DA]/30 overflow-hidden shadow-xs hover:ring-[#8B63DA] transition-all cursor-pointer flex items-center justify-center bg-gradient-to-tr from-[#CB98ED] to-[#8B63DA]"
+              className="w-8 h-8 rounded-full ring-2 ring-[#6C47FF]/20 overflow-hidden shadow-xs hover:ring-[#6C47FF] transition-all cursor-pointer flex items-center justify-center bg-[#ECEAF8] text-[#6C47FF] border border-white"
               title="Profil & Pengaturan Toko"
             >
-              <img
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80"
-                alt="Pengelola Kiyaku"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = 'none';
-                }}
-              />
-              <span className="text-[10px] font-bold text-white uppercase">SK</span>
+              <span className="text-[10px] font-bold text-[#6C47FF] uppercase">SR</span>
             </button>
 
             {showProfileMenu && (
               <div className="absolute right-0 mt-2 w-60 bg-white rounded-2xl shadow-xl border border-slate-100 p-2 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#EDE7F6] text-[#3C21B7] flex items-center justify-center font-bold text-xs">
-                    SK
+                  <div className="w-8 h-8 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-bold text-xs">
+                    SR
                   </div>
                   <div>
                     <p className="text-xs font-bold text-slate-900 leading-tight">Siti Rahmawati</p>

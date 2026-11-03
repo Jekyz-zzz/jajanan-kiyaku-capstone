@@ -7,7 +7,7 @@ export interface OutletOption {
 }
 
 export const OUTLETS: OutletOption[] = [
-  { id: 'all', name: 'Semua Gerai (4 Gerai)', city: 'Semua Lokasi' },
+  { id: 'all', name: 'Semua Outlet (4 Outlet)', city: 'Semua Lokasi' },
   { id: 'warung_pusat', name: 'Warung Pusat Rumah', city: '-' },
   { id: 'cfd_kerkof_1', name: 'CFD Kerkof — Stand 1', city: 'CFD Kerkof' },
   { id: 'cfd_kerkof_2', name: 'CFD Kerkof — Stand 2', city: 'CFD Kerkof' },
@@ -209,7 +209,7 @@ export const AI_INSIGHTS: AIInsightItem[] = [
     id: 'insight-1',
     category: 'Sistem Siap Digunakan',
     question: 'Bagaimana status awal operasional Jajanan Kiyaku?',
-    summary: 'Katalog 7 menu Kiyaku dan 4 gerai telah disiapkan tanpa transaksi aktif.',
+    summary: 'Katalog 7 menu Kiyaku dan 4 outlet telah disiapkan tanpa transaksi aktif.',
     recommendation: 'Mulai catat transaksi penjualan perdana Anda melalui tombol Tambah Transaksi di kasir POS.',
     impact: 'Mulai merekam omzet, laba kotor, dan arus kas usaha secara otomatis.',
   },
@@ -223,10 +223,10 @@ export const AI_INSIGHTS: AIInsightItem[] = [
   },
   {
     id: 'insight-3',
-    category: 'Monitoring Multi-Gerai',
-    question: 'Bagaimana kesiapan pengelolaan gerai & CFD?',
+    category: 'Monitoring Multi-Outlet',
+    question: 'Bagaimana kesiapan pengelolaan outlet & CFD?',
     summary: 'Tersedia 4 titik usaha: Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, serta CFD Jl. Ibrahim Adjie.',
-    recommendation: 'Lengkapi alamat dan penanggung jawab di menu Kelola Gerai untuk mempermudah delegasi operasional.',
-    impact: 'Laporan per gerai akan langsung terpisah rapi saat transaksi dicatat.',
+    recommendation: 'Lengkapi alamat dan penanggung jawab di menu Kelola Outlet untuk mempermudah delegasi operasional.',
+    impact: 'Laporan per outlet akan langsung terpisah rapi saat transaksi dicatat.',
   },
 ];

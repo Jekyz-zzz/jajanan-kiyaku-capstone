@@ -20,10 +20,10 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({ isOpen, onCl
     },
     {
       role: 'assistant',
-      text: 'Berdasarkan data konsolidasi 4 gerai Kiyaku (Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, CFD Jl. Ibrahim Adjie):',
+      text: 'Berdasarkan data konsolidasi 4 outlet Kiyaku (Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, CFD Jl. Ibrahim Adjie):',
       details: [
         '✨ Sistem Jajanan Kiyaku siap mencatat transaksi operasional perdana.',
-        '💡 Seluruh 7 katalog menu dan 4 titik gerai telah terkonfigurasi dengan status Aktif.',
+        '💡 Seluruh 7 katalog menu dan 4 titik outlet telah terkonfigurasi dengan status Aktif.',
         '⭐ Menu Utama: Udang Keju, Dimsum Goreng Keju Lumer, Takoyaki, Seblak Prasmanan, Matcha, Cokelat, dan Minuman Lainnya.',
         '📋 Rekomendasi Aksi: Tentukan harga jual dan resep HPP di modul Produk & HPP untuk mengaktifkan pemantauan margin laba otomatis.',
       ],
@@ -33,7 +33,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({ isOpen, onCl
 
   const quickPrompts = [
     'Bagaimana cara mengoptimalkan margin HPP menu Kiyaku?',
-    'Bagaimana kesiapan operasional gerai dan stand CFD?',
+    'Bagaimana kesiapan operasional outlet dan stand CFD?',
     'Rekomendasi pencatatan transaksi perdana kasir',
     'Tips manajemen persediaan bahan baku & topping seblak',
   ];
@@ -59,7 +59,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({ isOpen, onCl
         '🍲 Topping Seblak: Pantau 14 varian topping seperti kerupuk, makaroni, sosis, dan bakso di modul Inventaris.',
         '⏰ Lakukan stock opname berkala untuk memastikan kecocokan fisik persediaan.',
       ];
-    } else if (questionText.includes('gerai') || questionText.includes('CFD')) {
+    } else if (questionText.includes('outlet') || questionText.includes('gerai') || questionText.includes('CFD')) {
       assistantMsg.details = [
         'Warung Pusat Rumah: Sebagai pusat dapur produksi dan penjualan harian utama.',
         'CFD Kerkof (Stand 1 & 2): Maksimalkan stok porsi cepat saji seperti Takoyaki dan Dimsum Goreng.',

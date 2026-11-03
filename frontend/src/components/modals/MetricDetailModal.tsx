@@ -278,7 +278,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
               </div>
 
               <div className="p-4 rounded-2xl bg-white border border-slate-200/80">
-                <span className="text-xs text-slate-500 block font-medium">Kontribusi Gerai Tertinggi</span>
+                <span className="text-xs text-slate-500 block font-medium">Kontribusi Outlet Tertinggi</span>
                 <span className="text-xl font-bold text-[#3C21B7] tabular-nums block mt-1">
                   {data.topOutletRevenue}
                 </span>
@@ -330,7 +330,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
                     <tr className="border-b border-slate-100 text-[11px] text-slate-400 uppercase font-semibold">
                       <th className="py-2 px-2">No. Transaksi</th>
                       <th className="py-2 px-2">Kanal & Menu</th>
-                      <th className="py-2 px-2">Gerai</th>
+                      <th className="py-2 px-2">Outlet</th>
                       <th className="py-2 px-2 text-right">Nominal</th>
                       <th className="py-2 px-2 text-center">Aksi</th>
                     </tr>
@@ -523,7 +523,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
                     <tr className="border-b border-slate-100 text-[11px] text-slate-400 uppercase font-semibold">
                       <th className="py-2 px-2">No. Transaksi</th>
                       <th className="py-2 px-2">Kanal & Menu</th>
-                      <th className="py-2 px-2">Gerai</th>
+                      <th className="py-2 px-2">Outlet</th>
                       <th className="py-2 px-2 text-right">Nilai Belanja</th>
                       <th className="py-2 px-2 text-center">Status</th>
                       <th className="py-2 px-2 text-center">Aksi</th>
@@ -678,7 +678,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
                       <th className="py-2 px-2">Kategori</th>
                       <th className="py-2 px-2">Keterangan Belanja</th>
                       <th className="py-2 px-2">Petugas</th>
-                      <th className="py-2 px-2">Gerai</th>
+                      <th className="py-2 px-2">Outlet</th>
                       <th className="py-2 px-2 text-right">Nominal</th>
                     </tr>
                   </thead>
@@ -855,7 +855,7 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
             {/* Ringkasan Kas per Cabang */}
             <div className="p-4 rounded-2xl bg-white border border-slate-200/80 space-y-2.5">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Kas Fisik per Gerai
+                Kas Fisik per Outlet
               </h4>
               <div className="space-y-2 text-xs">
                 {[

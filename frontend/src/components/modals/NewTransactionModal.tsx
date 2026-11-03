@@ -456,7 +456,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     let msg = `*NOTA PENJUALAN JAJANAN KIYAKU*\n`;
     msg += `No. Transaksi : ${tx.code}\n`;
     msg += `Waktu          : ${dateStr} WIB\n`;
-    msg += `Gerai          : ${tx.outlet}\n`;
+    msg += `Outlet         : ${tx.outlet}\n`;
     msg += `Kanal          : ${tx.channelCategory || tx.channel}${tx.orderSource ? ` (${tx.orderSource})` : ''}\n`;
     if (tx.customerName) msg += `Pelanggan      : ${tx.customerName}\n`;
     msg += `--------------------------------\n`;
@@ -635,7 +635,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                 {/* 1. INFORMASI PESANAN */}
                 <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-700">Kanal & Gerai</span>
+                    <span className="text-xs font-bold text-slate-700">Kanal & Outlet</span>
                     <select
                       value={selectedOutlet}
                       onChange={(e) => setSelectedOutlet(e.target.value)}
@@ -908,7 +908,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   {/* Summary & Payment */}
                   <div className="pt-2 border-t border-slate-200 space-y-2 text-xs">
                     {/* Diskon */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <select
                         value={discountType}
                         onChange={(e) => setDiscountType(e.target.value as 'nominal' | 'percent')}
@@ -929,7 +929,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                         placeholder="Keterangan diskon..."
                         value={discountReason}
                         onChange={(e) => setDiscountReason(e.target.value)}
-                        className="flex-1 bg-white border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
+                        className="flex-1 min-w-[120px] bg-white border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
                       />
                     </div>
 

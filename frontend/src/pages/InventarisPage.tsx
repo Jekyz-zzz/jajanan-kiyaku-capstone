@@ -418,7 +418,7 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
                 jenis ({metrics.totalEquipmentUnits} unit)
               </span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-0.5">Aset operasional gerai</p>
+            <p className="text-[11px] text-slate-400 mt-0.5">Aset operasional outlet</p>
           </div>
           <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-[#6C47FF] flex items-center justify-center shrink-0">
             <Wrench className="w-5 h-5" />
@@ -561,127 +561,219 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <th className="py-3.5 px-5">Nama Bahan</th>
-                    <th className="py-3.5 px-4">Kategori</th>
-                    <th className="py-3.5 px-4">Stok Tersedia</th>
-                    <th className="py-3.5 px-4">Batas Stok Minimum</th>
-                    <th className="py-3.5 px-4">Harga per Satuan</th>
-                    <th className="py-3.5 px-4">Nilai Persediaan</th>
-                    <th className="py-3.5 px-4">Status Stok</th>
-                    <th className="py-3.5 px-5 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {filteredIngredients.map((item) => {
-                    const status = getStockStatus(item.stockQuantity, item.minStock);
-                    const totalValue = Math.round(item.stockQuantity * item.unitPrice);
+            <>
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      <th className="py-3.5 px-5">Nama Bahan</th>
+                      <th className="py-3.5 px-4">Kategori</th>
+                      <th className="py-3.5 px-4">Stok Tersedia</th>
+                      <th className="py-3.5 px-4">Batas Stok Minimum</th>
+                      <th className="py-3.5 px-4">Harga per Satuan</th>
+                      <th className="py-3.5 px-4">Nilai Persediaan</th>
+                      <th className="py-3.5 px-4">Status Stok</th>
+                      <th className="py-3.5 px-5 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredIngredients.map((item) => {
+                      const status = getStockStatus(item.stockQuantity, item.minStock);
+                      const totalValue = Math.round(item.stockQuantity * item.unitPrice);
 
-                    return (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-slate-50/70 transition-colors group cursor-pointer"
-                        onClick={() => handleOpenDetailIngredient(item)}
-                      >
-                        {/* Nama Bahan */}
-                        <td className="py-3.5 px-5">
-                          <div className="font-bold text-[#1C1635] group-hover:text-[#6C47FF] transition-colors">
-                            {item.name}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            {item.supplier || 'Pemasok Umum'}
-                          </div>
-                        </td>
+                      return (
+                        <tr
+                          key={item.id}
+                          className="hover:bg-slate-50/70 transition-colors group cursor-pointer"
+                          onClick={() => handleOpenDetailIngredient(item)}
+                        >
+                          {/* Nama Bahan */}
+                          <td className="py-3.5 px-5">
+                            <div className="font-bold text-[#1C1635] group-hover:text-[#6C47FF] transition-colors">
+                              {item.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              {item.supplier || 'Pemasok Umum'}
+                            </div>
+                          </td>
 
-                        {/* Kategori */}
-                        <td className="py-3.5 px-4">
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700">
-                            {item.category}
+                          {/* Kategori */}
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700">
+                              {item.category}
+                            </span>
+                          </td>
+
+                          {/* Stok Tersedia */}
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-1.5 font-bold text-[#1C1635]">
+                              <span className="text-sm">{item.stockQuantity}</span>
+                              <span className="text-slate-400 font-semibold">{item.unit}</span>
+                            </div>
+                          </td>
+
+                          {/* Stok Minimum */}
+                          <td className="py-3.5 px-4 text-slate-500 font-medium">
+                            {item.minStock} {item.unit}
+                          </td>
+
+                          {/* Harga Beli / Satuan */}
+                          <td className="py-3.5 px-4 font-semibold text-slate-700">
+                            Rp {item.unitPrice.toLocaleString('id-ID')}
+                          </td>
+
+                          {/* Total Nilai */}
+                          <td className="py-3.5 px-4 font-bold text-[#1C1635]">
+                            Rp {totalValue.toLocaleString('id-ID')}
+                          </td>
+
+                          {/* Status */}
+                          <td className="py-3.5 px-4">
+                            {status === 'Aman' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Aman
+                              </span>
+                            ) : status === 'Stok Menipis' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                Stok Menipis
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                Stok Habis
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Aksi Buttons */}
+                          <td className="py-3.5 px-5 text-right">
+                            <div
+                              className="flex items-center justify-end gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                onClick={() => handleOpenStockAction(item, 'masuk')}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-all shadow-xs flex items-center gap-1"
+                                title="Tambah / Kurangi Stok"
+                              >
+                                <SlidersHorizontal className="w-3 h-3 text-[#6C47FF]" />
+                                <span>Stok</span>
+                              </button>
+                              <button
+                                onClick={() => handleOpenDetailIngredient(item)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                title="Lihat Detail & Resep"
+                              >
+                                <Eye className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleOpenEditIngredient(item)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                title="Edit Bahan"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredIngredients.map((item) => {
+                  const status = getStockStatus(item.stockQuantity, item.minStock);
+                  const totalValue = Math.round(item.stockQuantity * item.unitPrice);
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => handleOpenDetailIngredient(item)}
+                      className="p-4 active:bg-slate-50 transition-colors space-y-3 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm text-[#1C1635]">{item.name}</div>
+                          <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-400">
+                            <span>{item.category}</span>
+                            <span>•</span>
+                            <span>{item.supplier || 'Pemasok Umum'}</span>
+                          </div>
+                        </div>
+                        {status === 'Aman' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Aman
                           </span>
-                        </td>
+                        ) : status === 'Stok Menipis' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                            Stok Menipis
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                            Stok Habis
+                          </span>
+                        )}
+                      </div>
 
-                        {/* Stok Tersedia */}
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-1.5 font-bold text-[#1C1635]">
-                            <span className="text-sm">{item.stockQuantity}</span>
-                            <span className="text-slate-400 font-semibold">{item.unit}</span>
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50/70 p-2.5 rounded-xl text-xs">
+                        <div>
+                          <div className="text-[11px] text-slate-400 font-medium">Stok Tersedia</div>
+                          <div className="font-bold text-slate-800 text-sm mt-0.5">
+                            {item.stockQuantity} <span className="text-xs font-semibold text-slate-500">{item.unit}</span>
                           </div>
-                        </td>
+                          <div className="text-[10px] text-slate-400 mt-0.5">Min: {item.minStock} {item.unit}</div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-400 font-medium">Nilai Total</div>
+                          <div className="font-bold text-[#1C1635] text-sm mt-0.5">
+                            Rp {totalValue.toLocaleString('id-ID')}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">@ Rp {item.unitPrice.toLocaleString('id-ID')}</div>
+                        </div>
+                      </div>
 
-                        {/* Stok Minimum */}
-                        <td className="py-3.5 px-4 text-slate-500 font-medium">
-                          {item.minStock} {item.unit}
-                        </td>
-
-                        {/* Harga Beli / Satuan */}
-                        <td className="py-3.5 px-4 font-semibold text-slate-700">
-                          Rp {item.unitPrice.toLocaleString('id-ID')}
-                        </td>
-
-                        {/* Total Nilai */}
-                        <td className="py-3.5 px-4 font-bold text-[#1C1635]">
-                          Rp {totalValue.toLocaleString('id-ID')}
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-3.5 px-4">
-                          {status === 'Aman' ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                              Aman
-                            </span>
-                          ) : status === 'Stok Menipis' ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                              Stok Menipis
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                              Stok Habis
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Aksi Buttons */}
-                        <td className="py-3.5 px-5 text-right">
-                          <div
-                            className="flex items-center justify-end gap-1.5"
-                            onClick={(e) => e.stopPropagation()}
+                      <div
+                        className="flex items-center justify-between pt-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          onClick={() => handleOpenStockAction(item, 'masuk')}
+                          className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
+                        >
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-[#6C47FF]" />
+                          <span>Atur Stok</span>
+                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => handleOpenDetailIngredient(item)}
+                            className="p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                            title="Detail"
                           >
-                            <button
-                              onClick={() => handleOpenStockAction(item, 'masuk')}
-                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-all shadow-xs flex items-center gap-1"
-                              title="Tambah / Kurangi Stok"
-                            >
-                              <SlidersHorizontal className="w-3 h-3 text-[#6C47FF]" />
-                              <span>Stok</span>
-                            </button>
-                            <button
-                              onClick={() => handleOpenDetailIngredient(item)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                              title="Lihat Detail & Resep"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleOpenEditIngredient(item)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                              title="Edit Bahan"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleOpenEditIngredient(item)}
+                            className="p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                            title="Edit"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       ) : (
@@ -696,119 +788,208 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <th className="py-3.5 px-5">Nama Peralatan</th>
-                    <th className="py-3.5 px-4">Kategori</th>
-                    <th className="py-3.5 px-4">Jumlah Unit</th>
-                    <th className="py-3.5 px-4">Kondisi</th>
-                    <th className="py-3.5 px-4">Lokasi Penyimpanan</th>
-                    <th className="py-3.5 px-4">Tanggal Pembelian</th>
-                    <th className="py-3.5 px-4">Nilai Peralatan</th>
-                    <th className="py-3.5 px-5 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {filteredEquipment.map((eq) => {
-                    const totalAsset = (eq.purchasePrice || 0) * eq.totalUnits;
+            <>
+              {/* Desktop Table View */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                      <th className="py-3.5 px-5">Nama Peralatan</th>
+                      <th className="py-3.5 px-4">Kategori</th>
+                      <th className="py-3.5 px-4">Jumlah Unit</th>
+                      <th className="py-3.5 px-4">Kondisi</th>
+                      <th className="py-3.5 px-4">Lokasi Penyimpanan</th>
+                      <th className="py-3.5 px-4">Tanggal Pembelian</th>
+                      <th className="py-3.5 px-4">Nilai Peralatan</th>
+                      <th className="py-3.5 px-5 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredEquipment.map((eq) => {
+                      const totalAsset = (eq.purchasePrice || 0) * eq.totalUnits;
 
-                    return (
-                      <tr
-                        key={eq.id}
-                        className="hover:bg-slate-50/70 transition-colors group cursor-pointer"
-                        onClick={() => handleOpenDetailEquipment(eq)}
-                      >
-                        {/* Nama Peralatan */}
-                        <td className="py-3.5 px-5">
-                          <div className="font-bold text-[#1C1635] group-hover:text-[#6C47FF] transition-colors">
-                            {eq.name}
-                          </div>
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            {eq.supplier || 'Peralatan Operasional'}
-                          </div>
-                        </td>
+                      return (
+                        <tr
+                          key={eq.id}
+                          className="hover:bg-slate-50/70 transition-colors group cursor-pointer"
+                          onClick={() => handleOpenDetailEquipment(eq)}
+                        >
+                          {/* Nama Peralatan */}
+                          <td className="py-3.5 px-5">
+                            <div className="font-bold text-[#1C1635] group-hover:text-[#6C47FF] transition-colors">
+                              {eq.name}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              {eq.supplier || 'Peralatan Operasional'}
+                            </div>
+                          </td>
 
-                        {/* Kategori */}
-                        <td className="py-3.5 px-4">
-                          <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700">
-                            {eq.category}
+                          {/* Kategori */}
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-slate-100 text-slate-700">
+                              {eq.category}
+                            </span>
+                          </td>
+
+                          {/* Total Unit */}
+                          <td className="py-3.5 px-4">
+                            <span className="font-bold text-[#1C1635] text-sm">{eq.totalUnits}</span>{' '}
+                            <span className="text-slate-400 font-semibold">unit</span>
+                          </td>
+
+                          {/* Kondisi */}
+                          <td className="py-3.5 px-4">
+                            {eq.condition === 'Baik' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Baik
+                              </span>
+                            ) : eq.condition === 'Perlu Perbaikan' ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                Perlu Perbaikan
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">
+                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                                Rusak
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Lokasi */}
+                          <td className="py-3.5 px-4">
+                            <div className="flex items-center gap-1 text-slate-700 font-medium">
+                              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <span>{eq.storageLocation}</span>
+                            </div>
+                          </td>
+
+                          {/* Tanggal Beli */}
+                          <td className="py-3.5 px-4 text-slate-500 font-medium">
+                            {eq.purchaseDate || '-'}
+                          </td>
+
+                          {/* Nilai Aset */}
+                          <td className="py-3.5 px-4 font-bold text-[#1C1635]">
+                            {totalAsset > 0 ? `Rp ${totalAsset.toLocaleString('id-ID')}` : '-'}
+                          </td>
+
+                          {/* Aksi Buttons */}
+                          <td className="py-3.5 px-5 text-right">
+                            <div
+                              className="flex items-center justify-end gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                onClick={() => handleOpenDetailEquipment(eq)}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-all shadow-xs flex items-center gap-1"
+                              >
+                                <Wrench className="w-3 h-3 text-[#6C47FF]" />
+                                <span>Detail / Servis</span>
+                              </button>
+                              <button
+                                onClick={() => handleOpenEditEquipment(eq)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                                title="Edit Peralatan"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Card View */}
+              <div className="md:hidden divide-y divide-slate-100">
+                {filteredEquipment.map((eq) => {
+                  const totalAsset = (eq.purchasePrice || 0) * eq.totalUnits;
+
+                  return (
+                    <div
+                      key={eq.id}
+                      onClick={() => handleOpenDetailEquipment(eq)}
+                      className="p-4 active:bg-slate-50 transition-colors space-y-3 cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-sm text-[#1C1635]">{eq.name}</div>
+                          <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-400">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium text-[10px]">
+                              {eq.category}
+                            </span>
+                            <span>•</span>
+                            <span className="flex items-center gap-1">
+                              <MapPin className="w-3 h-3 text-slate-400" />
+                              {eq.storageLocation}
+                            </span>
+                          </div>
+                        </div>
+                        {eq.condition === 'Baik' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            Baik
                           </span>
-                        </td>
+                        ) : eq.condition === 'Perlu Perbaikan' ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                            Perlu Perbaikan
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80 shrink-0">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+                            Rusak
+                          </span>
+                        )}
+                      </div>
 
-                        {/* Total Unit */}
-                        <td className="py-3.5 px-4">
-                          <span className="font-bold text-[#1C1635] text-sm">{eq.totalUnits}</span>{' '}
-                          <span className="text-slate-400 font-semibold">unit</span>
-                        </td>
-
-                        {/* Kondisi */}
-                        <td className="py-3.5 px-4">
-                          {eq.condition === 'Baik' ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                              Baik
-                            </span>
-                          ) : eq.condition === 'Perlu Perbaikan' ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
-                              Perlu Perbaikan
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                              Rusak
-                            </span>
-                          )}
-                        </td>
-
-                        {/* Lokasi */}
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-1 text-slate-700 font-medium">
-                            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>{eq.storageLocation}</span>
+                      <div className="grid grid-cols-2 gap-2 bg-slate-50/70 p-2.5 rounded-xl text-xs">
+                        <div>
+                          <div className="text-[11px] text-slate-400 font-medium">Jumlah Unit</div>
+                          <div className="font-bold text-slate-800 text-sm mt-0.5">
+                            {eq.totalUnits} <span className="text-xs font-semibold text-slate-500">unit</span>
                           </div>
-                        </td>
-
-                        {/* Tanggal Beli */}
-                        <td className="py-3.5 px-4 text-slate-500 font-medium">
-                          {eq.purchaseDate || '-'}
-                        </td>
-
-                        {/* Nilai Aset */}
-                        <td className="py-3.5 px-4 font-bold text-[#1C1635]">
-                          {totalAsset > 0 ? `Rp ${totalAsset.toLocaleString('id-ID')}` : '-'}
-                        </td>
-
-                        {/* Aksi Buttons */}
-                        <td className="py-3.5 px-5 text-right">
-                          <div
-                            className="flex items-center justify-end gap-1.5"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              onClick={() => handleOpenDetailEquipment(eq)}
-                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-bold transition-all shadow-xs flex items-center gap-1"
-                            >
-                              <Wrench className="w-3 h-3 text-[#6C47FF]" />
-                              <span>Detail / Servis</span>
-                            </button>
-                            <button
-                              onClick={() => handleOpenEditEquipment(eq)}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-                              title="Edit Peralatan"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
+                          <div className="text-[10px] text-slate-400 mt-0.5">Beli: {eq.purchaseDate || '-'}</div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-400 font-medium">Nilai Peralatan</div>
+                          <div className="font-bold text-[#1C1635] text-sm mt-0.5">
+                            {totalAsset > 0 ? `Rp ${totalAsset.toLocaleString('id-ID')}` : '-'}
                           </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            {eq.purchasePrice ? `@ Rp ${eq.purchasePrice.toLocaleString('id-ID')}` : 'Tidak tercatat'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div
+                        className="flex items-center justify-between pt-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          onClick={() => handleOpenDetailEquipment(eq)}
+                          className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
+                        >
+                          <Wrench className="w-3.5 h-3.5 text-[#6C47FF]" />
+                          <span>Detail / Servis</span>
+                        </button>
+                        <button
+                          onClick={() => handleOpenEditEquipment(eq)}
+                          className="p-2 rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                          title="Edit"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
       )}

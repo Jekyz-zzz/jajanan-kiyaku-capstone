@@ -240,7 +240,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
     let msg = `*STRUK PEMBELIAN JAJANAN KIYAKU*\n`;
     msg += `No. Transaksi : ${tx.code}\n`;
     msg += `Waktu          : ${dateStr} WIB\n`;
-    msg += `Gerai          : ${tx.outlet}\n`;
+    msg += `Outlet         : ${tx.outlet}\n`;
     msg += `Kanal          : ${channelCat}${tx.orderSource ? ` (${tx.orderSource})` : ''}\n`;
     if (tx.customerName) msg += `Pelanggan      : ${tx.customerName}\n`;
     msg += `--------------------------------\n`;
@@ -546,13 +546,13 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
               <option value="Draft">Draft</option>
             </select>
 
-            {/* Filter Gerai (Multi-Gerai) */}
+            {/* Filter Outlet (Multi-Outlet) */}
             <select
               value={outletFilter}
               onChange={(e) => setOutletFilter(e.target.value)}
               className="bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none cursor-pointer max-w-[150px] truncate"
             >
-              <option value="Semua">Semua Gerai</option>
+              <option value="Semua">Semua Outlet</option>
               {activeOutlets.map((o) => (
                 <option key={o.id} value={o.name}>
                   {o.name}
@@ -579,8 +579,8 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
           </div>
         </div>
 
-        {/* Clean Transactions Table */}
-        <div className="overflow-x-auto">
+        {/* Desktop Transactions Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/60 text-slate-400 font-semibold text-[11px] uppercase border-b border-slate-100">
               <tr>
@@ -742,6 +742,105 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile View: Clean Responsive Card List */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {filteredTableTransactions.length > 0 ? (
+            filteredTableTransactions.map((tx) => {
+              const channelCat = tx.channelCategory || getChannelCategory(tx.channel);
+              const statusInfo = getStatusBadgeInfo(tx.status);
+              const isDraft = tx.status === 'draft';
+
+              return (
+                <div
+                  key={tx.id}
+                  onClick={() => setSelectedTxForReceipt(tx)}
+                  className="p-3.5 space-y-2 active:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="font-bold text-xs text-[#1C1635]">{tx.code}</span>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {new Date(tx.createdAt).toLocaleDateString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}{' '}
+                        WIB
+                      </p>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${statusInfo.badgeClass}`}>
+                      {statusInfo.label}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800 truncate mr-2">
+                      {tx.customerName || 'Pelanggan Umum'}
+                    </span>
+                    <span
+                      className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium shrink-0 ${
+                        channelCat === 'Offline Store' ? 'bg-purple-50 text-[#6C47FF]' : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {channelCat === 'Offline Store' ? 'Offline' : 'Online'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600 line-clamp-1">{formatTableProductSummary(tx.items)}</p>
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Total</span>
+                      <span className="font-extrabold text-sm text-[#1C1635]">
+                        Rp {tx.totalAmount.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      {tx.customerPhone && (
+                        <a
+                          href={getWhatsAppReceiptUrl(tx)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shadow-xs"
+                          title="Kirim via WhatsApp"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      {isDraft && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onOpenDraft) onOpenDraft(tx);
+                            else onOpenNewTransaction();
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#6C47FF] text-white text-[11px] font-bold"
+                        >
+                          Bayar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTxForReceipt(tx)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold"
+                      >
+                        Detail
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="py-8 text-center text-slate-400">
+              <Receipt className="w-8 h-8 mx-auto mb-1.5 text-slate-300" />
+              <p className="font-medium text-slate-600 text-xs">Tidak ada transaksi yang cocok</p>
+            </div>
+          )}
         </div>
       </div>
 

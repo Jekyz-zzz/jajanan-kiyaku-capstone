@@ -114,7 +114,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
                 <span className="text-xs font-semibold text-slate-700">Jumlah Transaksi</span>
               </div>
               <span className="text-[10px] font-bold text-[#6C47FF] bg-[#ECEAF8] px-2 py-0.5 rounded-full">
-                4 Gerai
+                4 Outlet
               </span>
             </div>
 

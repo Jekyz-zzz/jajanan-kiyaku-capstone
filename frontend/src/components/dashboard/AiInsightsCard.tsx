@@ -13,7 +13,7 @@ const BUSINESS_INSIGHTS: BusinessInsightItem[] = [
     id: 'ins-1',
     category: 'Sistem Siap Digunakan',
     title: 'Sistem Jajanan Kiyaku siap mencatat transaksi operasional perdana.',
-    note: 'Katalog 7 menu Kiyaku dan 4 gerai telah terkonfigurasi. Mulai catat pesanan melalui kasir POS.',
+    note: 'Katalog 7 menu Kiyaku dan 4 outlet telah terkonfigurasi. Mulai catat pesanan melalui kasir POS.',
   },
   {
     id: 'ins-2',
@@ -23,8 +23,8 @@ const BUSINESS_INSIGHTS: BusinessInsightItem[] = [
   },
   {
     id: 'ins-3',
-    category: 'Monitoring Multi-Gerai',
-    title: 'Kelola 4 gerai usaha dari Warung Pusat hingga stand CFD.',
+    category: 'Monitoring Multi-Outlet',
+    title: 'Kelola 4 outlet usaha dari Warung Pusat hingga stand CFD.',
     note: 'Pantau omzet dan arus kas terpisah untuk Warung Pusat Rumah, CFD Kerkof, dan CFD Ibrahim Adjie.',
   },
 ];
@@ -40,12 +40,12 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
 
   return (
     <div className="h-full bg-white border border-slate-200/80 rounded-[30px] p-6 flex flex-col justify-between shadow-xs relative overflow-hidden group font-['Plus_Jakarta_Sans']">
-      
+
       {/* Top row: Pill badge */}
       <div className="flex items-center justify-between">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/70 text-slate-700 text-[11px] font-semibold">
           <span className="w-2 h-2 rounded-full bg-[#6C47FF]" />
-          <span>Ringkasan Kinerja Usaha</span>
+          <span>AI Consultant</span>
         </div>
         <span className="text-[10px] font-bold text-[#6C47FF] uppercase tracking-wider">
           {currentItem.category}
@@ -100,11 +100,10 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
             <button
               key={idx}
               onClick={() => setCurrentIndex(idx)}
-              className={`transition-all cursor-pointer ${
-                idx === currentIndex
+              className={`transition-all cursor-pointer ${idx === currentIndex
                   ? 'w-6 h-2 rounded-full bg-[#6C47FF]'
                   : 'w-2 h-2 rounded-full bg-slate-200 hover:bg-slate-300'
-              }`}
+                }`}
               title={`Catatan Kinerja ${idx + 1}`}
             />
           ))}

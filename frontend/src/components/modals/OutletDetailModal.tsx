@@ -177,11 +177,11 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
             )}
           </div>
 
-          {/* Riwayat Transaksi Terkini Gerai */}
+          {/* Riwayat Transaksi Terkini Outlet */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                Aktivitas Transaksi Terbaru Gerai
+                Aktivitas Transaksi Terbaru Outlet
               </span>
               <span className="text-[10px] text-slate-400">
                 {stats?.recentTransactions?.length || 0} riwayat tercatat
@@ -240,10 +240,10 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
             ) : (
               <div className="p-5 rounded-2xl bg-slate-50 text-center border border-slate-200/60">
                 <p className="text-xs text-slate-500 font-medium">
-                  Belum ada catatan transaksi di gerai ini.
+                  Belum ada catatan transaksi di outlet ini.
                 </p>
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  Transaksi baru yang diarahkan ke gerai ini akan otomatis terdata di sini.
+                  Transaksi baru yang diarahkan ke outlet ini akan otomatis terdata di sini.
                 </p>
               </div>
             )}
@@ -262,7 +262,7 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
               }`}
             >
               <Power className="w-3.5 h-3.5" />
-              <span>{isActive ? 'Nonaktifkan Gerai' : 'Aktifkan Gerai'}</span>
+              <span>{isActive ? 'Nonaktifkan Outlet' : 'Aktifkan Outlet'}</span>
             </button>
 
             <div className="flex items-center gap-2">
@@ -274,7 +274,7 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
                 className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Edit2 className="w-3.5 h-3.5 text-slate-400" />
-                <span>Edit Gerai</span>
+                <span>Edit Outlet</span>
               </button>
 
               <button

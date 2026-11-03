@@ -172,13 +172,13 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       {/* Floating horizontal navigation bar with translucent violet & glassmorphism */}
       <nav
         aria-label="Navigasi Utama Kiyaku"
-        className="w-full bg-[#E5DFFA]/85 backdrop-blur-xl border border-white/80 rounded-[26px] px-3 sm:px-4 lg:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-2 shadow-xs transition-all"
+        className="w-full bg-[#E5DFFA]/85 backdrop-blur-xl border border-white/80 rounded-[24px] sm:rounded-[26px] px-2.5 sm:px-4 lg:px-5 py-2 sm:py-2.5 flex items-center justify-between gap-1.5 sm:gap-2 shadow-xs transition-all"
       >
         {/* Left: Kiyaku Logo & Wordmark */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           <NavLink
             to="/dashboard"
-            className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden flex items-center justify-center shrink-0 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
             title="Jajanan Kiyaku Dashboard"
           >
             <img
@@ -189,14 +189,14 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           </NavLink>
 
           <div className="hidden sm:flex flex-col justify-center">
-            <span className="text-sm font-bold tracking-tight text-[#1C1635] leading-none">
+            <span className="text-xs sm:text-sm font-bold tracking-tight text-[#1C1635] leading-none">
               Jajanan Kiyaku
             </span>
           </div>
         </div>
 
         {/* Center: Navigation Menu Items */}
-        <div className="hidden md:flex items-center justify-center gap-0.5 lg:gap-1.5 flex-1 max-w-2xl mx-1 sm:mx-2">
+        <div className="hidden md:flex items-center justify-center gap-0.5 lg:gap-1 xl:gap-1.5 flex-1 max-w-2xl mx-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname.startsWith(item.path);
@@ -205,14 +205,20 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               <NavLink
                 key={item.path}
                 to={item.path}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 lg:px-3 lg:py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? 'bg-white text-[#6C47FF] font-bold shadow-xs ring-1 ring-[#6C47FF]/15'
-                    : 'text-slate-700 hover:text-[#1C1635] hover:bg-white/60'
-                }`}
+                className={`flex items-center gap-1.5 px-2 py-1.5 lg:px-2.5 xl:px-3 rounded-xl text-[11.5px] lg:text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${isActive
+                  ? 'bg-white text-[#6C47FF] font-bold shadow-xs ring-1 ring-[#6C47FF]/15'
+                  : 'text-slate-700 hover:text-[#1C1635] hover:bg-white/60'
+                  }`}
               >
                 <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#6C47FF]' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
+                {item.label === 'Produk & HPP' ? (
+                  <>
+                    <span className="hidden xl:inline">Produk & HPP</span>
+                    <span className="xl:hidden">Produk</span>
+                  </>
+                ) : (
+                  <span>{item.label}</span>
+                )}
               </NavLink>
             );
           })}
@@ -223,11 +229,11 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           {/* Quick Transaction Action Button */}
           <button
             onClick={onOpenNewTransaction}
-            className="flex items-center gap-1 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+            title="Buka Transaksi Baru"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-            <span className="hidden sm:inline">Transaksi Baru</span>
-            <span className="sm:hidden">POS</span>
+            <span>Transaksi Baru</span>
           </button>
 
           {/* Notifications Bell */}
@@ -288,13 +294,12 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                         className="p-2.5 rounded-xl border border-slate-100 hover:border-[#6C47FF]/30 hover:bg-slate-50 transition-all cursor-pointer flex items-start gap-2.5"
                       >
                         <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                            n.type === 'critical_stock'
-                              ? 'bg-amber-50 text-amber-600'
-                              : n.type === 'equipment_maintenance'
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${n.type === 'critical_stock'
+                            ? 'bg-amber-50 text-amber-600'
+                            : n.type === 'equipment_maintenance'
                               ? 'bg-rose-50 text-rose-600'
                               : 'bg-emerald-50 text-emerald-600'
-                          }`}
+                            }`}
                         >
                           {n.type === 'critical_stock' ? (
                             <AlertTriangle className="w-3.5 h-3.5" />
@@ -331,30 +336,24 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 setShowProfileMenu(!showProfileMenu);
                 setShowNotifications(false);
               }}
-              className="w-8 h-8 rounded-full ring-2 ring-[#6C47FF]/20 overflow-hidden shadow-xs hover:ring-[#6C47FF] transition-all cursor-pointer flex items-center justify-center bg-[#ECEAF8] text-[#6C47FF]"
-              title="Profil Pengelola"
+              className="w-8 h-8 rounded-full ring-2 ring-[#6C47FF]/20 overflow-hidden shadow-xs hover:ring-[#6C47FF] transition-all cursor-pointer flex items-center justify-center bg-[#ECEAF8] text-[#6C47FF] border border-white"
+              title="Profil Pengelola (Siti Rahmawati)"
             >
-              <img
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80"
-                alt="Pengelola Kiyaku"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = 'none';
-                }}
-              />
-              <span className="text-[10px] font-bold text-[#6C47FF] uppercase">SR</span>
+              <span className="text-[11px] font-extrabold tracking-wider text-[#6C47FF] uppercase">
+                LZN
+              </span>
             </button>
 
             {/* Profile Popover (Soft Glassmorphism, Clean, Viewport Safe) */}
             {showProfileMenu && (
               <div className="absolute right-0 mt-2.5 w-64 max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-white/80 p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-bold text-xs shrink-0">
-                    SR
+                  <div className="w-8 h-8 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-extrabold text-xs shrink-0 border border-purple-100">
+                    LZN
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-[#1C1635] truncate leading-tight">
-                      Siti Rahmawati
+                      Listy Zakiah Nurani
                     </p>
                     <p className="text-[10px] text-slate-400 truncate">Pemilik Jajanan Kiyaku</p>
                   </div>
@@ -363,7 +362,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 {/* Outlet selector */}
                 <div className="px-2 py-2 border-b border-slate-100">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                    Gerai Aktif
+                    Daftar Outlet
                   </span>
                   <select
                     value={selectedOutlet.id}
@@ -406,7 +405,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                   >
                     <span className="flex items-center gap-2">
                       <Store className="w-3.5 h-3.5 text-[#6C47FF]" />
-                      <span className="font-semibold text-[#1C1635]">Kelola Gerai</span>
+                      <span className="font-semibold text-[#1C1635]">Kelola Outlet</span>
                     </span>
                     <ChevronRight className="w-3 h-3 text-slate-400" />
                   </button>

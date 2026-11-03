@@ -40,6 +40,7 @@ import { ExpenseDetailModal } from '../components/modals/ExpenseDetailModal';
 import { ReceiptDetailModal } from '../components/modals/ReceiptDetailModal';
 import { AccountDetailModal, SelectedAccountType } from '../components/modals/AccountDetailModal';
 import { ExportReportModal } from '../components/modals/ExportReportModal';
+import { CompactPeriodFilter, CompactPeriodValue, getTodayPeriodValue } from '../components/common/CompactPeriodFilter';
 
 type PeriodFilter = 'hari_ini' | 'kemarin' | '7_hari' | 'bulan_ini' | 'bulan_lalu' | 'custom';
 type LedgerTypeFilter = 'semua' | 'pemasukan' | 'pengeluaran';
@@ -105,16 +106,8 @@ const CustomChartTooltip = ({ active, payload, label }: any) => {
 export const KeuanganPage: React.FC = () => {
   const { transactions, expenses, accounts, totalBalance } = useTransactionStore();
 
-  // Period State
-  const [period, setPeriod] = useState<PeriodFilter>('hari_ini');
-  const [customStartDate, setCustomStartDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 7);
-    return d.toISOString().slice(0, 10);
-  });
-  const [customEndDate, setCustomEndDate] = useState(() => {
-    return new Date().toISOString().slice(0, 10);
-  });
+  // Compact Period State
+  const [periodValue, setPeriodValue] = useState<CompactPeriodValue>(getTodayPeriodValue());
 
   // Table Filters State
   const [searchQuery, setSearchQuery] = useState('');
@@ -138,49 +131,14 @@ export const KeuanganPage: React.FC = () => {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Helper date range calculation
+  // Helper date range calculation from compact period selector
   const dateRange = useMemo(() => {
-    const now = new Date();
-
-    if (period === 'hari_ini') {
-      const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      return { start, end, label: 'Hari Ini' };
-    }
-
-    if (period === 'kemarin') {
-      const yesterday = new Date(now);
-      yesterday.setDate(now.getDate() - 1);
-      const start = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 0, 0, 0);
-      const end = new Date(yesterday.getFullYear(), yesterday.getMonth(), yesterday.getDate(), 23, 59, 59, 999);
-      return { start, end, label: 'Kemarin' };
-    }
-
-    if (period === '7_hari') {
-      const start = new Date(now);
-      start.setDate(now.getDate() - 6);
-      start.setHours(0, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-      return { start, end, label: '7 Hari' };
-    }
-
-    if (period === 'bulan_ini') {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-      return { start, end, label: 'Bulan Ini' };
-    }
-
-    if (period === 'bulan_lalu') {
-      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-      return { start, end, label: 'Bulan Lalu' };
-    }
-
-    // Custom
-    const start = customStartDate ? new Date(customStartDate + 'T00:00:00') : new Date(0);
-    const end = customEndDate ? new Date(customEndDate + 'T23:59:59.999') : now;
-    return { start, end, label: 'Custom' };
-  }, [period, customStartDate, customEndDate]);
+    return {
+      start: periodValue.startDate,
+      end: periodValue.endDate,
+      label: periodValue.label,
+    };
+  }, [periodValue]);
 
   // Filtered completed transactions within date range & outlet
   const periodCompletedTransactions = useMemo(() => {
@@ -259,16 +217,12 @@ export const KeuanganPage: React.FC = () => {
     let daysCount = 7;
     const endDate = new Date(dateRange.end);
 
-    if (period === '7_hari') {
-      daysCount = 7;
-    } else if (period === 'hari_ini' || period === 'kemarin') {
-      daysCount = 7;
-    } else if (period === 'bulan_ini') {
+    if (periodValue.mode === 'hari_ini' || periodValue.mode === 'tanggal') {
+      daysCount = 7; // Tampilkan tren 7 hari menuju tanggal terpilih
+    } else if (periodValue.mode === 'bulan') {
       const now = new Date();
       daysCount = Math.min(31, Math.max(7, now.getDate()));
-    } else if (period === 'bulan_lalu') {
-      daysCount = 30;
-    } else if (period === 'custom') {
+    } else {
       const diffTime = Math.abs(dateRange.end.getTime() - dateRange.start.getTime());
       const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
       daysCount = Math.min(31, Math.max(3, diffDays));
@@ -311,7 +265,7 @@ export const KeuanganPage: React.FC = () => {
     }
 
     return points;
-  }, [transactions, expenses, period, dateRange]);
+  }, [transactions, expenses, dateRange]);
 
   // Account objects
   const kasTunaiAccount = accounts.find((a) => a.id === 'kas_tunai');
@@ -415,7 +369,7 @@ export const KeuanganPage: React.FC = () => {
       )}
 
       {/* ==================================================================== */}
-      {/* 1. HEADER & FILTER PERIODE (MINIMALIST PILL SEGMENTED CONTROL)       */}
+      {/* 1. HEADER & FILTER PERIODE (COMPACT PERIOD SELECTOR)                 */}
       {/* ==================================================================== */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
         <div>
@@ -424,43 +378,18 @@ export const KeuanganPage: React.FC = () => {
           </h1>
         </div>
 
-        {/* Action Controls & Segmented Period Filter */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Segmented Control Pill Navigation */}
-          <div className="bg-[#ECEAF8]/90 p-1 rounded-2xl border border-[#DECDF6] shadow-xs flex items-center gap-1 overflow-x-auto max-w-full">
-            {[
-              { id: 'hari_ini', label: 'Hari Ini' },
-              { id: 'kemarin', label: 'Kemarin' },
-              { id: '7_hari', label: '7 Hari' },
-              { id: 'bulan_ini', label: 'Bulan Ini' },
-              { id: 'bulan_lalu', label: 'Bulan Lalu' },
-              { id: 'custom', label: 'Custom', isCustom: true },
-            ].map((p) => {
-              const isActive = period === p.id;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    setPeriod(p.id as PeriodFilter);
-                    setCurrentPage(1);
-                  }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all duration-200 flex items-center gap-1.5 cursor-pointer font-jakarta ${isActive
-                    ? 'bg-[#6C47FF] text-white font-bold shadow-xs'
-                    : 'text-[#1C1635]/75 hover:text-[#1C1635] hover:bg-white/70'
-                    }`}
-                >
-                  {p.isCustom && (
-                    <Calendar
-                      className={`w-3.5 h-3.5 ${isActive ? 'text-white' : 'text-[#6C47FF]'}`}
-                    />
-                  )}
-                  <span>{p.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        {/* Action Controls & Compact Period Selector */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          {/* Reusable Compact Period Selector */}
+          <CompactPeriodFilter
+            value={periodValue}
+            onChange={(newVal) => {
+              setPeriodValue(newVal);
+              setCurrentPage(1);
+            }}
+          />
 
-          {/* Multi-Gerai Selector */}
+          {/* Multi-Outlet Selector */}
           <div className="bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 text-xs font-jakarta">
             <Store className="w-3.5 h-3.5 text-[#6C47FF] shrink-0" />
             <select
@@ -499,30 +428,6 @@ export const KeuanganPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Custom Date Pickers when active */}
-      {period === 'custom' && (
-        <div className="p-3 bg-white rounded-2xl border border-[#DECDF6] shadow-xs flex flex-wrap items-center gap-2.5 text-xs animate-in fade-in duration-200">
-          <span className="font-semibold text-[#1C1635] flex items-center gap-1.5 font-jakarta">
-            <Calendar className="w-4 h-4 text-[#6C47FF]" /> Rentang Tanggal:
-          </span>
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              value={customStartDate}
-              onChange={(e) => setCustomStartDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-[#ECEAF8]/40 text-[#1C1635] text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] font-jakarta"
-            />
-            <span className="text-slate-400 font-medium">sampai</span>
-            <input
-              type="date"
-              value={customEndDate}
-              onChange={(e) => setCustomEndDate(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-[#ECEAF8]/40 text-[#1C1635] text-xs focus:outline-none focus:ring-1 focus:ring-[#6C47FF] font-jakarta"
-            />
-          </div>
-        </div>
-      )}
-
       {/* ==================================================================== */}
       {/* 2. STATISTIK KEUANGAN (ELEGANT DYNAMIC ASYMMETRICAL HIERARCHY)       */}
       {/* ==================================================================== */}
@@ -545,7 +450,7 @@ export const KeuanganPage: React.FC = () => {
           </div>
 
           {/* Integrated Sub-breakdown of Balances */}
-          <div className="grid grid-cols-3 gap-2 pt-5 mt-5 border-t border-slate-100">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-4 sm:pt-5 mt-4 sm:mt-5 border-t border-slate-100">
             {/* Kas Tunai */}
             <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
               <div className="flex items-center gap-1.5 mb-0.5 text-[11px] font-semibold text-slate-500">
@@ -932,8 +837,8 @@ export const KeuanganPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Minimalist Activity Table */}
-        <div className="overflow-x-auto">
+        {/* Desktop Activity Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/70 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider font-jakarta">
               <tr>
@@ -1036,6 +941,76 @@ export const KeuanganPage: React.FC = () => {
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Mobile View: Responsive Card List */}
+        <div className="md:hidden divide-y divide-slate-100">
+          {paginatedLedger.length === 0 ? (
+            <div className="py-8 text-center text-slate-400">
+              <Receipt className="w-7 h-7 mx-auto mb-1.5 text-slate-300" />
+              <p className="font-semibold text-slate-600 text-xs">Tidak ada transaksi</p>
+            </div>
+          ) : (
+            paginatedLedger.map((item) => {
+              const isIncome = item.type === 'pemasukan';
+              const accountLabel =
+                item.account === 'kas_tunai'
+                  ? 'Kas Tunai'
+                  : item.account === 'saldo_qris'
+                  ? 'QRIS'
+                  : 'Bank BCA';
+
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => handleRowAction(item)}
+                  className="p-3.5 space-y-2 active:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-xs text-[#1C1635] truncate mr-2">{item.title}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                        isIncome ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'
+                      }`}
+                    >
+                      {isIncome ? 'Pemasukan' : 'Pengeluaran'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>{formatDateTime(item.date)}</span>
+                    <span className="font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                      {accountLabel}
+                    </span>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Nominal</span>
+                      <span
+                        className={`text-sm font-extrabold ${
+                          isIncome ? 'text-emerald-600' : 'text-rose-600'
+                        }`}
+                      >
+                        {isIncome ? '+' : '-'}Rp {item.amount.toLocaleString('id-ID')}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRowAction(item);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold"
+                    >
+                      Detail
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
 
         {/* Pagination Controls */}

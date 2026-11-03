@@ -114,7 +114,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: '📊 Ringkasan Penjualan Hari Ini:\n• Status: Sistem siap merekam transaksi perdana\n• Total Penjualan: Rp 0\n• Jumlah Transaksi: 0 pesanan\n• Gerai Aktif: Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, CFD Jl. Ibrahim Adjie.\n\nCatatan: Mulai catat pesanan melalui tombol Tambah Transaksi di kasir POS untuk mengaktifkan grafik penjualan real-time.',
+          text: '📊 Ringkasan Penjualan Hari Ini:\n• Status: Sistem siap merekam transaksi perdana\n• Total Penjualan: Rp 0\n• Jumlah Transaksi: 0 pesanan\n• Outlet Aktif: Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, CFD Jl. Ibrahim Adjie.\n\nCatatan: Mulai catat pesanan melalui tombol Tambah Transaksi di kasir POS untuk mengaktifkan grafik penjualan real-time.',
           suggestions: [
             'Estimasi stok bahan baku',
             'Hitung harga jual dari HPP',
@@ -161,19 +161,19 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
   return (
     <>
       {/* 1. Floating Circular Violet Gradient Button at Bottom-Right */}
-      <div className="fixed bottom-6 right-6 z-50">
+      <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50">
         <button
           onClick={() => setIsOpen(!isOpen)}
           aria-label="Buka Asisten Usaha"
-          className="relative w-14 h-14 rounded-full bg-gradient-to-tr from-[#3C21B7] via-[#8B63DA] to-[#CB98ED] text-white shadow-xl shadow-[#8B63DA]/45 ring-4 ring-white/60 hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
+          className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-tr from-[#3C21B7] via-[#8B63DA] to-[#CB98ED] text-white shadow-xl shadow-[#8B63DA]/45 ring-4 ring-white/60 hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
         >
           {/* Subtle Ambient Pulse Glow */}
           <span className="absolute inset-0 rounded-full bg-[#8B63DA]/30 animate-ping pointer-events-none" />
           
           {isOpen ? (
-            <X className="w-6 h-6 transition-transform group-hover:rotate-90 duration-200" />
+            <X className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:rotate-90 duration-200" />
           ) : (
-            <MessageSquare className="w-6 h-6 drop-shadow-xs" />
+            <MessageSquare className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-xs" />
           )}
 
           {/* Indicator Dot */}
@@ -187,7 +187,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
 
       {/* 2. Compact Chat Panel */}
       {isOpen && (
-        <div className="fixed bottom-24 right-4 sm:right-6 w-[390px] max-w-[calc(100vw-2rem)] h-[560px] max-h-[calc(100vh-8rem)] bg-white rounded-[28px] shadow-2xl border border-purple-100 flex flex-col z-50 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200 font-['Plus_Jakarta_Sans']">
+        <div className="fixed bottom-36 md:bottom-24 right-3 sm:right-6 w-[390px] max-w-[calc(100vw-1.5rem)] h-[520px] max-h-[calc(100vh-10rem)] bg-white rounded-[28px] shadow-2xl border border-purple-100 flex flex-col z-50 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200 font-['Plus_Jakarta_Sans']">
           
           {/* Chat Header */}
           <div className="px-5 py-3.5 bg-gradient-to-r from-[#1C1635] via-[#2A1E4F] to-[#3C21B7] text-white flex items-center justify-between shadow-xs shrink-0">

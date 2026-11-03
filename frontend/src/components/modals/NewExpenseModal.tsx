@@ -23,10 +23,10 @@ interface NewExpenseModalProps {
 }
 
 const CATEGORIES: { value: ExpenseCategory; label: string; desc: string }[] = [
-  { value: 'Operasional', label: 'Operasional', desc: 'Listrik, air, gas, sewa & operasional gerai' },
+  { value: 'Operasional', label: 'Operasional', desc: 'Listrik, air, gas, sewa & operasional outlet' },
   { value: 'Bahan Baku', label: 'Bahan Baku', desc: 'Daging, ayam, telur, tepung & bumbu resep' },
   { value: 'Kemasan', label: 'Kemasan', desc: 'Dus box kiyaku, plastik klip, paper bag' },
-  { value: 'Transportasi', label: 'Transportasi', desc: 'Bensin, tol, kurir & distribusi antar gerai' },
+  { value: 'Transportasi', label: 'Transportasi', desc: 'Bensin, tol, kurir & distribusi antar outlet' },
   { value: 'Gaji', label: 'Gaji & Upah', desc: 'Gaji karyawan, lembur, uang makan kasir' },
   { value: 'Peralatan', label: 'Peralatan & Servis', desc: 'Service deep fryer, kompor & peralatan masak' },
   { value: 'Lainnya', label: 'Lainnya', desc: 'Beban administrasi, langganan IT, lain-lain' },
@@ -46,7 +46,7 @@ const OUTLET_OPTIONS = [
   'CFD Kerkof — Stand 1',
   'CFD Kerkof — Stand 2',
   'CFD Jl. Ibrahim Adjie',
-  'Semua Gerai',
+  'Semua Outlet',
 ];
 
 export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
@@ -128,30 +128,30 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-purple-50/50 via-white to-indigo-50/30">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-purple-50/50 via-white to-indigo-50/30">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8B63DA] to-[#3C21B7] flex items-center justify-center text-white shadow-md shadow-purple-900/10">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8B63DA] to-[#3C21B7] flex items-center justify-center text-white shadow-md shadow-purple-900/10 shrink-0">
               <Receipt className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-800 tracking-tight font-jakarta">
+              <h2 className="text-base sm:text-lg font-bold text-slate-800 tracking-tight font-jakarta">
                 Catat Pengeluaran Baru
               </h2>
               <p className="text-xs text-slate-500 font-jakarta">
-                Beban operasional & pembelian langsung memotong saldo kas/bank usaha
+                Catat biaya operasional dan pengeluaran kas usaha
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition"
+            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
           {errorMsg && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
@@ -332,7 +332,7 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-jakarta">
-                Gerai / Outlet
+                Outlet
               </label>
               <select
                 value={outlet}
@@ -364,18 +364,18 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
         </form>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-100 transition font-jakarta"
+            className="px-4 sm:px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs sm:text-sm font-semibold hover:bg-slate-100 transition font-jakarta cursor-pointer"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={handleSubmit}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#8B63DA] to-[#3C21B7] text-white text-sm font-bold shadow-md shadow-purple-900/10 hover:opacity-95 transition font-jakarta flex items-center gap-2"
+            className="px-4 sm:px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#8B63DA] to-[#3C21B7] text-white text-xs sm:text-sm font-bold shadow-md shadow-purple-900/10 hover:opacity-95 transition font-jakarta flex items-center gap-2 cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>Simpan Pengeluaran</span>

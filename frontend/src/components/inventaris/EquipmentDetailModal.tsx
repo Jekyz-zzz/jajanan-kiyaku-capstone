@@ -83,7 +83,7 @@ export const EquipmentDetailModal: React.FC<EquipmentDetailModalProps> = ({
   // Kerusakan Form States
   const [damageCondition, setDamageCondition] = useState<'Perlu Perbaikan' | 'Rusak'>('Perlu Perbaikan');
   const [damageNotes, setDamageNotes] = useState('');
-  const [damagePic, setDamagePic] = useState('Tim Operasional Gerai');
+  const [damagePic, setDamagePic] = useState('Tim Operasional Outlet');
 
   // Adjust Unit States
   const [unitDelta, setUnitDelta] = useState<number>(1);
