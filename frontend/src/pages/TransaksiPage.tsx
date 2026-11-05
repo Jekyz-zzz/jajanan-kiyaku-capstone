@@ -48,13 +48,19 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
     return new Date().toISOString().slice(0, 10);
   });
 
-  const { activeOutlets } = useOutletStore();
+  const {
+    activeOutlets,
+    activeOutletId,
+    activeOutletName,
+    setActiveOutlet,
+    isOutletMatch,
+    outletOptions,
+  } = useOutletStore();
 
   // 2. Search & Table Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [channelFilter, setChannelFilter] = useState<string>('Semua');
   const [statusFilter, setStatusFilter] = useState<string>('Semua');
-  const [outletFilter, setOutletFilter] = useState<string>('Semua');
 
   // 3. Modal State for viewing receipt/details
   const [selectedTxForReceipt, setSelectedTxForReceipt] = useState<TransactionRecord | null>(null);
@@ -191,11 +197,9 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         if (statusFilter === 'Draft' && t.status !== 'draft') return false;
       }
 
-      // Outlet Filter (Multi-Gerai)
-      if (outletFilter !== 'Semua') {
-        const outletLower = outletFilter.toLowerCase();
-        const tOutlet = (t.outlet || '').toLowerCase();
-        if (!tOutlet.includes(outletLower) && !outletLower.includes(tOutlet)) return false;
+      // Outlet Filter (Multi-Gerai Global Active Outlet)
+      if (activeOutletId !== 'all') {
+        if (!isOutletMatch(t.outlet)) return false;
       }
 
       // Search Query
@@ -211,7 +215,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
 
       return true;
     });
-  }, [dateFilteredTransactions, channelFilter, statusFilter, outletFilter, searchQuery]);
+  }, [dateFilteredTransactions, channelFilter, statusFilter, activeOutletId, searchQuery, isOutletMatch]);
 
   // Format concise product summary for table
   const formatTableProductSummary = (items: TransactionItem[]) => {
@@ -294,7 +298,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
   const hasActiveFilter =
     channelFilter !== 'Semua' ||
     statusFilter !== 'Semua' ||
-    outletFilter !== 'Semua' ||
+    activeOutletId !== 'all' ||
     searchQuery.trim() !== '';
 
   return (
@@ -555,16 +559,14 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
               className="w-32"
             />
 
-            {/* Filter Outlet (Multi-Outlet) */}
+            {/* Filter Outlet (Global Context Multi-Outlet) */}
             <CustomDropdown
-              value={outletFilter}
-              onChange={setOutletFilter}
-              options={[
-                { value: 'Semua', label: 'Semua Outlet' },
-                ...activeOutlets.map((o) => ({ value: o.name, label: o.name })),
-              ]}
+              value={activeOutletId}
+              onChange={setActiveOutlet}
+              options={outletOptions}
               compact
-              className="w-40"
+              icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
+              className="w-44"
             />
 
             {/* Reset Filter Button if active */}
@@ -574,7 +576,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                 onClick={() => {
                   setChannelFilter('Semua');
                   setStatusFilter('Semua');
-                  setOutletFilter('Semua');
+                  setActiveOutlet('all');
                   setSearchQuery('');
                 }}
                 className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"

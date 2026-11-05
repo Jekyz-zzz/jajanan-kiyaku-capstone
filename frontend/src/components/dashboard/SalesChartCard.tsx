@@ -22,6 +22,7 @@ import {
 } from 'recharts';
 import { Period, ChartDataPoint } from '../../types/dashboard';
 import { PERIOD_CHART_DATA, PERIOD_METRICS } from '../../data/mockData';
+import { useOutletStore } from '../../hooks/useOutletStore';
 
 interface SalesChartCardProps {
   onOpenLedgerModal: () => void;
@@ -101,7 +102,27 @@ export const SalesChartCard: React.FC<SalesChartCardProps> = ({
     }
   };
 
-  const chartData = PERIOD_CHART_DATA[activePeriod] || PERIOD_CHART_DATA['1M'];
+  const { activeOutletId, activeOutletName, isAllOutlets } = useOutletStore();
+
+  const outletRatio = React.useMemo(() => {
+    if (isAllOutlets) return 1.0;
+    if (activeOutletId === 'warung_pusat') return 0.46;
+    if (activeOutletId === 'cfd_kerkof_1') return 0.24;
+    if (activeOutletId === 'cfd_kerkof_2') return 0.15;
+    if (activeOutletId === 'cfd_ibrahim_adjie') return 0.15;
+    return 0.25;
+  }, [activeOutletId, isAllOutlets]);
+
+  const baseChartData = PERIOD_CHART_DATA[activePeriod] || PERIOD_CHART_DATA['1M'];
+  const chartData = React.useMemo(() => {
+    if (isAllOutlets) return baseChartData;
+    return baseChartData.map((d) => ({
+      ...d,
+      revenue: Number((d.revenue * outletRatio).toFixed(2)),
+      grossProfit: Number((d.grossProfit * outletRatio).toFixed(2)),
+      orders: Math.max(1, Math.round(d.orders * outletRatio)),
+    }));
+  }, [baseChartData, outletRatio, isAllOutlets]);
   const periodMeta = PERIOD_METRICS[activePeriod] || PERIOD_METRICS['1M'];
 
   const periods: { id: Period; label: string; tooltip: string }[] = [

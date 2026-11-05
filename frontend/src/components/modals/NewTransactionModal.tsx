@@ -25,6 +25,7 @@ import { useOutletStore } from '../../hooks/useOutletStore';
 import { ProductItem } from '../../data/productHppData';
 import { useProductStore } from '../../hooks/useProductStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import { CustomDropdown } from '../common/CustomDropdown';
 import {
   ChannelType,
   ChannelCategory,
@@ -91,10 +92,24 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     return d.toISOString().slice(0, 16);
   });
 
-  const { activeOutlets } = useOutletStore();
-  const [selectedOutlet, setSelectedOutlet] = useState<string>(
-    initialDraft?.outlet || activeOutlets[0]?.name || 'Warung Pusat Rumah'
-  );
+  const { activeOutlets, activeOutletId, activeOutletName, isAllOutlets } = useOutletStore();
+  const [selectedOutlet, setSelectedOutlet] = useState<string>(() => {
+    if (initialDraft?.outlet) return initialDraft.outlet;
+    if (activeOutletId !== 'all') return activeOutletName;
+    return ''; // When 'all' is selected globally, user must pick a physical outlet
+  });
+
+  useEffect(() => {
+    if (isOpen) {
+      if (initialDraft?.outlet) {
+        setSelectedOutlet(initialDraft.outlet);
+      } else if (activeOutletId !== 'all') {
+        setSelectedOutlet(activeOutletName);
+      } else {
+        setSelectedOutlet('');
+      }
+    }
+  }, [isOpen, initialDraft, activeOutletId, activeOutletName]);
   const [orderStatus, setOrderStatus] = useState<TransactionStatus>(
     initialDraft?.status === 'draft' ? 'draft' : 'selesai'
   );
@@ -343,6 +358,18 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
     if (cartItems.length === 0) {
       setErrorMsg('Pilih minimal 1 menu sebelum menyimpan.');
+      return;
+    }
+
+    if (
+      !selectedOutlet ||
+      selectedOutlet === 'all' ||
+      selectedOutlet === 'Semua Outlet' ||
+      selectedOutlet.trim() === ''
+    ) {
+      setErrorMsg(
+        'Pilih outlet fisik transaksi terlebih dahulu. "Semua Outlet" hanya untuk ringkasan tampilan.'
+      );
       return;
     }
 
@@ -635,18 +662,31 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                 {/* 1. INFORMASI PESANAN */}
                 <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-slate-700">Kanal & Outlet</span>
-                    <select
-                      value={selectedOutlet}
-                      onChange={(e) => setSelectedOutlet(e.target.value)}
-                      className="text-[11px] font-semibold text-[#6C47FF] bg-white border border-slate-200 rounded-lg px-2 py-0.5 focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer max-w-[200px] truncate"
-                    >
-                      {activeOutlets.map((o) => (
-                        <option key={o.id} value={o.name}>
-                          {o.name}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-700">Kanal & Outlet</span>
+                      {!selectedOutlet && (
+                        <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md font-semibold">
+                          Wajib Pilih Outlet
+                        </span>
+                      )}
+                    </div>
+                    <div className="w-56">
+                      <CustomDropdown
+                        value={selectedOutlet}
+                        onChange={(val) => {
+                          setSelectedOutlet(val);
+                          if (errorMsg) setErrorMsg(null);
+                        }}
+                        options={[
+                          { value: '', label: '-- Pilih Outlet Transaksi --' },
+                          ...activeOutlets.map((o) => ({ value: o.name, label: o.name })),
+                        ]}
+                        compact
+                        icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
+                        placeholder="Pilih Outlet..."
+                        className="w-full text-xs font-semibold"
+                      />
+                    </div>
                   </div>
 
                   {/* Kanal Switcher */}

@@ -16,11 +16,11 @@ import { FloatingAiAssistant } from './components/FloatingAiAssistant';
 import { FinancialLedgerModal } from './components/modals/FinancialLedgerModal';
 import { ExportReportModal } from './components/modals/ExportReportModal';
 import { NewTransactionModal } from './components/modals/NewTransactionModal';
-import { OUTLETS, OutletOption } from './data/mockData';
 import { TransactionRecord } from './data/transactionStore';
+import { useOutletStore } from './hooks/useOutletStore';
 
 export default function App() {
-  const [selectedOutlet, setSelectedOutlet] = useState<OutletOption>(OUTLETS[0]);
+  const { activeOutletId, setActiveOutlet } = useOutletStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Modals & Assistant States
@@ -59,8 +59,6 @@ export default function App() {
       <PageContainer>
         {/* Floating Horizontal Navigation Bar */}
         <TopNavigation
-          selectedOutlet={selectedOutlet}
-          setSelectedOutlet={setSelectedOutlet}
           onOpenNewTransaction={() => {
             setSelectedDraftToOpen(null);
             setIsNewTxModalOpen(true);
@@ -74,8 +72,6 @@ export default function App() {
         <MobileNavigation
           isOpen={isMobileMenuOpen}
           onClose={() => setIsMobileMenuOpen(false)}
-          selectedOutlet={selectedOutlet}
-          setSelectedOutlet={setSelectedOutlet}
           onOpenNewTransaction={() => {
             setSelectedDraftToOpen(null);
             setIsNewTxModalOpen(true);

@@ -396,9 +396,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
             <span className="font-semibold text-slate-700">
               Daftar Produk ({filteredProducts.length} dari {products.length})
             </span>
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              Rumus: Laba Kotor = Harga Jual − HPP per Unit
-            </span>
+
           </div>
 
           <div className="w-full overflow-x-auto">
@@ -407,9 +405,9 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                 <tr>
                   <th className="py-3 px-4">Nama Produk</th>
                   <th className="py-3 px-3">Kategori</th>
-                  <th className="py-3 px-3 text-right">HPP per Unit</th>
+                  <th className="py-3 px-3 text-right">HPP </th>
                   <th className="py-3 px-3 text-right">Harga Jual</th>
-                  <th className="py-3 px-3 text-right">Laba Kotor per Unit</th>
+                  <th className="py-3 px-3 text-right">Laba Kotor</th>
                   <th className="py-3 px-3 text-center">Status</th>
                   <th className="py-3 px-4 text-right">Aksi</th>
                 </tr>
@@ -566,11 +564,6 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
         </div>
       )}
 
-      {/* Footer Info Count */}
-      <div className="flex items-center justify-between text-xs text-slate-400 px-1 pt-1">
-        <span>Menampilkan {filteredProducts.length} dari {products.length} menu cemilan</span>
-        <span>Kiyaku Business Management</span>
-      </div>
 
       {/* Modals */}
       {/* 1. Practical HPP & Recipe Detail Modal */}

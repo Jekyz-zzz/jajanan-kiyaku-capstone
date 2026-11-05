@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { ChevronRight, Receipt, ShoppingBag } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import { useOutletStore } from '../../hooks/useOutletStore';
 import { TransactionRecord } from '../../data/transactionStore';
 
 export interface TransactionsSummaryCardProps {
@@ -13,16 +14,22 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
   onSelectTransaction,
 }) => {
   const { transactions } = useTransactionStore();
-  const recentTwo = transactions.slice(0, 2);
+  const { isOutletMatch } = useOutletStore();
+
+  const filteredTransactions = useMemo(() => {
+    return transactions.filter((t) => isOutletMatch(t.outlet));
+  }, [transactions, isOutletMatch]);
+
+  const recentTwo = filteredTransactions.slice(0, 2);
 
   // Dynamic calculation of best selling products from actual recorded transactions
   const bestSellers = useMemo(() => {
-    if (transactions.length === 0) return [];
+    if (filteredTransactions.length === 0) return [];
 
     const productMap = new Map<string, { name: string; portions: number }>();
     let totalPortions = 0;
 
-    transactions.forEach((tx) => {
+    filteredTransactions.forEach((tx) => {
       if (tx.status === 'lunas' || tx.status === 'selesai') {
         tx.items.forEach((it) => {
           totalPortions += it.quantity;
@@ -48,7 +55,7 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
         ...item,
         percentage: Number(((item.portions / totalPortions) * 100).toFixed(1)),
       }));
-  }, [transactions]);
+  }, [filteredTransactions]);
 
   return (
     <div className="h-full flex flex-col justify-between font-['Plus_Jakarta_Sans']">

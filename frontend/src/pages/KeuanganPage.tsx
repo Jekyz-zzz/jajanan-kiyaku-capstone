@@ -106,7 +106,14 @@ const CustomChartTooltip = ({ active, payload, label }: any) => {
 
 export const KeuanganPage: React.FC = () => {
   const { transactions, expenses, accounts, totalBalance } = useTransactionStore();
-  const { activeOutlets, outlets } = useOutletStore();
+  const {
+    activeOutlets,
+    outlets,
+    activeOutletId,
+    activeOutletName,
+    setActiveOutlet,
+    outletOptions,
+  } = useOutletStore();
 
   // Unified available outlets from store or initial defaults
   const outletList = useMemo(() => {
@@ -114,9 +121,6 @@ export const KeuanganPage: React.FC = () => {
     if (current && current.length > 0) return current;
     return INITIAL_OUTLETS;
   }, [activeOutlets, outlets]);
-
-  // 1. Filter Outlet State (Default: 'all')
-  const [outletFilter, setOutletFilter] = useState<string>('all');
 
   // 2. Filter Periode Mode (Default: 'bulan')
   const [periodMode, setPeriodMode] = useState<FinancePeriodMode>('bulan');
@@ -167,9 +171,9 @@ export const KeuanganPage: React.FC = () => {
       const d = new Date(t.createdAt);
       const matchDate = d >= dateRange.start && d <= dateRange.end;
       if (!matchDate) return false;
-      return isOutletMatch(t.outlet, outletFilter);
+      return isOutletMatch(t.outlet, activeOutletName);
     });
-  }, [transactions, dateRange, outletFilter]);
+  }, [transactions, dateRange, activeOutletName]);
 
   // 2. Filtered active expenses within date range & outlet
   const periodActiveExpenses = useMemo(() => {
@@ -178,9 +182,9 @@ export const KeuanganPage: React.FC = () => {
       const d = new Date(e.date);
       const matchDate = d >= dateRange.start && d <= dateRange.end;
       if (!matchDate) return false;
-      return isOutletMatch(e.outlet, outletFilter);
+      return isOutletMatch(e.outlet, activeOutletName);
     });
-  }, [expenses, dateRange, outletFilter]);
+  }, [expenses, dateRange, activeOutletName]);
 
   // 1. Total Pendapatan
   const totalRevenue = useMemo(() => {
@@ -221,11 +225,11 @@ export const KeuanganPage: React.FC = () => {
     // Filter base transactions and expenses by outlet first
     const outletTxs = transactions
       .filter((t) => isCompletedTransaction(t.status))
-      .filter((t) => isOutletMatch(t.outlet, outletFilter));
+      .filter((t) => isOutletMatch(t.outlet, activeOutletName));
 
     const outletExps = expenses
       .filter((e) => e.status !== 'Dibatalkan')
-      .filter((e) => isOutletMatch(e.outlet, outletFilter));
+      .filter((e) => isOutletMatch(e.outlet, activeOutletName));
 
     // A. Hari Ini atau Kemarin: Tampilkan interval jam operasional
     if (periodMode === 'hari_ini' || periodMode === 'kemarin') {
@@ -386,7 +390,7 @@ export const KeuanganPage: React.FC = () => {
     }
 
     return points;
-  }, [transactions, expenses, dateRange, periodMode, selectedYear, outletFilter]);
+  }, [transactions, expenses, dateRange, periodMode, selectedYear, activeOutletName]);
 
   // Unified Ledger List (Filtered by Date and Outlet)
   const unifiedLedger = useMemo<UnifiedLedgerItem[]>(() => {
@@ -519,9 +523,9 @@ export const KeuanganPage: React.FC = () => {
       {/* 2. KONTROL FILTER OUTLET DAN PERIODE                                 */}
       {/* ==================================================================== */}
       <FinanceControlBar
-        selectedOutlet={outletFilter}
+        selectedOutlet={activeOutletId}
         onOutletChange={(val) => {
-          setOutletFilter(val);
+          setActiveOutlet(val);
           setCurrentPage(1);
         }}
         outletOptions={outletList}
@@ -961,7 +965,7 @@ export const KeuanganPage: React.FC = () => {
       <NewExpenseModal
         isOpen={isNewExpenseOpen}
         onClose={() => setIsNewExpenseOpen(false)}
-        defaultOutlet={outletFilter !== 'all' ? outletFilter : undefined}
+        defaultOutlet={activeOutletId !== 'all' ? activeOutletName : undefined}
         onExpenseAdded={(newExp) => {
           showToast(`Pengeluaran "${newExp.title}" (Rp ${newExp.amount.toLocaleString('id-ID')}) dicatat.`);
         }}

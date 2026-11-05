@@ -28,10 +28,11 @@ import { useOutletStore } from '../../hooks/useOutletStore';
 import { ProfileModal } from '../modals/ProfileModal';
 import { SettingsModal } from '../modals/SettingsModal';
 import { useProfileStore } from '../../hooks/useProfileStore';
+import { CustomDropdown } from '../common/CustomDropdown';
 
 interface TopNavigationProps {
-  selectedOutlet: OutletOption;
-  setSelectedOutlet: (outlet: OutletOption) => void;
+  selectedOutlet?: OutletOption;
+  setSelectedOutlet?: (outlet: OutletOption) => void;
   onOpenNewTransaction: () => void;
   onOpenLedgerModal: () => void;
   onOpenMobileMenu: () => void;
@@ -51,7 +52,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
   const { metrics: invMetrics, equipment } = useInventoryStore();
   const { transactions } = useTransactionStore();
-  const { activeOutlets } = useOutletStore();
+  const { activeOutlets, activeOutletId, activeOutletName, setActiveOutlet, outletOptions } = useOutletStore();
   const { profile } = useProfileStore();
 
   const [showNotifications, setShowNotifications] = useState(false);
@@ -196,6 +197,18 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
             <span className="text-xs sm:text-sm font-bold tracking-tight text-[#1C1635] leading-none">
               Jajanan Kiyaku
             </span>
+          </div>
+
+          {/* Global Outlet Selector Pill (Desktop / Tablet) */}
+          <div className="hidden lg:flex items-center shrink-0 ml-1">
+            <CustomDropdown
+              value={activeOutletId}
+              onChange={setActiveOutlet}
+              options={outletOptions}
+              compact
+              icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
+              className="w-44 xl:w-48"
+            />
           </div>
         </div>
 
@@ -382,22 +395,20 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 {/* Outlet selector */}
                 <div className="px-2 py-2 border-b border-slate-100">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                    Daftar Outlet
+                    Outlet Aktif
                   </span>
-                  <select
-                    value={selectedOutlet.id}
-                    onChange={(e) => {
-                      const found = OUTLETS.find((o) => o.id === e.target.value);
-                      if (found) setSelectedOutlet(found);
+                  <CustomDropdown
+                    value={activeOutletId}
+                    onChange={(val) => {
+                      setActiveOutlet(val);
+                      const found = OUTLETS.find((o) => o.id === val);
+                      if (found && setSelectedOutlet) setSelectedOutlet(found);
                     }}
-                    className="w-full text-xs font-semibold text-[#1C1635] bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer"
-                  >
-                    {OUTLETS.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={outletOptions}
+                    compact
+                    icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
+                    className="w-full"
+                  />
                 </div>
 
                 {/* Profile Menu Actions: Profil Saya, Kelola Gerai, Pengaturan, Keluar */}

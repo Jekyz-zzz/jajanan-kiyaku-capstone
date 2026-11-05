@@ -34,6 +34,64 @@ export interface OutletPerformanceStats {
 }
 
 const STORAGE_KEY = 'kiyaku_outlets_v2';
+const ACTIVE_OUTLET_STORAGE_KEY = 'kiyaku_active_outlet_id_v2';
+
+// Helper: Normalize and compare outlet name safely without leaking between Stand 1 and Stand 2
+export function isOutletMatch(
+  recordOutlet: string | undefined,
+  selectedOutletIdOrName: string | undefined
+): boolean {
+  if (
+    !selectedOutletIdOrName ||
+    selectedOutletIdOrName === 'all' ||
+    selectedOutletIdOrName === 'semua' ||
+    selectedOutletIdOrName === 'Semua Outlet' ||
+    selectedOutletIdOrName === 'Semua'
+  ) {
+    return true;
+  }
+  if (!recordOutlet) return false;
+
+  const normalize = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[—–-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const normRecord = normalize(recordOutlet);
+  const normSelected = normalize(selectedOutletIdOrName);
+
+  if (normRecord === normSelected) return true;
+
+  // Specific match for known outlet IDs or substrings
+  if (
+    (normSelected === 'warung pusat' || normSelected === 'warung_pusat' || normSelected.includes('warung') || normSelected.includes('pusat')) &&
+    (normRecord.includes('warung') || normRecord.includes('pusat'))
+  ) {
+    return true;
+  }
+  if (
+    (normSelected === 'cfd_kerkof_1' || (normSelected.includes('kerkof') && normSelected.includes('1'))) &&
+    (normRecord.includes('kerkof') && normRecord.includes('1'))
+  ) {
+    return true;
+  }
+  if (
+    (normSelected === 'cfd_kerkof_2' || (normSelected.includes('kerkof') && normSelected.includes('2'))) &&
+    (normRecord.includes('kerkof') && normRecord.includes('2'))
+  ) {
+    return true;
+  }
+  if (
+    (normSelected === 'cfd_ibrahim_adjie' || normSelected.includes('ibrahim') || normSelected.includes('adjie')) &&
+    (normRecord.includes('ibrahim') || normRecord.includes('adjie'))
+  ) {
+    return true;
+  }
+
+  return normRecord.includes(normSelected) || normSelected.includes(normRecord);
+}
 
 export const INITIAL_OUTLETS: OutletItem[] = [
   {
@@ -88,6 +146,7 @@ export const INITIAL_OUTLETS: OutletItem[] = [
 
 class OutletStore {
   private outlets: OutletItem[] = [];
+  private activeOutletId: string = 'all';
   private listeners: Set<() => void> = new Set();
 
   constructor() {
@@ -101,19 +160,32 @@ class OutletStore {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) {
           this.outlets = parsed;
-          return;
+        } else {
+          this.outlets = [...INITIAL_OUTLETS];
         }
+      } else {
+        this.outlets = [...INITIAL_OUTLETS];
+      }
+
+      // Load active outlet ID
+      const savedActive = localStorage.getItem(ACTIVE_OUTLET_STORAGE_KEY);
+      if (savedActive) {
+        this.activeOutletId = savedActive;
+      } else {
+        this.activeOutletId = 'all';
       }
     } catch (e) {
       console.warn('Failed to parse stored outlets, using initial defaults:', e);
+      this.outlets = [...INITIAL_OUTLETS];
+      this.activeOutletId = 'all';
     }
-    this.outlets = [...INITIAL_OUTLETS];
     this.saveToStorage();
   }
 
   private saveToStorage() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(this.outlets));
+      localStorage.setItem(ACTIVE_OUTLET_STORAGE_KEY, this.activeOutletId);
     } catch (e) {
       console.error('Failed to save outlets to localStorage:', e);
     }
@@ -139,6 +211,72 @@ class OutletStore {
 
   public getById(id: string): OutletItem | undefined {
     return this.outlets.find((o) => o.id === id);
+  }
+
+  public getByName(name: string): OutletItem | undefined {
+    const norm = name.trim().toLowerCase();
+    return this.outlets.find((o) => o.name.trim().toLowerCase() === norm);
+  }
+
+  // --- GLOBAL ACTIVE OUTLET MANAGEMENT ---
+  public getActiveOutletId(): string {
+    return this.activeOutletId;
+  }
+
+  public setActiveOutletId(idOrName: string): void {
+    if (
+      !idOrName ||
+      idOrName === 'all' ||
+      idOrName === 'semua' ||
+      idOrName === 'Semua Outlet' ||
+      idOrName === 'Semua'
+    ) {
+      this.activeOutletId = 'all';
+    } else {
+      const foundById = this.outlets.find((o) => o.id === idOrName);
+      if (foundById) {
+        this.activeOutletId = foundById.id;
+      } else {
+        const foundByName = this.getByName(idOrName);
+        if (foundByName) {
+          this.activeOutletId = foundByName.id;
+        } else {
+          // If matching by partial keyword or custom name
+          const matched = this.outlets.find((o) => isOutletMatch(o.name, idOrName));
+          this.activeOutletId = matched ? matched.id : idOrName;
+        }
+      }
+    }
+
+    try {
+      localStorage.setItem(ACTIVE_OUTLET_STORAGE_KEY, this.activeOutletId);
+    } catch (e) {
+      console.error('Failed to save active outlet to localStorage:', e);
+    }
+    this.notify();
+  }
+
+  public getSelectedOutlet(): OutletItem | null {
+    if (this.activeOutletId === 'all') return null;
+    return this.getById(this.activeOutletId) || null;
+  }
+
+  public getSelectedOutletName(): string {
+    if (this.activeOutletId === 'all') return 'Semua Outlet';
+    const found = this.getSelectedOutlet();
+    return found ? found.name : 'Semua Outlet';
+  }
+
+  public isOutletMatch(recordOutlet: string | undefined): boolean {
+    if (this.activeOutletId === 'all') return true;
+    return isOutletMatch(recordOutlet, this.getSelectedOutletName());
+  }
+
+  public getOutletDropdownOptions(): { value: string; label: string }[] {
+    return [
+      { value: 'all', label: 'Semua Outlet' },
+      ...this.getActive().map((o) => ({ value: o.id, label: o.name })),
+    ];
   }
 
   public add(data: Omit<OutletItem, 'id' | 'createdAt'>): OutletItem {

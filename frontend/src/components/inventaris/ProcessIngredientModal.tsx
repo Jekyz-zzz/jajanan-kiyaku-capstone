@@ -441,22 +441,20 @@ export const ProcessIngredientModal: React.FC<ProcessIngredientModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setTargetMode('existing')}
-                  className={`py-2 rounded-lg transition-all ${
-                    targetMode === 'existing'
+                  className={`py-2 rounded-lg transition-all ${targetMode === 'existing'
                       ? 'bg-white text-[#6C47FF] shadow-xs'
                       : 'text-slate-600 hover:text-[#1C1635]'
-                  }`}
+                    }`}
                 >
                   Pilih Bahan Olahan Ada
                 </button>
                 <button
                   type="button"
                   onClick={() => setTargetMode('new')}
-                  className={`py-2 rounded-lg transition-all ${
-                    targetMode === 'new'
+                  className={`py-2 rounded-lg transition-all ${targetMode === 'new'
                       ? 'bg-white text-[#6C47FF] shadow-xs'
                       : 'text-slate-600 hover:text-[#1C1635]'
-                  }`}
+                    }`}
                 >
                   + Buat Olahan Baru
                 </button>
@@ -549,7 +547,7 @@ export const ProcessIngredientModal: React.FC<ProcessIngredientModalProps> = ({
             <div className="flex items-center justify-between text-xs font-bold text-[#1C1635]">
               <span className="flex items-center gap-1.5">
                 <Calculator className="w-4 h-4 text-[#6C47FF]" />
-                Total Biaya Bahan Asal:
+                Total:
               </span>
               <span className="text-sm text-[#6C47FF]">
                 Rp {calculatedCostSummary.totalCost.toLocaleString('id-ID')}
@@ -557,15 +555,13 @@ export const ProcessIngredientModal: React.FC<ProcessIngredientModalProps> = ({
             </div>
 
             <div className="flex items-center justify-between text-xs font-bold text-slate-700 pt-2 border-t border-[#6C47FF]/15">
-              <span>HPP per Satuan Olahan:</span>
+              <span>HPP per Satuan:</span>
               <span className="text-sm font-extrabold text-emerald-700">
                 Rp {calculatedCostSummary.costPerUnit.toLocaleString('id-ID')} / {outputUnit}
               </span>
             </div>
 
-            <p className="text-[11px] text-slate-500 italic pt-1">
-              * Biaya bahan asal dialihkan ke nilai persediaan bahan olahan. Tidak ada biaya ganda yang tercatat.
-            </p>
+
           </div>
 
           {/* Catatan */}

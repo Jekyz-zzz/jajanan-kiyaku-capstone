@@ -160,6 +160,28 @@ export const FinanceControlBar: React.FC<FinanceControlBarProps> = ({
 }) => {
   const shouldShowOutlet = showOutletFilter ?? Boolean(onOutletChange && outletOptions);
 
+  const normalizedOutletValue = React.useMemo(() => {
+    if (
+      !selectedOutlet ||
+      selectedOutlet === 'all' ||
+      selectedOutlet === 'semua' ||
+      selectedOutlet === 'Semua Outlet'
+    ) {
+      return 'all';
+    }
+    const found = outletOptions?.find(
+      (o) => o.id === selectedOutlet || o.name.toLowerCase() === selectedOutlet.toLowerCase()
+    );
+    return found ? found.id : selectedOutlet;
+  }, [selectedOutlet, outletOptions]);
+
+  const formattedOutletOptions = React.useMemo(() => {
+    return [
+      { value: 'all', label: 'Semua Outlet' },
+      ...(outletOptions || []).map((o) => ({ value: o.id || o.name, label: o.name })),
+    ];
+  }, [outletOptions]);
+
   return (
     <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col gap-2 font-jakarta">
       {/* Baris 1: Filter Outlet & Pilihan Periode */}
@@ -167,11 +189,8 @@ export const FinanceControlBar: React.FC<FinanceControlBarProps> = ({
         {/* Dropdown Outlet */}
         {shouldShowOutlet && onOutletChange && outletOptions && (
           <CustomDropdown
-            options={[
-              { value: 'all', label: 'Semua Outlet' },
-              ...outletOptions.map((o) => ({ value: o.name, label: o.name })),
-            ]}
-            value={selectedOutlet}
+            options={formattedOutletOptions}
+            value={normalizedOutletValue}
             onChange={(val) => onOutletChange(val)}
             icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
             compact

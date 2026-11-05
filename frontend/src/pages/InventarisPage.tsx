@@ -34,6 +34,7 @@ import { ProcessedIngredientDetailModal } from '../components/inventaris/Process
 import { EquipmentFormModal } from '../components/inventaris/EquipmentFormModal';
 import { EquipmentDetailModal } from '../components/inventaris/EquipmentDetailModal';
 import { CustomDropdown } from '../components/common/CustomDropdown';
+import { useOutletStore } from '../hooks/useOutletStore';
 
 interface InventarisPageProps {
   onShowToast?: (msg: string) => void;
@@ -42,8 +43,18 @@ interface InventarisPageProps {
 type MainTab = 'bahan_baku' | 'bahan_olahan' | 'riwayat_stok' | 'peralatan';
 
 export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) => {
-  // Outlet Filter State (global for the page)
-  const [selectedOutletFilter, setSelectedOutletFilter] = useState<string>('semua');
+  const {
+    activeOutletId,
+    activeOutletName,
+    setActiveOutlet,
+    outletOptions,
+    isAllOutlets,
+  } = useOutletStore();
+
+  // Active outlet string for inventory queries: 'semua' if all outlets, or the outlet name
+  const inventoryOutletFilter = useMemo(() => {
+    return isAllOutlets ? 'semua' : activeOutletName;
+  }, [isAllOutlets, activeOutletName]);
 
   const {
     ingredients,
@@ -70,7 +81,7 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
     recordEquipmentMaintenance,
     recordEquipmentDamage,
     adjustEquipmentUnits,
-  } = useInventoryStore(selectedOutletFilter);
+  } = useInventoryStore(inventoryOutletFilter);
 
   // Active Navigation Tab
   const [activeTab, setActiveTab] = useState<MainTab>('bahan_baku');
@@ -290,12 +301,9 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1">
           {/* Dropdown Outlet */}
           <CustomDropdown
-            options={[
-              { value: 'semua', label: 'Semua Outlet' },
-              ...STANDARD_OUTLETS.map((o) => ({ value: o, label: o })),
-            ]}
-            value={selectedOutletFilter}
-            onChange={setSelectedOutletFilter}
+            options={outletOptions}
+            value={activeOutletId}
+            onChange={setActiveOutlet}
             icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
             compact
             className="shrink-0"
@@ -1063,7 +1071,7 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
         selectedIngredient={stockActionIngredient}
         allIngredients={ingredients}
         initialMode={stockActionInitialMode}
-        defaultOutlet={selectedOutletFilter !== 'semua' ? selectedOutletFilter : DEFAULT_OUTLET}
+        defaultOutlet={activeOutletId !== 'all' ? activeOutletName : DEFAULT_OUTLET}
         onAddStock={addStock}
         onReduceStock={reduceStock}
         onAdjustStock={adjustStock}
@@ -1095,7 +1103,7 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
         onClose={() => setIsProcessModalOpen(false)}
         rawIngredients={ingredients}
         existingProcessedList={processedIngredients}
-        defaultOutlet={selectedOutletFilter !== 'semua' ? selectedOutletFilter : DEFAULT_OUTLET}
+        defaultOutlet={activeOutletId !== 'all' ? activeOutletName : DEFAULT_OUTLET}
         onProcess={processIngredients}
         onShowToast={triggerToast}
       />
@@ -1105,7 +1113,7 @@ export const InventarisPage: React.FC<InventarisPageProps> = ({ onShowToast }) =
         onClose={() => setIsTransferModalOpen(false)}
         rawIngredients={ingredients}
         processedIngredients={processedIngredients}
-        defaultOutlet={selectedOutletFilter !== 'semua' ? selectedOutletFilter : DEFAULT_OUTLET}
+        defaultOutlet={activeOutletId !== 'all' ? activeOutletName : DEFAULT_OUTLET}
         onTransfer={transferStock}
         onShowToast={triggerToast}
       />

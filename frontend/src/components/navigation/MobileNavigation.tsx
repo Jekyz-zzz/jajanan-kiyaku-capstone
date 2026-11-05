@@ -18,13 +18,15 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { OUTLETS, OutletOption } from '../../data/mockData';
 import { useProfileStore } from '../../hooks/useProfileStore';
+import { useOutletStore } from '../../hooks/useOutletStore';
 import { ProfileModal } from '../modals/ProfileModal';
+import { CustomDropdown } from '../common/CustomDropdown';
 
 interface MobileNavigationProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedOutlet: OutletOption;
-  setSelectedOutlet: (outlet: OutletOption) => void;
+  selectedOutlet?: OutletOption;
+  setSelectedOutlet?: (outlet: OutletOption) => void;
   onOpenNewTransaction: () => void;
   onOpenLedgerModal: () => void;
   onShowToast?: (msg: string) => void;
@@ -41,6 +43,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
 }) => {
   const navigate = useNavigate();
   const { profile } = useProfileStore();
+  const { activeOutletId, setActiveOutlet, outletOptions } = useOutletStore();
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   const navItems = [
@@ -164,24 +167,22 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                   <span className="text-[10px] text-[#6C47FF] font-semibold underline">Edit</span>
                 </div>
 
-                <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-col gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Store className="w-3 h-3 text-[#6C47FF]" />
                     Outlet Aktif
                   </span>
-                  <select
-                    value={selectedOutlet.id}
-                    onChange={(e) => {
-                      const found = OUTLETS.find((o) => o.id === e.target.value);
-                      if (found) setSelectedOutlet(found);
+                  <CustomDropdown
+                    value={activeOutletId}
+                    onChange={(val) => {
+                      setActiveOutlet(val);
+                      const found = OUTLETS.find((o) => o.id === val);
+                      if (found && setSelectedOutlet) setSelectedOutlet(found);
                     }}
-                    className="text-[11px] font-bold text-[#6C47FF] bg-purple-50/80 px-2 py-1 rounded-lg border border-purple-100 focus:outline-none cursor-pointer max-w-[150px] truncate"
-                  >
-                    {OUTLETS.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={outletOptions}
+                    compact
+                    className="w-full text-xs"
+                  />
                 </div>
               </div>
 

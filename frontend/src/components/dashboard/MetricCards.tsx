@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ShoppingBag,
   Receipt,
@@ -7,9 +7,12 @@ import {
   ArrowUpRight,
   ArrowDownRight,
   ChevronRight,
+  Store,
 } from 'lucide-react';
 import { Period } from '../../types/dashboard';
 import { PERIOD_METRICS, PeriodMetrics } from '../../data/mockData';
+import { useOutletStore } from '../../hooks/useOutletStore';
+import { useTransactionStore } from '../../hooks/useTransactionStore';
 
 export interface MetricCardsProps {
   selectedPeriod?: Period;
@@ -20,7 +23,58 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
   selectedPeriod = '1M',
   onCardClick,
 }) => {
-  const data: PeriodMetrics = PERIOD_METRICS[selectedPeriod] || PERIOD_METRICS['1M'];
+  const { activeOutletId, activeOutletName, isAllOutlets, isOutletMatch, selectedOutlet } =
+    useOutletStore();
+  const { transactions } = useTransactionStore();
+
+  const baseData: PeriodMetrics = PERIOD_METRICS[selectedPeriod] || PERIOD_METRICS['1M'];
+
+  // Proportional weight for mock demo scaling per outlet
+  const outletRatio = useMemo(() => {
+    if (isAllOutlets) return 1.0;
+    if (activeOutletId === 'warung_pusat') return 0.46;
+    if (activeOutletId === 'cfd_kerkof_1') return 0.24;
+    if (activeOutletId === 'cfd_kerkof_2') return 0.15;
+    if (activeOutletId === 'cfd_ibrahim_adjie') return 0.15;
+    return 0.25;
+  }, [activeOutletId, isAllOutlets]);
+
+  // Compute live metrics if recorded transactions exist, otherwise use scaled baseline
+  const data = useMemo(() => {
+    const outletCompletedTxs = transactions.filter(
+      (t) => (t.status === 'lunas' || t.status === 'selesai') && isOutletMatch(t.outlet)
+    );
+
+    const liveSales = outletCompletedTxs.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
+    const liveOrders = outletCompletedTxs.length;
+
+    // Scaled baseline
+    const scaledRev = Math.round(baseData.revenue * outletRatio);
+    const scaledOrders = Math.max(1, Math.round(baseData.orders * outletRatio));
+    const scaledExp = Math.round(baseData.expenses * outletRatio);
+    const scaledGross = Math.round(baseData.grossProfit * outletRatio);
+
+    const effectiveRev = liveSales > 0 ? liveSales : scaledRev;
+    const effectiveOrders = liveOrders > 0 ? liveOrders : scaledOrders;
+    const effectiveExp = scaledExp;
+    const effectiveGross = liveSales > 0 ? Math.max(0, liveSales - effectiveExp) : scaledGross;
+
+    return {
+      ...baseData,
+      revenue: effectiveRev,
+      revenueFormatted: `Rp ${effectiveRev.toLocaleString('id-ID')}`,
+      orders: effectiveOrders,
+      ordersFormatted: effectiveOrders.toLocaleString('id-ID'),
+      expenses: effectiveExp,
+      expensesFormatted: `Rp ${effectiveExp.toLocaleString('id-ID')}`,
+      grossProfit: effectiveGross,
+      grossProfitFormatted: `Rp ${effectiveGross.toLocaleString('id-ID')}`,
+      topOutletName: isAllOutlets ? baseData.topOutletName : activeOutletName,
+      topOutletRevenue: isAllOutlets
+        ? baseData.topOutletRevenue
+        : `Rp ${effectiveRev.toLocaleString('id-ID')}`,
+    };
+  }, [baseData, outletRatio, transactions, isAllOutlets, activeOutletName, isOutletMatch]);
 
   return (
     <section aria-label="Ringkasan Metrik Finansial dan Operasional Usaha" className="w-full">
@@ -76,15 +130,23 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
             {/* Bottom Light Inset */}
             <div className="w-full bg-slate-50 rounded-2xl p-3 border border-slate-100 flex flex-col justify-between h-20 text-xs">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="text-slate-500">Cabang Terbesar:</span>
-                <span className="font-semibold text-[#1C1635]">
-                  {data.topOutletName.split('(')[0].trim()}
+                <span className="text-slate-500">
+                  {isAllOutlets ? 'Cabang Terbesar:' : 'Outlet:'}
+                </span>
+                <span className="font-semibold text-[#1C1635] truncate max-w-[140px]">
+                  {isAllOutlets
+                    ? data.topOutletName.split('(')[0].trim()
+                    : activeOutletName}
                 </span>
               </div>
               <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-200/70">
-                <span className="text-slate-500">Kontribusi:</span>
+                <span className="text-slate-500">
+                  {isAllOutlets ? 'Kontribusi:' : 'Status:'}
+                </span>
                 <span className="font-bold text-[#6C47FF] tabular-nums">
-                  {data.topOutletRevenue}
+                  {isAllOutlets
+                    ? data.topOutletRevenue
+                    : selectedOutlet?.status || 'Aktif Operasional'}
                 </span>
               </div>
             </div>

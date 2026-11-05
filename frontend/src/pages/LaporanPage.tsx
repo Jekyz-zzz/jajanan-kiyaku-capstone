@@ -42,6 +42,8 @@ import {
 import { getStockStatus } from '../data/inventoryStore';
 import { ExportReportModal, ExportReportScope } from '../components/modals/ExportReportModal';
 import { OUTLETS } from '../data/mockData';
+import { useOutletStore } from '../hooks/useOutletStore';
+import { INITIAL_OUTLETS } from '../data/outletStore';
 import {
   FinanceControlBar,
   FinancePeriodMode,
@@ -53,16 +55,28 @@ type ReportTab = 'ringkasan' | 'penjualan' | 'keuangan' | 'persediaan';
 
 export const LaporanPage: React.FC = () => {
   const { transactions, expenses } = useTransactionStore();
-  const { ingredients, stockLogs } = useInventoryStore();
+  const {
+    activeOutletId,
+    activeOutletName,
+    setActiveOutlet,
+    outletOptions,
+    activeOutlets,
+    outlets,
+    isAllOutlets,
+  } = useOutletStore();
+  const { ingredients, stockLogs } = useInventoryStore(
+    isAllOutlets ? 'semua' : activeOutletName
+  );
 
   // Active Report Tab
   const [activeTab, setActiveTab] = useState<ReportTab>('ringkasan');
 
-  // 1. Multi-Outlet Filter State
-  const [outletFilter, setOutletFilter] = useState<string>('all');
+  // Multi-Outlet List
   const outletList = useMemo(() => {
-    return OUTLETS.map((o) => ({ id: o.id, name: o.name }));
-  }, []);
+    const current = activeOutlets.length > 0 ? activeOutlets : outlets;
+    if (current && current.length > 0) return current;
+    return INITIAL_OUTLETS;
+  }, [activeOutlets, outlets]);
 
   // 2. Filter Periode Mode (Default: 'bulan' = Bulan Ini)
   const [periodMode, setPeriodMode] = useState<FinancePeriodMode>('bulan');
@@ -112,9 +126,9 @@ export const LaporanPage: React.FC = () => {
       const d = new Date(t.createdAt);
       const matchDate = d >= dateRange.start && d <= dateRange.end;
       if (!matchDate) return false;
-      return isOutletMatch(t.outlet, outletFilter);
+      return isOutletMatch(t.outlet, activeOutletName);
     });
-  }, [transactions, dateRange, outletFilter]);
+  }, [transactions, dateRange, activeOutletName]);
 
   const periodExpenses = useMemo(() => {
     return expenses.filter((e) => {
@@ -122,18 +136,18 @@ export const LaporanPage: React.FC = () => {
       const d = new Date(e.date);
       const matchDate = d >= dateRange.start && d <= dateRange.end;
       if (!matchDate) return false;
-      return isOutletMatch(e.outlet, outletFilter);
+      return isOutletMatch(e.outlet, activeOutletName);
     });
-  }, [expenses, dateRange, outletFilter]);
+  }, [expenses, dateRange, activeOutletName]);
 
   const periodStockLogs = useMemo(() => {
     return stockLogs.filter((log) => {
       const d = new Date(log.date);
       const matchDate = d >= dateRange.start && d <= dateRange.end;
       if (!matchDate) return false;
-      return isOutletMatch(log.outlet, outletFilter);
+      return isOutletMatch(log.outlet, activeOutletName);
     });
-  }, [stockLogs, dateRange, outletFilter]);
+  }, [stockLogs, dateRange, activeOutletName]);
 
   // ============================================================================
   // 3. FINANCIAL CALCULATIONS (STRICT FORMULA TO PREVENT DOUBLE COUNTING)
@@ -530,8 +544,8 @@ export const LaporanPage: React.FC = () => {
       {/* 2. KONTROL FILTER OUTLET & PERIODE (COMPACT SINGLE BAR)              */}
       {/* ==================================================================== */}
       <FinanceControlBar
-        selectedOutlet={outletFilter}
-        onOutletChange={(outlet) => setOutletFilter(outlet)}
+        selectedOutlet={activeOutletId}
+        onOutletChange={setActiveOutlet}
         outletOptions={outletList}
         periodMode={periodMode}
         onPeriodModeChange={(mode) => setPeriodMode(mode)}
@@ -896,7 +910,7 @@ export const LaporanPage: React.FC = () => {
               <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
                 Rp {totalOmzet.toLocaleString('id-ID')}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Realisasi omzet pesanan selesai</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
@@ -907,7 +921,7 @@ export const LaporanPage: React.FC = () => {
                 {totalOrders}{' '}
                 <span className="text-xs text-slate-400 font-semibold">pesanan</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Status transaksi selesai</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
@@ -917,7 +931,7 @@ export const LaporanPage: React.FC = () => {
               <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
                 Rp {averageOrderValue.toLocaleString('id-ID')}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Nilai per keranjang belanja</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-[#DECDF6] shadow-xs">
@@ -928,7 +942,7 @@ export const LaporanPage: React.FC = () => {
                 {topProducts[0]?.name || '-'}
               </div>
               <p className="text-[11px] text-slate-500 mt-1">
-                {topProducts[0]?.quantity || 0} porsi terjual periode ini
+                {topProducts[0]?.quantity || 0} porsi terjual
               </p>
             </div>
           </div>
@@ -1007,9 +1021,7 @@ export const LaporanPage: React.FC = () => {
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-[#1C1635]">Rincian Penjualan per Produk</h3>
-                <p className="text-xs text-slate-400">
-                  Daftar seluruh menu yang terjual pada periode {dateRange.label}
-                </p>
+
               </div>
               <button
                 onClick={() => handleOpenExport('penjualan')}

@@ -19,13 +19,14 @@ import {
 } from 'lucide-react';
 import { OutletOption } from '../../data/mockData';
 import { useProfileStore } from '../../hooks/useProfileStore';
+import { useOutletStore } from '../../hooks/useOutletStore';
 import { getInitials } from '../../data/profileStore';
 import { compressImageFile } from '../../utils/imageCompressor';
 
 export interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
-  selectedOutlet: OutletOption;
+  selectedOutlet?: OutletOption;
   onShowToast?: (msg: string) => void;
 }
 
@@ -38,6 +39,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onShowToast,
 }) => {
   const { profile, updateProfile } = useProfileStore();
+  const { activeOutletName } = useOutletStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [activeTab, setActiveTab] = useState<TabType>('profil');
@@ -352,7 +354,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <span>Outlet Aktif Saat Ini:</span>
               </span>
               <span className="font-semibold text-[#6C47FF] truncate max-w-[180px]">
-                {selectedOutlet.name}
+                {selectedOutlet?.name || activeOutletName}
               </span>
             </div>
           </div>
