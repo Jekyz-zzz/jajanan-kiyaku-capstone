@@ -27,6 +27,7 @@ import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { ProfileModal } from '../modals/ProfileModal';
 import { SettingsModal } from '../modals/SettingsModal';
+import { useProfileStore } from '../../hooks/useProfileStore';
 
 interface TopNavigationProps {
   selectedOutlet: OutletOption;
@@ -34,6 +35,7 @@ interface TopNavigationProps {
   onOpenNewTransaction: () => void;
   onOpenLedgerModal: () => void;
   onOpenMobileMenu: () => void;
+  onShowToast?: (msg: string) => void;
 }
 
 export const TopNavigation: React.FC<TopNavigationProps> = ({
@@ -42,6 +44,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   onOpenNewTransaction,
   onOpenLedgerModal,
   onOpenMobileMenu,
+  onShowToast,
 }) => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,6 +52,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   const { metrics: invMetrics, equipment } = useInventoryStore();
   const { transactions } = useTransactionStore();
   const { activeOutlets } = useOutletStore();
+  const { profile } = useProfileStore();
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -226,10 +230,10 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
         {/* Right: Actions, Notifications & Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Quick Transaction Action Button */}
+          {/* Quick Transaction Action Button (Desktop/Tablet only; Mobile uses bottom CTA) */}
           <button
             onClick={onOpenNewTransaction}
-            className="flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
             title="Buka Transaksi Baru"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
@@ -337,25 +341,41 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                 setShowNotifications(false);
               }}
               className="w-8 h-8 rounded-full ring-2 ring-[#6C47FF]/20 overflow-hidden shadow-xs hover:ring-[#6C47FF] transition-all cursor-pointer flex items-center justify-center bg-[#ECEAF8] text-[#6C47FF] border border-white"
-              title="Profil Pengelola (Siti Rahmawati)"
+              title={`Profil Pengelola (${profile.name})`}
             >
-              <span className="text-[11px] font-extrabold tracking-wider text-[#6C47FF] uppercase">
-                LZN
-              </span>
+              {profile.avatarUrl ? (
+                <img
+                  src={profile.avatarUrl}
+                  alt={profile.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-[11px] font-extrabold tracking-wider text-[#6C47FF] uppercase">
+                  {profile.initials}
+                </span>
+              )}
             </button>
 
             {/* Profile Popover (Soft Glassmorphism, Clean, Viewport Safe) */}
             {showProfileMenu && (
               <div className="absolute right-0 mt-2.5 w-64 max-w-[calc(100vw-2rem)] bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-white/80 p-2.5 z-50 animate-in fade-in zoom-in-95 duration-150">
                 <div className="px-3 py-2 border-b border-slate-100 flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-extrabold text-xs shrink-0 border border-purple-100">
-                    LZN
-                  </div>
+                  {profile.avatarUrl ? (
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.name}
+                      className="w-8 h-8 rounded-full object-cover shrink-0 border border-purple-100"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-extrabold text-xs shrink-0 border border-purple-100">
+                      {profile.initials}
+                    </div>
+                  )}
                   <div className="min-w-0">
                     <p className="text-xs font-bold text-[#1C1635] truncate leading-tight">
-                      Listy Zakiah Nurani
+                      {profile.name}
                     </p>
-                    <p className="text-[10px] text-slate-400 truncate">Pemilik Jajanan Kiyaku</p>
+                    <p className="text-[10px] text-slate-400 truncate">{profile.role}</p>
                   </div>
                 </div>
 
@@ -444,8 +464,9 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           {/* Mobile Menu Hamburger Button */}
           <button
             onClick={onOpenMobileMenu}
-            className="md:hidden w-8 h-8 rounded-full bg-white hover:bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-600 cursor-pointer"
-            title="Buka Menu Navigasi"
+            className="md:hidden w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 flex items-center justify-center text-[#1C1635] shadow-xs active:scale-95 transition-all cursor-pointer shrink-0"
+            title="Menu Navigasi"
+            aria-label="Buka Menu"
           >
             <Menu className="w-4 h-4" />
           </button>
@@ -457,11 +478,13 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
         isOpen={isProfileModalOpen}
         onClose={() => setIsProfileModalOpen(false)}
         selectedOutlet={selectedOutlet}
+        onShowToast={onShowToast}
       />
 
       <SettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
+        onShowToast={onShowToast}
       />
     </header>
   );

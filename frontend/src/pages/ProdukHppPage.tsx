@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
   Search,
@@ -19,6 +19,9 @@ import { ProductCard } from '../components/produk-hpp/ProductCard';
 import { ProductDetailModal } from '../components/produk-hpp/ProductDetailModal';
 import { ProductFormModal } from '../components/produk-hpp/ProductFormModal';
 import { ProductDeleteModal } from '../components/produk-hpp/ProductDeleteModal';
+import { aiRecommendationBridge } from '../data/aiRecommendationBridge';
+import { CustomDropdown } from '../components/common/CustomDropdown';
+import { useProductCategories } from '../hooks/useProductCategories';
 
 interface ProdukHppPageProps {
   onShowToast: (message: string) => void;
@@ -37,16 +40,48 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
   // Modals state
   const [selectedProductForDetail, setSelectedProductForDetail] = useState<ProductItem | null>(null);
   const [productToEdit, setProductToEdit] = useState<ProductItem | null>(null);
+  const [aiDraft, setAiDraft] = useState<Partial<ProductItem> | null>(null);
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [productToDelete, setProductToDelete] = useState<ProductItem | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
+  // Listen to incoming AI HPP Recommendations
+  useEffect(() => {
+    const checkPending = () => {
+      const pending = aiRecommendationBridge.consumePendingRecommendation();
+      if (pending) {
+        setProductToEdit(null);
+        setAiDraft({
+          name: pending.productName,
+          category: pending.category,
+          sellingPriceOffline: pending.recommendedPrice,
+          sellingPriceOnline: pending.suggestedOnlinePrice || Math.round((pending.recommendedPrice * 1.25) / 500) * 500,
+          packagingCost: 500,
+          operationalCost: 500,
+        });
+        setIsFormModalOpen(true);
+        onShowToast(
+          `Rekomendasi harga Rp ${pending.recommendedPrice.toLocaleString('id-ID')} untuk "${pending.productName}" diterapkan ke form. Silakan sesuaikan lalu simpan.`
+        );
+      }
+    };
+
+    checkPending();
+    const unsub = aiRecommendationBridge.subscribe((rec) => {
+      if (rec) {
+        checkPending();
+      }
+    });
+    return unsub;
+  }, [onShowToast]);
+
   // Available categories & statuses extracted from products and default standard categories
+  const { categories } = useProductCategories();
   const availableCategories = useMemo(() => {
     const existingCats = products.map((p) => p.category);
-    const combined = Array.from(new Set([...DEFAULT_PRODUCT_CATEGORIES, ...existingCats]));
+    const combined = Array.from(new Set([...categories, ...existingCats]));
     return ['Semua', ...combined];
-  }, [products]);
+  }, [categories, products]);
 
   const availableStatuses = ['Semua', 'Tersedia', 'Stok Kritis', 'Pre-Order'];
 
@@ -69,11 +104,13 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
   // Handlers
   const handleOpenAdd = () => {
     setProductToEdit(null);
+    setAiDraft(null);
     setIsFormModalOpen(true);
   };
 
   const handleOpenEdit = (prod: ProductItem) => {
     setProductToEdit(prod);
+    setAiDraft(null);
     setIsFormModalOpen(true);
   };
 
@@ -252,36 +289,24 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
         {/* Filters and View Mode Controls */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
           {/* Category Filter */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">Kategori:</span>
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer"
-            >
-              {availableCategories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CustomDropdown
+            options={availableCategories}
+            value={categoryFilter}
+            onChange={setCategoryFilter}
+            prefix="Kategori:"
+            compact
+            className="shrink-0"
+          />
 
           {/* Status Filter */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer"
-            >
-              {availableStatuses.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
+          <CustomDropdown
+            options={availableStatuses}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            prefix="Status:"
+            compact
+            className="shrink-0"
+          />
 
           {/* Reset Filters button */}
           {isFiltered && (
@@ -295,8 +320,8 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
             </button>
           )}
 
-          {/* View Mode Toggle: Grid vs Table */}
-          <div className="flex items-center bg-slate-100/90 p-1 rounded-xl shrink-0 border border-slate-200/60 ml-1">
+          {/* View Mode Toggle: Grid vs Table (Desktop only; Mobile uses responsive Card Grid) */}
+          <div className="hidden sm:flex items-center bg-slate-100/90 p-1 rounded-xl shrink-0 border border-slate-200/60 ml-1">
             <button
               onClick={() => setViewMode('grid')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'grid'
@@ -562,8 +587,12 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
       {/* 2. Add / Edit Product Modal with structured fields */}
       <ProductFormModal
         isOpen={isFormModalOpen}
-        onClose={() => setIsFormModalOpen(false)}
+        onClose={() => {
+          setIsFormModalOpen(false);
+          setAiDraft(null);
+        }}
         productToEdit={productToEdit}
+        initialDraft={aiDraft}
         onSave={handleSaveProduct}
       />
 

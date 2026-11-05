@@ -15,11 +15,13 @@ import {
 } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { ExpenseCategory, PaymentAccountType, ExpenseRecord } from '../../data/transactionStore';
+import { CustomDropdown } from '../common/CustomDropdown';
 
 interface NewExpenseModalProps {
   isOpen: boolean;
   onClose: () => void;
   onExpenseAdded?: (expense: ExpenseRecord) => void;
+  defaultOutlet?: string;
 }
 
 const CATEGORIES: { value: ExpenseCategory; label: string; desc: string }[] = [
@@ -53,6 +55,7 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   isOpen,
   onClose,
   onExpenseAdded,
+  defaultOutlet,
 }) => {
   const { accounts, recordExpense } = useTransactionStore();
 
@@ -69,7 +72,15 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   const [amountStr, setAmountStr] = useState('');
   const [paymentAccount, setPaymentAccount] = useState<PaymentAccountType>('kas_tunai');
   const [pic, setPic] = useState('Pemilik Usaha');
-  const [outlet, setOutlet] = useState('Warung Pusat Rumah');
+  const [outlet, setOutlet] = useState(() =>
+    defaultOutlet && defaultOutlet !== 'all' ? defaultOutlet : 'Warung Pusat Rumah'
+  );
+
+  React.useEffect(() => {
+    if (isOpen && defaultOutlet && defaultOutlet !== 'all') {
+      setOutlet(defaultOutlet);
+    }
+  }, [isOpen, defaultOutlet]);
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -180,17 +191,12 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-jakarta">
                 Kategori Pengeluaran
               </label>
-              <select
+              <CustomDropdown
+                options={CATEGORIES.map((c) => ({ value: c.value, label: c.label }))}
                 value={category}
-                onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B63DA]/30 focus:border-[#8B63DA] transition font-jakarta"
-              >
-                {CATEGORIES.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCategory(val as ExpenseCategory)}
+                className="w-full"
+              />
             </div>
           </div>
 
@@ -317,34 +323,24 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-jakarta">
                 Penanggung Jawab (PIC)
               </label>
-              <select
+              <CustomDropdown
+                options={PIC_OPTIONS}
                 value={pic}
-                onChange={(e) => setPic(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B63DA]/30 focus:border-[#8B63DA] transition font-jakarta"
-              >
-                {PIC_OPTIONS.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
+                onChange={setPic}
+                className="w-full"
+              />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-jakarta">
                 Outlet
               </label>
-              <select
+              <CustomDropdown
+                options={OUTLET_OPTIONS}
                 value={outlet}
-                onChange={(e) => setOutlet(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-[#8B63DA]/30 focus:border-[#8B63DA] transition font-jakarta"
-              >
-                {OUTLET_OPTIONS.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
+                onChange={setOutlet}
+                className="w-full"
+              />
             </div>
           </div>
 

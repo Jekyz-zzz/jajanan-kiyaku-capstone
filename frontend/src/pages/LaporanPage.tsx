@@ -43,10 +43,11 @@ import { getStockStatus } from '../data/inventoryStore';
 import { ExportReportModal, ExportReportScope } from '../components/modals/ExportReportModal';
 import { OUTLETS } from '../data/mockData';
 import {
-  CompactPeriodFilter,
-  CompactPeriodValue,
-  getDefaultPeriodValue,
-} from '../components/common/CompactPeriodFilter';
+  FinanceControlBar,
+  FinancePeriodMode,
+  calculateDateRange,
+  isOutletMatch,
+} from '../components/keuangan/FinanceControlBar';
 
 type ReportTab = 'ringkasan' | 'penjualan' | 'keuangan' | 'persediaan';
 
@@ -57,31 +58,53 @@ export const LaporanPage: React.FC = () => {
   // Active Report Tab
   const [activeTab, setActiveTab] = useState<ReportTab>('ringkasan');
 
-  // Compact Period Filter State (defaults to current month)
-  const [periodValue, setPeriodValue] = useState<CompactPeriodValue>(() =>
-    getDefaultPeriodValue()
-  );
+  // 1. Multi-Outlet Filter State
+  const [outletFilter, setOutletFilter] = useState<string>('all');
+  const outletList = useMemo(() => {
+    return OUTLETS.map((o) => ({ id: o.id, name: o.name }));
+  }, []);
+
+  // 2. Filter Periode Mode (Default: 'bulan' = Bulan Ini)
+  const [periodMode, setPeriodMode] = useState<FinancePeriodMode>('bulan');
+
+  // State untuk Bulan & Tahun
+  const [selectedMonth, setSelectedMonth] = useState<number>(() => new Date().getMonth());
+  const [selectedYear, setSelectedYear] = useState<number>(() => new Date().getFullYear());
+
+  // State untuk Custom Date Range
+  const [customStartDate, setCustomStartDate] = useState<string>(() => {
+    const curr = new Date();
+    const y = curr.getFullYear();
+    const m = String(curr.getMonth() + 1).padStart(2, '0');
+    return `${y}-${m}-01`;
+  });
+  const [customEndDate, setCustomEndDate] = useState<string>(() => {
+    const curr = new Date();
+    const y = curr.getFullYear();
+    const m = String(curr.getMonth() + 1).padStart(2, '0');
+    const d = String(curr.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  });
 
   // Export Modal State
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [exportScope, setExportScope] = useState<ExportReportScope>('semua');
 
-  // Multi-Outlet Filter State
-  const [outletFilter, setOutletFilter] = useState<string>('all');
-
   // ============================================================================
-  // 1. DATE RANGE CALCULATION (SYNCHRONIZED WITH COMPACT PERIOD SELECTOR)
+  // 1. DATE RANGE CALCULATION (SYNCHRONIZED WITH PERIOD CONTROL)
   // ============================================================================
   const dateRange = useMemo(() => {
-    return {
-      start: periodValue.startDate,
-      end: periodValue.endDate,
-      label: periodValue.label,
-    };
-  }, [periodValue]);
+    return calculateDateRange(
+      periodMode,
+      selectedMonth,
+      selectedYear,
+      customStartDate,
+      customEndDate
+    );
+  }, [periodMode, selectedMonth, selectedYear, customStartDate, customEndDate]);
 
   // ============================================================================
-  // 2. ACTUAL FILTERED DATA (COMPLETED TRANSACTIONS & ACTIVE EXPENSES)
+  // 2. ACTUAL FILTERED DATA (COMPLETED TRANSACTIONS, EXPENSES & STOCK LOGS)
   // ============================================================================
   const periodTransactions = useMemo(() => {
     return transactions.filter((t) => {
@@ -89,12 +112,7 @@ export const LaporanPage: React.FC = () => {
       const d = new Date(t.createdAt);
       const matchDate = d >= dateRange.start && d <= dateRange.end;
       if (!matchDate) return false;
-      if (outletFilter === 'all') return true;
-      const selectedOutletObj = OUTLETS.find((o) => o.id === outletFilter);
-      if (!selectedOutletObj) return true;
-      const outletName = selectedOutletObj.name.toLowerCase();
-      const tOutlet = (t.outlet || '').toLowerCase();
-      return tOutlet.includes(outletName) || outletName.includes(tOutlet);
+      return isOutletMatch(t.outlet, outletFilter);
     });
   }, [transactions, dateRange, outletFilter]);
 
@@ -102,16 +120,20 @@ export const LaporanPage: React.FC = () => {
     return expenses.filter((e) => {
       if (e.status === 'Dibatalkan') return false;
       const d = new Date(e.date);
-      return d >= dateRange.start && d <= dateRange.end;
+      const matchDate = d >= dateRange.start && d <= dateRange.end;
+      if (!matchDate) return false;
+      return isOutletMatch(e.outlet, outletFilter);
     });
-  }, [expenses, dateRange]);
+  }, [expenses, dateRange, outletFilter]);
 
   const periodStockLogs = useMemo(() => {
     return stockLogs.filter((log) => {
       const d = new Date(log.date);
-      return d >= dateRange.start && d <= dateRange.end;
+      const matchDate = d >= dateRange.start && d <= dateRange.end;
+      if (!matchDate) return false;
+      return isOutletMatch(log.outlet, outletFilter);
     });
-  }, [stockLogs, dateRange]);
+  }, [stockLogs, dateRange, outletFilter]);
 
   // ============================================================================
   // 3. FINANCIAL CALCULATIONS (STRICT FORMULA TO PREVENT DOUBLE COUNTING)
@@ -288,7 +310,7 @@ export const LaporanPage: React.FC = () => {
   }, [periodStockLogs]);
 
   // ============================================================================
-  // 6. DYNAMIC PERFORMANCE CHART DATA (DAILY OVER SELECTED PERIOD)
+  // 6. DYNAMIC PERFORMANCE CHART DATA (SYNCHRONIZED WITH PERIOD MODE)
   // ============================================================================
   const chartData = useMemo(() => {
     const points: {
@@ -300,78 +322,185 @@ export const LaporanPage: React.FC = () => {
       net: number;
     }[] = [];
 
+    // Helper: compute metrics for a set of transactions and expenses
+    const calcSlotMetrics = (slotTxs: TransactionRecord[], slotExps: typeof periodExpenses) => {
+      const omzet = slotTxs.reduce((sum, t) => sum + t.totalAmount, 0);
+      const hpp = slotTxs.reduce((sum, t) => sum + t.totalHpp, 0);
+      const exp = slotExps.reduce((sum, e) => sum + e.amount, 0);
+      const opExp = slotExps
+        .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
+        .reduce((sum, e) => sum + e.amount, 0);
+      const net = omzet - hpp - opExp;
+      return { omzet, pengeluaran: exp, hpp, net };
+    };
+
+    // A. Hari Ini atau Kemarin: Tampilkan 7 interval jam operasional
+    if (periodMode === 'hari_ini' || periodMode === 'kemarin') {
+      const hours = [
+        { label: '06:00', startH: 0, endH: 6 },
+        { label: '09:00', startH: 6, endH: 9 },
+        { label: '12:00', startH: 9, endH: 12 },
+        { label: '15:00', startH: 12, endH: 15 },
+        { label: '18:00', startH: 15, endH: 18 },
+        { label: '21:00', startH: 18, endH: 21 },
+        { label: '24:00', startH: 21, endH: 24 },
+      ];
+
+      const targetDay = new Date(dateRange.start);
+      hours.forEach((slot) => {
+        const slotStart = new Date(
+          targetDay.getFullYear(),
+          targetDay.getMonth(),
+          targetDay.getDate(),
+          slot.startH,
+          0,
+          0,
+          0
+        );
+        const slotEnd = new Date(
+          targetDay.getFullYear(),
+          targetDay.getMonth(),
+          targetDay.getDate(),
+          slot.endH === 24 ? 23 : slot.endH,
+          slot.endH === 24 ? 59 : 0,
+          slot.endH === 24 ? 59 : 0,
+          slot.endH === 24 ? 999 : 0
+        );
+
+        const slotTxs = periodTransactions.filter((t) => {
+          const td = new Date(t.createdAt);
+          return td >= slotStart && td <= slotEnd;
+        });
+
+        const slotExps = periodExpenses.filter((e) => {
+          const ed = new Date(e.date);
+          return ed >= slotStart && ed <= slotEnd;
+        });
+
+        points.push({
+          dateStr: slot.label,
+          label: slot.label,
+          ...calcSlotMetrics(slotTxs, slotExps),
+        });
+      });
+
+      return points;
+    }
+
+    // B. Tahun: Tampilkan 12 titik bulan (Jan - Des)
+    if (periodMode === 'tahun') {
+      const monthNamesShort = [
+        'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+        'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
+      ];
+      for (let mIdx = 0; mIdx < 12; mIdx++) {
+        const mStart = new Date(selectedYear, mIdx, 1, 0, 0, 0, 0);
+        const mEnd = new Date(selectedYear, mIdx + 1, 0, 23, 59, 59, 999);
+
+        const slotTxs = periodTransactions.filter((t) => {
+          const td = new Date(t.createdAt);
+          return td >= mStart && td <= mEnd;
+        });
+
+        const slotExps = periodExpenses.filter((e) => {
+          const ed = new Date(e.date);
+          return ed >= mStart && ed <= mEnd;
+        });
+
+        points.push({
+          dateStr: `${selectedYear}-${String(mIdx + 1).padStart(2, '0')}`,
+          label: monthNamesShort[mIdx],
+          ...calcSlotMetrics(slotTxs, slotExps),
+        });
+      }
+
+      return points;
+    }
+
+    // C. Bulan: Tampilkan titik harian dalam bulan yang dipilih (Tgl 1 - Tgl 28/30/31)
+    if (periodMode === 'bulan') {
+      const daysInMonth = new Date(selectedYear, selectedMonth + 1, 0).getDate();
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dStart = new Date(selectedYear, selectedMonth, day, 0, 0, 0, 0);
+        const dEnd = new Date(selectedYear, selectedMonth, day, 23, 59, 59, 999);
+
+        const slotTxs = periodTransactions.filter((t) => {
+          const td = new Date(t.createdAt);
+          return td >= dStart && td <= dEnd;
+        });
+
+        const slotExps = periodExpenses.filter((e) => {
+          const ed = new Date(e.date);
+          return ed >= dStart && ed <= dEnd;
+        });
+
+        points.push({
+          dateStr: `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+          label: `${day}`,
+          ...calcSlotMetrics(slotTxs, slotExps),
+        });
+      }
+
+      return points;
+    }
+
+    // D. Custom: Fleksibel berdasarkan rentang hari
     const start = new Date(dateRange.start);
     const end = new Date(dateRange.end);
     const diffDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)));
 
-    if (diffDays > 35) {
-      // Aggregate by month for long ranges or full year
-      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-      const year = start.getFullYear();
-      for (let m = 0; m < 12; m++) {
-        const monthStart = new Date(year, m, 1, 0, 0, 0);
-        const monthEnd = new Date(year, m + 1, 0, 23, 59, 59, 999);
-        if (monthStart > end) break;
+    if (diffDays <= 31) {
+      for (let i = 0; i < diffDays; i++) {
+        const d = new Date(start);
+        d.setDate(d.getDate() + i);
+        const dStart = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
+        const dEnd = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
 
-        const monthTxs = periodTransactions.filter((t) => {
-          const d = new Date(t.createdAt);
-          return d >= monthStart && d <= monthEnd;
-        });
-        const monthExps = periodExpenses.filter((e) => {
-          const d = new Date(e.date);
-          return d >= monthStart && d <= monthEnd;
+        const slotTxs = periodTransactions.filter((t) => {
+          const td = new Date(t.createdAt);
+          return td >= dStart && td <= dEnd;
         });
 
-        const dayOmzet = monthTxs.reduce((sum, t) => sum + t.totalAmount, 0);
-        const dayHpp = monthTxs.reduce((sum, t) => sum + t.totalHpp, 0);
-        const dayExp = monthExps.reduce((sum, e) => sum + e.amount, 0);
-        const dayOpExp = monthExps
-          .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
-          .reduce((sum, e) => sum + e.amount, 0);
-        const dayNet = dayOmzet - dayHpp - dayOpExp;
+        const slotExps = periodExpenses.filter((e) => {
+          const ed = new Date(e.date);
+          return ed >= dStart && ed <= dEnd;
+        });
 
         points.push({
-          dateStr: `${year}-${String(m + 1).padStart(2, '0')}`,
-          label: months[m],
-          omzet: dayOmzet,
-          pengeluaran: dayExp,
-          hpp: dayHpp,
-          net: dayNet,
+          dateStr: dStart.toISOString().slice(0, 10),
+          label: dStart.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+          ...calcSlotMetrics(slotTxs, slotExps),
         });
       }
     } else {
-      const daysToGenerate = Math.min(diffDays, 31);
-      for (let i = daysToGenerate - 1; i >= 0; i--) {
-        const d = new Date(end);
-        d.setDate(d.getDate() - i);
-        const dateIso = d.toISOString().slice(0, 10);
+      const stepDays = Math.ceil(diffDays / 12);
+      for (let i = 0; i < diffDays; i += stepDays) {
+        const dStart = new Date(start);
+        dStart.setDate(dStart.getDate() + i);
+        const dEnd = new Date(start);
+        dEnd.setDate(Math.min(end.getDate(), dEnd.getDate() + i + stepDays - 1));
+        dEnd.setHours(23, 59, 59, 999);
 
-        const dayTxs = periodTransactions.filter(
-          (t) => t.createdAt.slice(0, 10) === dateIso
-        );
-        const dayExps = periodExpenses.filter((e) => e.date.slice(0, 10) === dateIso);
+        const slotTxs = periodTransactions.filter((t) => {
+          const td = new Date(t.createdAt);
+          return td >= dStart && td <= dEnd;
+        });
 
-        const dayOmzet = dayTxs.reduce((sum, t) => sum + t.totalAmount, 0);
-        const dayHpp = dayTxs.reduce((sum, t) => sum + t.totalHpp, 0);
-        const dayExp = dayExps.reduce((sum, e) => sum + e.amount, 0);
-        const dayOpExp = dayExps
-          .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
-          .reduce((sum, e) => sum + e.amount, 0);
-        const dayNet = dayOmzet - dayHpp - dayOpExp;
+        const slotExps = periodExpenses.filter((e) => {
+          const ed = new Date(e.date);
+          return ed >= dStart && ed <= dEnd;
+        });
 
         points.push({
-          dateStr: dateIso,
-          label: d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
-          omzet: dayOmzet,
-          pengeluaran: dayExp,
-          hpp: dayHpp,
-          net: dayNet,
+          dateStr: dStart.toISOString().slice(0, 10),
+          label: dStart.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+          ...calcSlotMetrics(slotTxs, slotExps),
         });
       }
     }
 
     return points;
-  }, [dateRange, periodTransactions, periodExpenses]);
+  }, [dateRange, periodMode, selectedMonth, selectedYear, periodTransactions, periodExpenses]);
 
   // Open Export Modal with current scope
   const handleOpenExport = (scope: ExportReportScope = 'semua') => {
@@ -380,62 +509,53 @@ export const LaporanPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 pb-12 font-jakarta">
+    <div className="w-full flex flex-col gap-4 sm:gap-5 pb-12 font-jakarta">
       {/* ==================================================================== */}
-      {/* 1. HEADER & PERIOD FILTER BAR                                        */}
+      {/* 1. HEADER HALAMAN: TITLE & EXPORT BUTTON                             */}
       {/* ==================================================================== */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1C1635] tracking-tight">
-            Laporan
-          </h1>
-
-        </div>
-
-        {/* Action Controls: Compact Period Filter, Outlet Selector, Export Button */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Reusable Compact Period Filter */}
-          <CompactPeriodFilter
-            value={periodValue}
-            onChange={setPeriodValue}
-          />
-
-          {/* Multi-Outlet Selector */}
-          <div className="bg-white/90 backdrop-blur-sm px-3 py-2 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-1.5 text-xs">
-            <Store className="w-3.5 h-3.5 text-[#6C47FF] shrink-0" />
-            <select
-              value={outletFilter}
-              onChange={(e) => setOutletFilter(e.target.value)}
-              className="bg-transparent font-semibold text-[#1C1635] focus:outline-none cursor-pointer max-w-[170px] truncate"
-            >
-              {OUTLETS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Export Button */}
-          <button
-            onClick={() => handleOpenExport(activeTab === 'ringkasan' ? 'semua' : activeTab)}
-            className="px-4 py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export Laporan</span>
-          </button>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1C1635] tracking-tight">
+          Laporan
+        </h1>
+        <button
+          onClick={() => handleOpenExport(activeTab === 'ringkasan' ? 'semua' : activeTab)}
+          className="px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer self-start sm:self-auto"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Export Laporan</span>
+        </button>
       </div>
+
+      {/* ==================================================================== */}
+      {/* 2. KONTROL FILTER OUTLET & PERIODE (COMPACT SINGLE BAR)              */}
+      {/* ==================================================================== */}
+      <FinanceControlBar
+        selectedOutlet={outletFilter}
+        onOutletChange={(outlet) => setOutletFilter(outlet)}
+        outletOptions={outletList}
+        periodMode={periodMode}
+        onPeriodModeChange={(mode) => setPeriodMode(mode)}
+        selectedMonth={selectedMonth}
+        onMonthChange={(m) => setSelectedMonth(m)}
+        selectedYear={selectedYear}
+        onYearChange={(y) => setSelectedYear(y)}
+        customStartDate={customStartDate}
+        customEndDate={customEndDate}
+        onCustomDateChange={(start, end) => {
+          setCustomStartDate(start);
+          setCustomEndDate(end);
+        }}
+      />
 
       {/* ==================================================================== */}
       {/* 2. SUB-TAB NAVIGATION (RINGKASAN, PENJUALAN, KEUANGAN, PERSEDIAAN)    */}
       {/* ==================================================================== */}
-      <div className="bg-[#ECEAF8]/90 p-1 rounded-2xl border border-[#DECDF6] shadow-xs inline-flex items-center gap-1 overflow-x-auto max-w-full">
+      <div className="bg-[#ECEAF8]/90 p-1 rounded-2xl border border-[#DECDF6] shadow-xs inline-flex items-center gap-1 overflow-x-auto max-w-full select-none">
         <button
           onClick={() => setActiveTab('ringkasan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'ringkasan'
-              ? 'bg-[#6C47FF] text-white shadow-xs'
-              : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors duration-150 ease-out cursor-pointer whitespace-nowrap border ${activeTab === 'ringkasan'
+            ? 'bg-[#6C47FF] text-white border-transparent shadow-xs'
+            : 'border-transparent text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
             }`}
         >
           <TrendingUp className="w-4 h-4" />
@@ -444,9 +564,9 @@ export const LaporanPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('penjualan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'penjualan'
-              ? 'bg-[#6C47FF] text-white shadow-xs'
-              : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors duration-150 ease-out cursor-pointer whitespace-nowrap border ${activeTab === 'penjualan'
+            ? 'bg-[#6C47FF] text-white border-transparent shadow-xs'
+            : 'border-transparent text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
             }`}
         >
           <ShoppingBag className="w-4 h-4" />
@@ -461,9 +581,9 @@ export const LaporanPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('keuangan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'keuangan'
-              ? 'bg-[#6C47FF] text-white shadow-xs'
-              : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors duration-150 ease-out cursor-pointer whitespace-nowrap border ${activeTab === 'keuangan'
+            ? 'bg-[#6C47FF] text-white border-transparent shadow-xs'
+            : 'border-transparent text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
             }`}
         >
           <DollarSign className="w-4 h-4" />
@@ -472,9 +592,9 @@ export const LaporanPage: React.FC = () => {
 
         <button
           onClick={() => setActiveTab('persediaan')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${activeTab === 'persediaan'
-              ? 'bg-[#6C47FF] text-white shadow-xs'
-              : 'text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-colors duration-150 ease-out cursor-pointer whitespace-nowrap border ${activeTab === 'persediaan'
+            ? 'bg-[#6C47FF] text-white border-transparent shadow-xs'
+            : 'border-transparent text-slate-600 hover:text-[#1C1635] hover:bg-white/60'
             }`}
         >
           <Boxes className="w-4 h-4" />
@@ -506,9 +626,7 @@ export const LaporanPage: React.FC = () => {
                     Rp {totalOmzet.toLocaleString('id-ID')}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {totalOrders} transaksi penjualan selesai
-                </p>
+
               </div>
               <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-[#6C47FF] flex items-center justify-center shrink-0">
                 <ShoppingBag className="w-5 h-5" />
@@ -526,9 +644,7 @@ export const LaporanPage: React.FC = () => {
                     Rp {totalExpense.toLocaleString('id-ID')}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  {periodExpenses.length} transaksi pengeluaran kas
-                </p>
+
               </div>
               <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
                 <ArrowUpRight className="w-5 h-5" />
@@ -549,9 +665,7 @@ export const LaporanPage: React.FC = () => {
                     Rp {netProfit.toLocaleString('id-ID')}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Margin Bersih: {netProfitMarginPct}%
-                </p>
+
               </div>
               <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
                 <DollarSign className="w-5 h-5" />
@@ -570,9 +684,7 @@ export const LaporanPage: React.FC = () => {
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">pesanan</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">
-                  Rata-rata: Rp {averageOrderValue.toLocaleString('id-ID')}
-                </p>
+
               </div>
               <div className="w-10 h-10 rounded-2xl bg-purple-50 text-[#6C47FF] flex items-center justify-center shrink-0">
                 <Receipt className="w-5 h-5" />
@@ -587,9 +699,6 @@ export const LaporanPage: React.FC = () => {
                 <h3 className="text-sm font-bold text-[#1C1635]">
                   Tren Performa Usaha ({dateRange.label})
                 </h3>
-                <p className="text-xs text-slate-400">
-                  Grafik perbandingan penjualan harian dan pengeluaran operasional
-                </p>
               </div>
               <div className="flex items-center gap-4 text-xs">
                 <div className="flex items-center gap-1.5">
@@ -916,48 +1025,73 @@ export const LaporanPage: React.FC = () => {
                 Belum ada transaksi penjualan yang selesai pada rentang tanggal ini.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="py-3 px-5">Produk</th>
-                      <th className="py-3 px-4">Kategori</th>
-                      <th className="py-3 px-4 text-right">Jumlah Terjual</th>
-                      <th className="py-3 px-4 text-right">Total Penjualan</th>
-                      <th className="py-3 px-4 text-right">HPP</th>
-                      <th className="py-3 px-4 text-right">Laba Kotor</th>
-                      <th className="py-3 px-5 text-right">Kontribusi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {productSalesReport.map((p) => (
-                      <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 px-5 font-bold text-[#1C1635]">{p.name}</td>
-                        <td className="py-3 px-4">
-                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
-                            {p.category}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right font-semibold text-slate-700">
-                          {p.quantity} porsi
-                        </td>
-                        <td className="py-3 px-4 text-right font-bold text-[#1C1635]">
-                          Rp {p.revenue.toLocaleString('id-ID')}
-                        </td>
-                        <td className="py-3 px-4 text-right text-slate-500">
-                          Rp {p.hpp.toLocaleString('id-ID')}
-                        </td>
-                        <td className="py-3 px-4 text-right font-semibold text-emerald-600">
-                          Rp {p.grossProfit.toLocaleString('id-ID')}
-                        </td>
-                        <td className="py-3 px-5 text-right font-bold text-[#6C47FF]">
-                          {p.contributionPct}%
-                        </td>
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        <th className="py-3 px-5">Produk</th>
+                        <th className="py-3 px-4">Kategori</th>
+                        <th className="py-3 px-4 text-right">Jumlah Terjual</th>
+                        <th className="py-3 px-4 text-right">Total Penjualan</th>
+                        <th className="py-3 px-4 text-right">HPP</th>
+                        <th className="py-3 px-4 text-right">Laba Kotor</th>
+                        <th className="py-3 px-5 text-right">Kontribusi</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {productSalesReport.map((p) => (
+                        <tr key={p.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3 px-5 font-bold text-[#1C1635]">{p.name}</td>
+                          <td className="py-3 px-4">
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
+                              {p.category}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-slate-700">
+                            {p.quantity} porsi
+                          </td>
+                          <td className="py-3 px-4 text-right font-bold text-[#1C1635]">
+                            Rp {p.revenue.toLocaleString('id-ID')}
+                          </td>
+                          <td className="py-3 px-4 text-right text-slate-500">
+                            Rp {p.hpp.toLocaleString('id-ID')}
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-emerald-600">
+                            Rp {p.grossProfit.toLocaleString('id-ID')}
+                          </td>
+                          <td className="py-3 px-5 text-right font-bold text-[#6C47FF]">
+                            {p.contributionPct}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Mobile Responsive Cards */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {productSalesReport.map((p) => (
+                    <div key={p.id} className="p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#1C1635]">{p.name}</span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-bold">
+                          {p.category}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                        <span>Terjual: <b className="text-slate-800">{p.quantity} porsi</b></span>
+                        <span>Kontribusi: <b className="text-[#6C47FF]">{p.contributionPct}%</b></span>
+                      </div>
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px]">
+                        <span>Omzet: <b className="text-[#1C1635]">Rp {p.revenue.toLocaleString('id-ID')}</b></span>
+                        <span>Laba Kotor: <b className="text-emerald-600">Rp {p.grossProfit.toLocaleString('id-ID')}</b></span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -977,7 +1111,7 @@ export const LaporanPage: React.FC = () => {
               <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
                 Rp {totalOmzet.toLocaleString('id-ID')}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Realisasi penjualan usaha</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
@@ -987,7 +1121,7 @@ export const LaporanPage: React.FC = () => {
               <div className="mt-1 text-2xl font-extrabold text-slate-700">
                 Rp {totalHpp.toLocaleString('id-ID')}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Bahan baku & kemasan terjual</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
@@ -997,7 +1131,7 @@ export const LaporanPage: React.FC = () => {
               <div className="mt-1 text-2xl font-extrabold text-rose-600">
                 Rp {totalOperationalExpense.toLocaleString('id-ID')}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Gaji, listrik, sewa, dan utilitas</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-[#DECDF6] shadow-xs hover:border-[#6C47FF]/40 transition-all">
@@ -1007,9 +1141,7 @@ export const LaporanPage: React.FC = () => {
               <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
                 Rp {netProfit.toLocaleString('id-ID')}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">
-                Margin Bersih: {netProfitMarginPct}%
-              </p>
+
             </div>
           </div>
 
@@ -1018,9 +1150,7 @@ export const LaporanPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-bold text-[#1C1635]">Grafik Arus Kas Harian</h3>
-                <p className="text-xs text-slate-400">
-                  Arus kas masuk dari penjualan vs arus kas keluar operasional
-                </p>
+
               </div>
               <div className="flex items-center gap-4 text-xs font-semibold">
                 <span className="text-emerald-600 flex items-center gap-1.5">
@@ -1149,7 +1279,7 @@ export const LaporanPage: React.FC = () => {
                 {ingredients.length}{' '}
                 <span className="text-xs text-slate-400 font-semibold">item</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Seluruh persediaan terdaftar</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
@@ -1159,7 +1289,7 @@ export const LaporanPage: React.FC = () => {
               <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
                 Rp {totalInventoryValue.toLocaleString('id-ID')}
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Total modal bahan saat ini</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
@@ -1170,7 +1300,7 @@ export const LaporanPage: React.FC = () => {
                 {criticalIngredients.length}{' '}
                 <span className="text-xs text-slate-400 font-semibold">item</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Di bawah batas minimum stok</p>
+
             </div>
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
@@ -1181,25 +1311,25 @@ export const LaporanPage: React.FC = () => {
                 {outOfStockIngredients.length}{' '}
                 <span className="text-xs text-slate-400 font-semibold">item</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Kuantitas fisik 0</p>
+
             </div>
           </div>
 
           {/* Movement Summary Pill Bar */}
-          <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="bg-slate-50 rounded-2xl p-3 sm:p-4 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
             <span className="font-bold text-slate-700">
-              Pergerakan Persediaan ({dateRange.label}):
+              Perubahan Stok ({dateRange.label}):
             </span>
-            <div className="flex items-center gap-4">
-              <span className="text-emerald-700 font-semibold">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-xs">
+              <span className="text-emerald-700 font-semibold whitespace-nowrap">
                 Stok Masuk: +{Math.round(stockMovementSummary.masuk)}
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-blue-700 font-semibold">
-                Terpakai Penjualan: -{Math.round(stockMovementSummary.pos)}
+              <span className="text-slate-300 hidden sm:inline">•</span>
+              <span className="text-blue-700 font-semibold whitespace-nowrap">
+                Stok Keluar: -{Math.round(stockMovementSummary.pos)}
               </span>
-              <span className="text-slate-300">•</span>
-              <span className="text-rose-700 font-semibold">
+              <span className="text-slate-300 hidden sm:inline">•</span>
+              <span className="text-rose-700 font-semibold whitespace-nowrap">
                 Keluar Non-Kasir: -{Math.round(stockMovementSummary.keluar)}
               </span>
             </div>
@@ -1210,9 +1340,7 @@ export const LaporanPage: React.FC = () => {
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-[#1C1635]">Daftar Posisi Stok Bahan Baku</h3>
-                <p className="text-xs text-slate-400">
-                  Data persediaan terkini dan status ketersediaan
-                </p>
+
               </div>
               <button
                 onClick={() => handleOpenExport('persediaan')}
@@ -1223,7 +1351,8 @@ export const LaporanPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -1284,6 +1413,47 @@ export const LaporanPage: React.FC = () => {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            {/* Mobile Responsive Cards */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {ingredients.map((ing) => {
+                const status = getStockStatus(ing.stockQuantity, ing.minStock);
+                const value = Math.round(ing.stockQuantity * ing.unitPrice);
+
+                return (
+                  <div key={ing.id} className="p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-[#1C1635]">{ing.name}</span>
+                      {status === 'Aman' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                          Aman
+                        </span>
+                      ) : status === 'Stok Menipis' ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/80">
+                          Stok Menipis
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200/80">
+                          Stok Habis
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                      <span>
+                        Stok: <b className="text-[#1C1635]">{ing.stockQuantity} {ing.unit}</b> (Min: {ing.minStock})
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 font-medium text-[10px]">
+                        {ing.category}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px]">
+                      <span>Harga: Rp {ing.unitPrice.toLocaleString('id-ID')}</span>
+                      <span className="font-bold text-[#1C1635]">Nilai: Rp {value.toLocaleString('id-ID')}</span>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

@@ -1,7 +1,7 @@
 export interface IngredientItem {
   id: string;
   name: string;
-  category: 'Daging & Protein' | 'Bahan Pokok' | 'Saus & Bumbu' | 'Kemasan';
+  category: 'Bahan Baku';
   unit: string;
   unitPrice: number; // in IDR
   stockQuantity: number;
@@ -19,9 +19,9 @@ export interface RecipeIngredient {
   subtotal: number;
 }
 
-export type ProductCategory = 'Makanan' | 'Minuman';
+export type ProductCategory = 'Makanan' | 'Minuman' | string;
 
-export const DEFAULT_PRODUCT_CATEGORIES: ProductCategory[] = [
+export const DEFAULT_PRODUCT_CATEGORIES: string[] = [
   'Makanan',
   'Minuman',
 ];
@@ -62,26 +62,26 @@ export interface ProductItem {
 }
 
 export const MASTER_INGREDIENTS: IngredientItem[] = [
-  { id: 'ing-1', name: 'Udang Kupas Fresh', category: 'Daging & Protein', unit: 'kg', unitPrice: 85000, stockQuantity: 10, minStock: 5, supplier: 'Supplier Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-2', name: 'Keju Quick Melt / Mozzarella', category: 'Saus & Bumbu', unit: 'kg', unitPrice: 85000, stockQuantity: 10, minStock: 5, supplier: 'Supplier Keju', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-3', name: 'Daging Ayam Fillet Giling', category: 'Daging & Protein', unit: 'kg', unitPrice: 48000, stockQuantity: 15, minStock: 8, supplier: 'RPA Unggas Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-4', name: 'Kulit Dimsum Tipis', category: 'Bahan Pokok', unit: 'lembar', unitPrice: 350, stockQuantity: 500, minStock: 200, supplier: 'Sentra Kulit Dimsum', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-5', name: 'Tepung Takoyaki & Adonan Dashi', category: 'Bahan Pokok', unit: 'kg', unitPrice: 25000, stockQuantity: 20, minStock: 10, supplier: 'Distributor Sembako', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-6', name: 'Gurita / Isian Takoyaki', category: 'Daging & Protein', unit: 'kg', unitPrice: 95000, stockQuantity: 8, minStock: 4, supplier: 'Supplier Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-7', name: 'Bumbu Kencur & Rempah Seblak', category: 'Saus & Bumbu', unit: 'kg', unitPrice: 35000, stockQuantity: 15, minStock: 5, supplier: 'Dapur Rempah', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-8', name: 'Kerupuk Bawang Seblak Mentah', category: 'Bahan Pokok', unit: 'kg', unitPrice: 22000, stockQuantity: 25, minStock: 10, supplier: 'Sentra Kerupuk', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-9', name: 'Makaroni Mentah', category: 'Bahan Pokok', unit: 'kg', unitPrice: 20000, stockQuantity: 20, minStock: 10, supplier: 'Distributor Sembako', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-10', name: 'Mie Kuning Seblak', category: 'Bahan Pokok', unit: 'kg', unitPrice: 16000, stockQuantity: 20, minStock: 10, supplier: 'Distributor Sembako', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-11', name: 'Sosis Sapi & Ayam', category: 'Daging & Protein', unit: 'pcs', unitPrice: 1500, stockQuantity: 150, minStock: 50, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-12', name: 'Bakso Sapi Kuah', category: 'Daging & Protein', unit: 'pcs', unitPrice: 1200, stockQuantity: 200, minStock: 60, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-13', name: 'Dumpling Keju & Ayam', category: 'Daging & Protein', unit: 'pcs', unitPrice: 2000, stockQuantity: 100, minStock: 40, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-14', name: 'Chikuwa & Crab Stick', category: 'Daging & Protein', unit: 'pcs', unitPrice: 1500, stockQuantity: 120, minStock: 40, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-15', name: 'Telur Ayam Segar', category: 'Daging & Protein', unit: 'butir', unitPrice: 2000, stockQuantity: 150, minStock: 50, supplier: 'Peternakan Lokal', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-16', name: 'Ceker & Tulang Ayam Berbumbu', category: 'Daging & Protein', unit: 'kg', unitPrice: 28000, stockQuantity: 15, minStock: 5, supplier: 'RPA Unggas Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-17', name: 'Bubuk Minuman Matcha Premium', category: 'Bahan Pokok', unit: 'kg', unitPrice: 95000, stockQuantity: 10, minStock: 4, supplier: 'Supplier Minuman', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-18', name: 'Bubuk Minuman Cokelat Premium', category: 'Bahan Pokok', unit: 'kg', unitPrice: 85000, stockQuantity: 10, minStock: 4, supplier: 'Supplier Minuman', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-19', name: 'Cup Minuman 16oz + Tutup Seal', category: 'Kemasan', unit: 'pcs', unitPrice: 650, stockQuantity: 500, minStock: 200, supplier: 'Percetakan Kemasan', lastUpdated: new Date().toISOString().slice(0, 10) },
-  { id: 'ing-20', name: 'Mika & Wadah Makanan Food-Grade', category: 'Kemasan', unit: 'pcs', unitPrice: 750, stockQuantity: 600, minStock: 200, supplier: 'Percetakan Kemasan', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-1', name: 'Udang Kupas Fresh', category: 'Bahan Baku', unit: 'kg', unitPrice: 85000, stockQuantity: 10, minStock: 5, supplier: 'Supplier Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-2', name: 'Keju Quick Melt / Mozzarella', category: 'Bahan Baku', unit: 'kg', unitPrice: 85000, stockQuantity: 10, minStock: 5, supplier: 'Supplier Keju', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-3', name: 'Daging Ayam Fillet Giling', category: 'Bahan Baku', unit: 'kg', unitPrice: 48000, stockQuantity: 15, minStock: 8, supplier: 'RPA Unggas Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-4', name: 'Kulit Dimsum Tipis', category: 'Bahan Baku', unit: 'lembar', unitPrice: 350, stockQuantity: 500, minStock: 200, supplier: 'Sentra Kulit Dimsum', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-5', name: 'Tepung Takoyaki & Adonan Dashi', category: 'Bahan Baku', unit: 'kg', unitPrice: 25000, stockQuantity: 20, minStock: 10, supplier: 'Distributor Sembako', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-6', name: 'Gurita / Isian Takoyaki', category: 'Bahan Baku', unit: 'kg', unitPrice: 95000, stockQuantity: 8, minStock: 4, supplier: 'Supplier Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-7', name: 'Bumbu Kencur & Rempah Seblak', category: 'Bahan Baku', unit: 'kg', unitPrice: 35000, stockQuantity: 15, minStock: 5, supplier: 'Dapur Rempah', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-8', name: 'Kerupuk Bawang Seblak Mentah', category: 'Bahan Baku', unit: 'kg', unitPrice: 22000, stockQuantity: 25, minStock: 10, supplier: 'Sentra Kerupuk', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-9', name: 'Makaroni Mentah', category: 'Bahan Baku', unit: 'kg', unitPrice: 20000, stockQuantity: 20, minStock: 10, supplier: 'Distributor Sembako', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-10', name: 'Mie Kuning Seblak', category: 'Bahan Baku', unit: 'kg', unitPrice: 16000, stockQuantity: 20, minStock: 10, supplier: 'Distributor Sembako', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-11', name: 'Sosis Sapi & Ayam', category: 'Bahan Baku', unit: 'pcs', unitPrice: 1500, stockQuantity: 150, minStock: 50, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-12', name: 'Bakso Sapi Kuah', category: 'Bahan Baku', unit: 'pcs', unitPrice: 1200, stockQuantity: 200, minStock: 60, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-13', name: 'Dumpling Keju & Ayam', category: 'Bahan Baku', unit: 'pcs', unitPrice: 2000, stockQuantity: 100, minStock: 40, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-14', name: 'Chikuwa & Crab Stick', category: 'Bahan Baku', unit: 'pcs', unitPrice: 1500, stockQuantity: 120, minStock: 40, supplier: 'Distributor Frozen', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-15', name: 'Telur Ayam Segar', category: 'Bahan Baku', unit: 'butir', unitPrice: 2000, stockQuantity: 150, minStock: 50, supplier: 'Peternakan Lokal', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-16', name: 'Ceker & Tulang Ayam Berbumbu', category: 'Bahan Baku', unit: 'kg', unitPrice: 28000, stockQuantity: 15, minStock: 5, supplier: 'RPA Unggas Segar', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-17', name: 'Bubuk Minuman Matcha Premium', category: 'Bahan Baku', unit: 'kg', unitPrice: 95000, stockQuantity: 10, minStock: 4, supplier: 'Supplier Minuman', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-18', name: 'Bubuk Minuman Cokelat Premium', category: 'Bahan Baku', unit: 'kg', unitPrice: 85000, stockQuantity: 10, minStock: 4, supplier: 'Supplier Minuman', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-19', name: 'Cup Minuman 16oz + Tutup Seal', category: 'Bahan Baku', unit: 'pcs', unitPrice: 650, stockQuantity: 500, minStock: 200, supplier: 'Percetakan Kemasan', lastUpdated: new Date().toISOString().slice(0, 10) },
+  { id: 'ing-20', name: 'Mika & Wadah Makanan Food-Grade', category: 'Bahan Baku', unit: 'pcs', unitPrice: 750, stockQuantity: 600, minStock: 200, supplier: 'Percetakan Kemasan', lastUpdated: new Date().toISOString().slice(0, 10) },
 ];
 
 export const INITIAL_PRODUCTS: ProductItem[] = [

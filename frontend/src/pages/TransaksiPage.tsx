@@ -24,6 +24,7 @@ import {
   getChannelCategory,
 } from '../data/transactionStore';
 import { ReceiptDetailModal } from '../components/modals/ReceiptDetailModal';
+import { CustomDropdown } from '../components/common/CustomDropdown';
 
 interface TransaksiPageProps {
   onOpenNewTransaction: () => void;
@@ -299,25 +300,22 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
   return (
     <div className="w-full flex flex-col gap-4 font-['Plus_Jakarta_Sans'] pb-12 animate-in fade-in duration-150">
       {/* =========================================================================
-          1. HEADER HALAMAN
+          1. HEADER HALAMAN: CLEAN & KONSISTEN
       ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-2xl border border-slate-100 shadow-xs">
+      <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1C1635] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1C1635]">
             Transaksi
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Pantau penjualan dan kelola pesanan tokomu.
-          </p>
         </div>
 
         <button
           type="button"
           onClick={onOpenNewTransaction}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-98 text-white text-xs font-semibold shadow-xs transition-all cursor-pointer"
+          className="hidden sm:flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-98 text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
-          <span> Transaksi Baru</span>
+          <Plus className="w-4 h-4" strokeWidth={2.5} />
+          <span>Transaksi Baru</span>
         </button>
       </div>
 
@@ -479,7 +477,12 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
       {/* =========================================================================
           4. FILTER & TABEL TRANSAKSI
       ========================================================================= */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
+      <div className="space-y-2">
+        <h2 className="text-base sm:text-lg font-bold text-[#1C1635] px-1">
+          Riwayat Transaksi
+        </h2>
+
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
         {/* Unified Filter Bar */}
         <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 text-xs">
           {/* Search Input */}
@@ -497,68 +500,72 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
           {/* Grouped Select Controls */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Filter Tanggal */}
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200/80 rounded-xl px-2 py-1">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
-              <select
+            <div className="flex items-center gap-1">
+              <CustomDropdown
                 value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value as DateFilterOption)}
-                className="bg-transparent font-medium text-slate-700 focus:outline-none cursor-pointer"
-              >
-                <option value="hari_ini">Hari Ini</option>
-                <option value="kemarin">Kemarin</option>
-                <option value="7_hari">7 Hari Terakhir</option>
-                <option value="semua">Semua Tanggal</option>
-                <option value="custom">Pilih Tanggal...</option>
-              </select>
+                onChange={(val) => setDateFilter(val as DateFilterOption)}
+                options={[
+                  { value: 'hari_ini', label: 'Hari Ini' },
+                  { value: 'kemarin', label: 'Kemarin' },
+                  { value: '7_hari', label: '7 Hari Terakhir' },
+                  { value: 'semua', label: 'Semua Tanggal' },
+                  { value: 'custom', label: 'Pilih Tanggal...' },
+                ]}
+                compact
+                icon={<Calendar className="w-3.5 h-3.5 text-slate-400" />}
+                className="w-36"
+              />
 
               {dateFilter === 'custom' && (
                 <input
                   type="date"
                   value={customDate}
                   onChange={(e) => setCustomDate(e.target.value)}
-                  className="bg-white border border-slate-200 rounded px-1 text-xs text-slate-700 focus:outline-none ml-1"
+                  className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#6C47FF] ml-1"
                 />
               )}
             </div>
 
             {/* Filter Kanal */}
-            <select
+            <CustomDropdown
               value={channelFilter}
-              onChange={(e) => setChannelFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none cursor-pointer"
-            >
-              <option value="Semua">Semua Kanal</option>
-              <option value="Offline Store">Offline Store</option>
-              <option value="Online Store">Online Store</option>
-            </select>
+              onChange={setChannelFilter}
+              options={[
+                { value: 'Semua', label: 'Semua Kanal' },
+                { value: 'Offline Store', label: 'Offline Store' },
+                { value: 'Online Store', label: 'Online Store' },
+              ]}
+              compact
+              className="w-36"
+            />
 
             {/* Filter Status */}
-            <select
+            <CustomDropdown
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none cursor-pointer"
-            >
-              <option value="Semua">Semua Status</option>
-              <option value="Selesai">Selesai</option>
-              <option value="Diproses">Diproses</option>
-              <option value="Menunggu Pembayaran">Menunggu</option>
-              <option value="Dibatalkan">Dibatalkan</option>
-              <option value="Draft">Draft</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: 'Semua', label: 'Semua Status' },
+                { value: 'Selesai', label: 'Selesai' },
+                { value: 'Diproses', label: 'Diproses' },
+                { value: 'Menunggu Pembayaran', label: 'Menunggu' },
+                { value: 'Dibatalkan', label: 'Dibatalkan' },
+                { value: 'Draft', label: 'Draft' },
+              ]}
+              compact
+              className="w-32"
+            />
 
             {/* Filter Outlet (Multi-Outlet) */}
-            <select
+            <CustomDropdown
               value={outletFilter}
-              onChange={(e) => setOutletFilter(e.target.value)}
-              className="bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none cursor-pointer max-w-[150px] truncate"
-            >
-              <option value="Semua">Semua Outlet</option>
-              {activeOutlets.map((o) => (
-                <option key={o.id} value={o.name}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
+              onChange={setOutletFilter}
+              options={[
+                { value: 'Semua', label: 'Semua Outlet' },
+                ...activeOutlets.map((o) => ({ value: o.name, label: o.name })),
+              ]}
+              compact
+              className="w-40"
+            />
 
             {/* Reset Filter Button if active */}
             {hasActiveFilter && (
@@ -842,6 +849,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             </div>
           )}
         </div>
+      </div>
       </div>
 
       {/* Modal Detail Transaksi & Cetak Nota */}

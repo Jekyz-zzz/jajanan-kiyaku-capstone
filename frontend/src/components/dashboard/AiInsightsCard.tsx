@@ -45,7 +45,7 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
       <div className="flex items-center justify-between">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/70 text-slate-700 text-[11px] font-semibold">
           <span className="w-2 h-2 rounded-full bg-[#6C47FF]" />
-          <span>AI Consultant</span>
+          <span>Insight Usaha</span>
         </div>
         <span className="text-[10px] font-bold text-[#6C47FF] uppercase tracking-wider">
           {currentItem.category}

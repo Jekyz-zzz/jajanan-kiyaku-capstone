@@ -14,9 +14,15 @@ import {
   Info,
   Calendar,
 } from 'lucide-react';
-import { InventoryIngredientItem } from '../../data/inventoryStore';
+import {
+  InventoryIngredientItem,
+  STANDARD_OUTLETS,
+  calculateWeightedAverage,
+  DEFAULT_OUTLET,
+} from '../../data/inventoryStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { PaymentAccountType } from '../../data/transactionStore';
+import { CustomDropdown } from '../common/CustomDropdown';
 
 export type StockActionType = 'masuk' | 'keluar' | 'opname';
 
@@ -26,29 +32,34 @@ interface StockActionModalProps {
   selectedIngredient?: InventoryIngredientItem | null;
   allIngredients: InventoryIngredientItem[];
   initialMode?: StockActionType;
+  defaultOutlet?: string;
   onAddStock: (
     ingredientId: string,
     amount: number,
     notes: string,
-    financialIntegration?: {
-      recordExpense: boolean;
-      paymentAccount: PaymentAccountType;
+    options?: {
+      outlet?: string;
+      recordExpense?: boolean;
+      paymentAccount?: PaymentAccountType;
       pricePerUnit?: number;
       pic?: string;
+      supplier?: string;
     }
   ) => boolean;
   onReduceStock: (
     ingredientId: string,
     amount: number,
-    type: 'pemakaian' | 'rusak' | 'kedaluwarsa' | 'lainnya',
+    type: 'pemakaian' | 'rusak' | 'terbuang' | 'penyesuaian' | 'kedaluwarsa' | 'lainnya',
     notes: string,
-    actor?: string
+    actor?: string,
+    outlet?: string
   ) => boolean;
   onAdjustStock: (
     ingredientId: string,
     actualStock: number,
     reason: string,
-    actor?: string
+    actor?: string,
+    outlet?: string
   ) => boolean;
   onShowToast?: (msg: string) => void;
 }
@@ -68,6 +79,7 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
   selectedIngredient,
   allIngredients,
   initialMode = 'masuk',
+  defaultOutlet = 'Warung Pusat Rumah',
   onAddStock,
   onReduceStock,
   onAdjustStock,
@@ -77,6 +89,9 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
 
   const [mode, setMode] = useState<StockActionType>(initialMode);
   const [activeIngredientId, setActiveIngredientId] = useState<string>('');
+  const [selectedOutlet, setSelectedOutlet] = useState<string>(
+    defaultOutlet && defaultOutlet !== 'semua' ? defaultOutlet : DEFAULT_OUTLET
+  );
 
   // Mode: Masuk states
   const [inAmount, setInAmount] = useState<number | ''>('');
@@ -88,7 +103,7 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
 
   // Mode: Keluar states
   const [outAmount, setOutAmount] = useState<number | ''>('');
-  const [outReason, setOutReason] = useState<'pemakaian' | 'rusak' | 'kedaluwarsa' | 'lainnya'>('pemakaian');
+  const [outReason, setOutReason] = useState<'pemakaian' | 'rusak' | 'terbuang' | 'penyesuaian' | 'kedaluwarsa' | 'lainnya'>('pemakaian');
   const [outNotes, setOutNotes] = useState('');
   const [outPic, setOutPic] = useState('Agus Subekti (Dapur Pusat)');
 
@@ -103,11 +118,13 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
     if (selectedIngredient) {
       setActiveIngredientId(selectedIngredient.id);
       setPricePerUnit(selectedIngredient.unitPrice);
-      setActualStock(selectedIngredient.stockQuantity);
+      const outletStock = selectedIngredient.outletStocks?.[selectedOutlet] ?? selectedIngredient.stockQuantity;
+      setActualStock(outletStock);
     } else if (allIngredients.length > 0) {
       setActiveIngredientId(allIngredients[0].id);
       setPricePerUnit(allIngredients[0].unitPrice);
-      setActualStock(allIngredients[0].stockQuantity);
+      const outletStock = allIngredients[0].outletStocks?.[selectedOutlet] ?? allIngredients[0].stockQuantity;
+      setActualStock(outletStock);
     }
     setMode(initialMode);
     setInAmount('');
@@ -116,7 +133,7 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
     setOutNotes('');
     setOpnameReason('');
     setErrors({});
-  }, [selectedIngredient, allIngredients, initialMode, isOpen]);
+  }, [selectedIngredient, allIngredients, initialMode, isOpen, selectedOutlet]);
 
   const activeIngredient =
     allIngredients.find((i) => i.id === activeIngredientId) || selectedIngredient;
@@ -127,11 +144,15 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
     const ing = allIngredients.find((i) => i.id === id);
     if (ing) {
       setPricePerUnit(ing.unitPrice);
-      setActualStock(ing.stockQuantity);
+      const outletStock = ing.outletStocks?.[selectedOutlet] ?? ing.stockQuantity;
+      setActualStock(outletStock);
     }
   };
 
   if (!isOpen || !activeIngredient) return null;
+
+  const currentOutletStock =
+    activeIngredient.outletStocks?.[selectedOutlet] ?? activeIngredient.stockQuantity;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,20 +167,17 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
         activeIngredient.id,
         Number(inAmount),
         inNotes || 'Pembelian tambah stok persediaan',
-        recordExpense
-          ? {
-              recordExpense: true,
-              paymentAccount,
-              pricePerUnit: Number(pricePerUnit) || activeIngredient.unitPrice,
-              pic: inPic,
-            }
-          : undefined
+        {
+          outlet: selectedOutlet,
+          recordExpense,
+          paymentAccount,
+          pricePerUnit: Number(pricePerUnit) || activeIngredient.unitPrice,
+          pic: inPic,
+        }
       );
       if (success && onShowToast) {
         onShowToast(
-          `Stok ${activeIngredient.name} berhasil ditambah +${inAmount} ${activeIngredient.unit}${
-            recordExpense ? ' & pengeluaran dicatat ke Keuangan' : ''
-          }.`
+          `Stok ${activeIngredient.name} (+${inAmount} ${activeIngredient.unit}) berhasil ditambah ke ${selectedOutlet}.`
         );
       }
       onClose();
@@ -168,9 +186,9 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
         setErrors({ outAmount: 'Jumlah stok keluar harus lebih dari 0' });
         return;
       }
-      if (Number(outAmount) > activeIngredient.stockQuantity) {
+      if (Number(outAmount) > currentOutletStock) {
         setErrors({
-          outAmount: `Jumlah melebihi stok yang ada (${activeIngredient.stockQuantity} ${activeIngredient.unit})`,
+          outAmount: `Jumlah melebihi stok di ${selectedOutlet} (${currentOutletStock} ${activeIngredient.unit})`,
         });
         return;
       }
@@ -179,11 +197,12 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
         Number(outAmount),
         outReason,
         outNotes || 'Pemakaian bahan di luar transaksi kasir',
-        outPic
+        outPic,
+        selectedOutlet
       );
       if (success && onShowToast) {
         onShowToast(
-          `Stok keluar ${activeIngredient.name} sebanyak -${outAmount} ${activeIngredient.unit} berhasil dicatat.`
+          `Pengurangan stok ${activeIngredient.name} (-${outAmount} ${activeIngredient.unit}) di ${selectedOutlet} berhasil.`
         );
       }
       onClose();
@@ -196,11 +215,12 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
         activeIngredient.id,
         Number(actualStock),
         opnameReason || 'Penyesuaian fisik stok opname berkala',
-        opnamePic
+        opnamePic,
+        selectedOutlet
       );
       if (success && onShowToast) {
         onShowToast(
-          `Stok opname ${activeIngredient.name} berhasil disesuaikan menjadi ${actualStock} ${activeIngredient.unit}.`
+          `Stok opname ${activeIngredient.name} di ${selectedOutlet} disesuaikan menjadi ${actualStock} ${activeIngredient.unit}.`
         );
       }
       onClose();
@@ -208,29 +228,34 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
   };
 
   const currentOpnameDiff =
-    actualStock !== '' ? Number((Number(actualStock) - activeIngredient.stockQuantity).toFixed(3)) : 0;
+    actualStock !== '' ? Number((Number(actualStock) - currentOutletStock).toFixed(3)) : 0;
 
   const totalExpensePreview =
     Number(inAmount) > 0 && Number(pricePerUnit) > 0
       ? Math.round(Number(inAmount) * Number(pricePerUnit))
       : 0;
 
+  const newWeightedAvgPrice =
+    Number(inAmount) > 0 && Number(pricePerUnit) > 0
+      ? calculateWeightedAverage(
+          activeIngredient.stockQuantity,
+          activeIngredient.unitPrice,
+          Number(inAmount),
+          Number(pricePerUnit)
+        )
+      : activeIngredient.unitPrice;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
       <div className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden flex flex-col max-h-[92vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 bg-slate-50/60">
-          <div>
-            <h2 className="text-lg font-bold text-[#1C1635]">Kelola Pergerakan Stok</h2>
-            <p className="text-xs text-slate-500">
-              Catat pergerakan dan penyesuaian persediaan bahan baku
-            </p>
-          </div>
+        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-100 bg-slate-50/60 shrink-0">
+          <h2 className="text-base font-bold text-[#1C1635]">Kelola Pergerakan Stok</h2>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -277,7 +302,7 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-5">
+        <form id="stock-action-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Active Ingredient Selector / Banner */}
           <div className="p-4 rounded-2xl bg-[#6C47FF]/5 border border-[#6C47FF]/15">
             <div className="flex items-center justify-between mb-2">
@@ -285,7 +310,7 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
                 Bahan Baku Terpilih
               </span>
               <span className="text-xs font-bold text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
-                Stok Saat Ini: {activeIngredient.stockQuantity} {activeIngredient.unit}
+                Stok di {selectedOutlet}: {currentOutletStock} {activeIngredient.unit}
               </span>
             </div>
 
@@ -294,26 +319,40 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
                 <div>
                   <h3 className="text-sm font-bold text-[#1C1635]">{activeIngredient.name}</h3>
                   <p className="text-xs text-slate-500">
-                    Kategori: {activeIngredient.category} • Min. Stok: {activeIngredient.minStock}{' '}
+                    Jenis: Bahan Baku • Total Semua Outlet: {activeIngredient.stockQuantity}{' '}
                     {activeIngredient.unit}
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="relative mt-1">
-                <select
+              <div className="mt-1">
+                <CustomDropdown
+                  options={allIngredients.map((ing) => ({
+                    value: ing.id,
+                    label: `${ing.name} (${ing.stockQuantity} ${ing.unit})`,
+                  }))}
                   value={activeIngredientId}
-                  onChange={(e) => handleIngredientChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-bold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
-                >
-                  {allIngredients.map((ing) => (
-                    <option key={ing.id} value={ing.id}>
-                      {ing.name} ({ing.stockQuantity} {ing.unit})
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleIngredientChange}
+                  searchable={true}
+                  searchPlaceholder="Cari nama bahan baku..."
+                  className="w-full"
+                />
               </div>
             )}
+          </div>
+
+          {/* Outlet Selector */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              Outlet Tujuan / Lokasi Persediaan <span className="text-rose-500">*</span>
+            </label>
+            <CustomDropdown
+              options={STANDARD_OUTLETS.map((o) => ({ value: o, label: o }))}
+              value={selectedOutlet}
+              onChange={setSelectedOutlet}
+              icon={<Building2 className="w-3.5 h-3.5 text-[#6C47FF]" />}
+              className="w-full"
+            />
           </div>
 
           {/* ================= MODE: STOK MASUK ================= */}
@@ -389,17 +428,15 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
                         <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">
                           Sumber Rekening Bayar
                         </label>
-                        <select
+                        <CustomDropdown
+                          options={accounts.map((acc) => ({
+                            value: acc.id,
+                            label: `${acc.name} (Rp ${acc.currentBalance.toLocaleString('id-ID')})`,
+                          }))}
                           value={paymentAccount}
-                          onChange={(e) => setPaymentAccount(e.target.value as PaymentAccountType)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
-                        >
-                          {accounts.map((acc) => (
-                            <option key={acc.id} value={acc.id}>
-                              {acc.name} (Rp {acc.currentBalance.toLocaleString('id-ID')})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => setPaymentAccount(val as PaymentAccountType)}
+                          className="w-full"
+                        />
                       </div>
 
                       <div>
@@ -426,17 +463,12 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
                         <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">
                           Penanggung Jawab (PIC)
                         </label>
-                        <select
+                        <CustomDropdown
+                          options={PIC_OPTIONS}
                           value={inPic}
-                          onChange={(e) => setInPic(e.target.value)}
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
-                        >
-                          {PIC_OPTIONS.map((p) => (
-                            <option key={p} value={p}>
-                              {p}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setInPic}
+                          className="w-full"
+                        />
                       </div>
 
                       <div className="flex flex-col justify-end">
@@ -451,6 +483,24 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Weighted Average Preview Card */}
+              {Number(inAmount) > 0 && Number(pricePerUnit) > 0 && (
+                <div className="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100/80 text-xs space-y-1.5">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Stok Outlet ({selectedOutlet}) Setelah Masuk:</span>
+                    <span className="font-bold text-[#1C1635]">
+                      {currentOutletStock + Number(inAmount)} {activeIngredient.unit}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-slate-600 pt-1 border-t border-indigo-100">
+                    <span>Harga Satuan Tertimbang Baru (Sistem):</span>
+                    <span className="font-bold text-[#6C47FF]">
+                      Rp {newWeightedAvgPrice.toLocaleString('id-ID')} / {activeIngredient.unit}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -537,17 +587,12 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                     Petugas / PIC
                   </label>
-                  <select
+                  <CustomDropdown
+                    options={PIC_OPTIONS}
                     value={outPic}
-                    onChange={(e) => setOutPic(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
-                  >
-                    {PIC_OPTIONS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setOutPic}
+                    className="w-full"
+                  />
                 </div>
 
                 <div>
@@ -621,17 +666,12 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                     Petugas Pemeriksa
                   </label>
-                  <select
+                  <CustomDropdown
+                    options={PIC_OPTIONS}
                     value={opnamePic}
-                    onChange={(e) => setOpnamePic(e.target.value)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-xs text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
-                  >
-                    {PIC_OPTIONS.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setOpnamePic}
+                    className="w-full"
+                  />
                 </div>
 
                 <div>
@@ -650,34 +690,38 @@ export const StockActionModal: React.FC<StockActionModalProps> = ({
             </div>
           )}
 
-          {/* Action Buttons */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-sm font-semibold hover:bg-slate-50 transition-colors"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              className={`px-6 py-2.5 rounded-xl text-white text-sm font-semibold shadow-md transition-all flex items-center gap-2 ${
-                mode === 'masuk'
-                  ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-500/20'
-                  : mode === 'keluar'
-                  ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-500/20'
-                  : 'bg-[#6C47FF] hover:bg-[#5835E5] shadow-[#6C47FF]/20'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              {mode === 'masuk'
-                ? 'Simpan Stok Masuk'
-                : mode === 'keluar'
-                ? 'Simpan Stok Keluar'
-                : 'Terapkan Stock Opname'}
-            </button>
-          </div>
         </form>
+
+        {/* Pinned Footer */}
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/60 flex items-center justify-end gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-100 transition cursor-pointer"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            form="stock-action-form"
+            className={`px-4 py-2 rounded-xl text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer ${
+              mode === 'masuk'
+                ? 'bg-emerald-600 hover:bg-emerald-700'
+                : mode === 'keluar'
+                ? 'bg-amber-600 hover:bg-amber-700'
+                : 'bg-[#6C47FF] hover:bg-[#5835E5]'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>
+              {mode === 'masuk'
+                ? 'Tambah Stok'
+                : mode === 'keluar'
+                ? 'Kurangi Stok'
+                : 'Simpan Opname'}
+            </span>
+          </button>
+        </div>
       </div>
     </div>
   );

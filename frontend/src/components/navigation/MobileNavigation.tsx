@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   X,
@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { OUTLETS, OutletOption } from '../../data/mockData';
+import { useProfileStore } from '../../hooks/useProfileStore';
+import { ProfileModal } from '../modals/ProfileModal';
 
 interface MobileNavigationProps {
   isOpen: boolean;
@@ -25,6 +27,7 @@ interface MobileNavigationProps {
   setSelectedOutlet: (outlet: OutletOption) => void;
   onOpenNewTransaction: () => void;
   onOpenLedgerModal: () => void;
+  onShowToast?: (msg: string) => void;
 }
 
 export const MobileNavigation: React.FC<MobileNavigationProps> = ({
@@ -34,8 +37,11 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
   setSelectedOutlet,
   onOpenNewTransaction,
   onOpenLedgerModal: _onOpenLedgerModal,
+  onShowToast,
 }) => {
   const navigate = useNavigate();
+  const { profile } = useProfileStore();
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   const navItems = [
     {
@@ -83,7 +89,8 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
   ];
 
   return (
-    <AnimatePresence>
+    <>
+      <AnimatePresence>
       {isOpen && (
         <div className="fixed inset-0 z-50 md:hidden flex justify-end">
           {/* Backdrop */}
@@ -105,7 +112,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
           >
             <div>
               {/* Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-purple-200/60 mb-4">
+              <div className="flex items-center justify-between pb-3.5 border-b border-slate-200/80 mb-3.5">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
                     <img
@@ -116,13 +123,13 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-[#1C1635]">Jajanan Kiyaku</h3>
-                    <p className="text-[10px] text-slate-500">Menu & Navigasi Cepat</p>
+                    <p className="text-[10px] text-slate-500">Menu & Navigasi</p>
                   </div>
                 </div>
 
                 <button
                   onClick={onClose}
-                  className="w-8 h-8 rounded-full bg-white/80 hover:bg-white flex items-center justify-center text-slate-600 cursor-pointer shadow-xs active:scale-95 transition-all"
+                  className="w-8 h-8 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-600 cursor-pointer shadow-xs active:scale-95 transition-all"
                   aria-label="Tutup Menu"
                 >
                   <X className="w-4 h-4" />
@@ -130,18 +137,31 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
               </div>
 
               {/* User Profile Card */}
-              <div className="mb-4 bg-white/90 p-3 rounded-2xl border border-white shadow-xs">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-extrabold text-xs shrink-0 border border-purple-100 shadow-xs">
-                    SR
-                  </div>
+              <div className="mb-3.5 bg-white p-3 rounded-2xl border border-slate-200/80 shadow-xs">
+                <div
+                  onClick={() => setIsProfileModalOpen(true)}
+                  className="flex items-center gap-2.5 cursor-pointer hover:opacity-85 transition-opacity"
+                  title="Klik untuk melihat dan mengedit profil"
+                >
+                  {profile.avatarUrl ? (
+                    <img
+                      src={profile.avatarUrl}
+                      alt={profile.name}
+                      className="w-9 h-9 rounded-full object-cover shrink-0 border border-purple-100 shadow-xs"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center font-extrabold text-xs shrink-0 border border-purple-100 shadow-xs">
+                      {profile.initials}
+                    </div>
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-[#1C1635] truncate">Siti Rahmawati</span>
+                      <span className="text-xs font-bold text-[#1C1635] truncate">{profile.name}</span>
                       <ShieldCheck className="w-3.5 h-3.5 text-[#6C47FF] shrink-0" />
                     </div>
-                    <p className="text-[10px] text-slate-400 truncate">Pemilik & Pengelola Utama</p>
+                    <p className="text-[10px] text-slate-400 truncate">{profile.role}</p>
                   </div>
+                  <span className="text-[10px] text-[#6C47FF] font-semibold underline">Edit</span>
                 </div>
 
                 <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
@@ -208,10 +228,10 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                     onClose();
                     onOpenNewTransaction();
                   }}
-                  className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-[#6C47FF] to-[#7B57FF] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer active:scale-98 transition-all"
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition-all"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>+ Transaksi Baru</span>
+                  <span>Transaksi Baru</span>
                 </button>
 
                 <button
@@ -219,21 +239,30 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                     onClose();
                     navigate('/kelola-gerai');
                   }}
-                  className="w-full py-2.5 px-3 rounded-2xl bg-white text-[#6C47FF] border border-[#6C47FF]/20 hover:bg-purple-50/50 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition-all"
+                  className="w-full py-2 px-3 rounded-xl bg-white text-slate-700 hover:text-[#6C47FF] border border-slate-200/80 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition-all"
                 >
                   <Store className="w-4 h-4 text-[#6C47FF]" />
-                  <span>Kelola Outlet & Stand</span>
+                  <span>Kelola Outlet</span>
                 </button>
               </div>
             </div>
 
             {/* Bottom info */}
-            <div className="pt-4 border-t border-purple-200/60 text-[10px] text-slate-400 text-center">
-              Jajanan Kiyaku SaaS © 2026
+            <div className="pt-3 border-t border-slate-200/80 text-[10px] text-slate-400 text-center">
+              Jajanan Kiyaku © 2026
             </div>
           </motion.div>
         </div>
       )}
     </AnimatePresence>
-  );
+
+    {/* Profile Modal for Mobile Drawer */}
+    <ProfileModal
+      isOpen={isProfileModalOpen}
+      onClose={() => setIsProfileModalOpen(false)}
+      selectedOutlet={selectedOutlet}
+      onShowToast={onShowToast}
+    />
+  </>
+);
 };

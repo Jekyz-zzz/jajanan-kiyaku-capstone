@@ -72,19 +72,17 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <span className="text-[10px] mt-0.5 tracking-tight">Produk</span>
         </NavLink>
 
-        {/* 3. Center CTA: + Transaksi Baru (Thumb-friendly elevated circular button) */}
+        {/* 3. Center CTA: + Icon Only (Thumb-friendly compact elevated button) */}
         <button
           type="button"
           onClick={onOpenNewTransaction}
-          className="relative -top-3.5 flex flex-col items-center justify-center cursor-pointer group focus:outline-none"
+          className="relative -top-2 flex items-center justify-center cursor-pointer group focus:outline-none shrink-0"
           title="Buat Transaksi Baru"
+          aria-label="Buat Transaksi Baru"
         >
-          <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-[#5835E5] to-[#7B57FF] text-white flex items-center justify-center shadow-md shadow-[#6C47FF]/35 group-active:scale-95 transition-transform border-2 border-white">
-            <Plus className="w-6 h-6" strokeWidth={2.5} />
+          <div className="w-11 h-11 rounded-full bg-gradient-to-tr from-[#5835E5] to-[#7B57FF] text-white flex items-center justify-center shadow-md shadow-[#6C47FF]/35 group-active:scale-95 transition-transform border-2 border-white">
+            <Plus className="w-5 h-5" strokeWidth={2.5} />
           </div>
-          <span className="text-[10px] font-extrabold text-[#6C47FF] mt-0.5 tracking-tight whitespace-nowrap">
-            + Transaksi
-          </span>
         </button>
 
         {/* 4. Transaksi */}

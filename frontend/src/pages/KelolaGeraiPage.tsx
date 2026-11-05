@@ -22,6 +22,7 @@ import { useOutletStore } from '../hooks/useOutletStore';
 import { OutletItem, OutletType, OutletStatus } from '../data/outletStore';
 import { OutletFormModal } from '../components/modals/OutletFormModal';
 import { OutletDetailModal } from '../components/modals/OutletDetailModal';
+import { CustomDropdown } from '../components/common/CustomDropdown';
 
 interface KelolaGeraiPageProps {
   onShowToast?: (message: string) => void;
@@ -113,19 +114,16 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
   return (
     <div className="w-full flex flex-col gap-4 sm:gap-5 font-['Plus_Jakarta_Sans'] pb-12 animate-in fade-in duration-200">
       {/* 1. Header Section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/90 backdrop-blur-md p-4 sm:p-5 rounded-[26px] border border-white/80 shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#1C1635] tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#1C1635] tracking-tight">
             Kelola Outlet
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Atur lokasi operasional, penanggung jawab, dan status outlet usaha Jajanan Kiyaku.
-          </p>
         </div>
 
         <button
           onClick={handleOpenAdd}
-          className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
+          className="flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" strokeWidth={2.5} />
           <span>Tambah Outlet</span>
@@ -186,32 +184,36 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
           {/* Filter Jenis */}
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[11px] font-semibold text-slate-500">Jenis:</span>
-            <select
+            <CustomDropdown
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer"
-            >
-              <option value="Semua">Semua Jenis</option>
-              <option value="Outlet Tetap">Outlet Tetap</option>
-              <option value="Stand CFD">Stand CFD</option>
-              <option value="Outlet Cabang">Outlet Cabang</option>
-              <option value="Outlet Sementara">Outlet Sementara</option>
-              <option value="Lainnya">Lainnya</option>
-            </select>
+              onChange={setTypeFilter}
+              options={[
+                { value: 'Semua', label: 'Semua Jenis' },
+                { value: 'Outlet Tetap', label: 'Outlet Tetap' },
+                { value: 'Stand CFD', label: 'Stand CFD' },
+                { value: 'Outlet Cabang', label: 'Outlet Cabang' },
+                { value: 'Outlet Sementara', label: 'Outlet Sementara' },
+                { value: 'Lainnya', label: 'Lainnya' },
+              ]}
+              compact
+              className="w-36"
+            />
           </div>
 
           {/* Filter Status */}
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[11px] font-semibold text-slate-500">Status:</span>
-            <select
+            <CustomDropdown
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-slate-50 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-[#6C47FF] cursor-pointer"
-            >
-              <option value="Semua">Semua Status</option>
-              <option value="Aktif">Aktif Saja</option>
-              <option value="Nonaktif">Nonaktif Saja</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: 'Semua', label: 'Semua Status' },
+                { value: 'Aktif', label: 'Aktif Saja' },
+                { value: 'Nonaktif', label: 'Nonaktif Saja' },
+              ]}
+              compact
+              className="w-32"
+            />
           </div>
 
           {/* Reset */}

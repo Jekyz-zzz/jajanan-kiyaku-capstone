@@ -1,16 +1,19 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  MessageSquare, 
-  X, 
-  Send, 
-  Sparkles, 
-  Calculator, 
-  TrendingUp, 
-  Package, 
+import { useNavigate } from 'react-router-dom';
+import {
+  MessageSquare,
+  X,
+  Send,
+  Sparkles,
+  Calculator,
   ChevronRight,
+  Check,
   RotateCcw,
-  Bot
+  Bot,
+  ArrowRight,
 } from 'lucide-react';
+import { aiRecommendationBridge, HppRecommendation } from '../data/aiRecommendationBridge';
+import { useProfileStore } from '../hooks/useProfileStore';
 
 interface FloatingAiAssistantProps {
   isOpen: boolean;
@@ -22,40 +25,86 @@ interface ChatMessage {
   sender: 'ai' | 'user';
   text: string;
   suggestions?: string[];
-  calculatorData?: {
-    hpp: number;
-    margin: number;
-    suggestedOffline: number;
-    suggestedOnline: number;
-  };
+  recommendation?: HppRecommendation;
 }
+
+// Curated realistic mock recommendations for Kiyaku menu prototype
+const MOCK_RECOMMENDATIONS: Record<string, HppRecommendation> = {
+  dimsum: {
+    productName: 'Dimsum Mentai Keju Lumer',
+    category: 'Makanan',
+    hpp: 5200,
+    recommendedPrice: 14000,
+    profit: 8800,
+    margin: 62.8,
+    suggestedOnlinePrice: 17500,
+    recipeNote: 'Kulit Dimsum, Daging Ayam & Udang Olahan, Saus Mentai, Keju Quick Melt.',
+  },
+  udang: {
+    productName: 'Udang Keju Crispy Kiyaku',
+    category: 'Makanan',
+    hpp: 6100,
+    recommendedPrice: 15000,
+    profit: 8900,
+    margin: 59.3,
+    suggestedOnlinePrice: 19000,
+    recipeNote: 'Udang Kupas Segar, Keju Quick Melt, Tepung Roti Crispy, Bumbu Marinasi.',
+  },
+  takoyaki: {
+    productName: 'Takoyaki Gurita Spesial (isi 5)',
+    category: 'Makanan',
+    hpp: 4500,
+    recommendedPrice: 12000,
+    profit: 7500,
+    margin: 62.5,
+    suggestedOnlinePrice: 15000,
+    recipeNote: 'Adonan Takoyaki, Potongan Gurita, Saus Takoyaki, Katsuobushi, Mayones.',
+  },
+  matcha: {
+    productName: 'Es Matcha Latte Kiyaku 16oz',
+    category: 'Minuman',
+    hpp: 3800,
+    recommendedPrice: 10000,
+    profit: 6200,
+    margin: 62.0,
+    suggestedOnlinePrice: 12500,
+    recipeNote: 'Bubuk Matcha Premium, Susu Kental Manis & Fresh Milk, Es Batu, Cup 16oz.',
+  },
+  cireng: {
+    productName: 'Cireng Salju Bumbu Rujak',
+    category: 'Makanan',
+    hpp: 3200,
+    recommendedPrice: 9000,
+    profit: 5800,
+    margin: 64.4,
+    suggestedOnlinePrice: 11500,
+    recipeNote: 'Tepung Tapioka, Daun Bawang, Minyak Goreng, Gula Merah & Bumbu Rujak.',
+  },
+};
 
 export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
   isOpen,
   setIsOpen,
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
+  const navigate = useNavigate();
+  const { profile } = useProfileStore();
+
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'welcome',
       sender: 'ai',
-      text: 'Halo Kak Siti! Saya Asisten Administrasi Usaha Jajanan Kiyaku. Siap membantu rekapitulasi penjualan, estimasi kebutuhan stok bahan baku, evaluasi margin laba kotor, atau simulasi harga jual dari HPP resep.',
+      text: `Halo ${profile.name}! Saya Asisten Usaha Jajanan Kiyaku. Siap membantu simulasi rekomendasi harga jual berbasis HPP resep, analisis omzet, dan kebutuhan stok dapur.`,
       suggestions: [
-        'Hitung harga jual dari HPP',
-        'Ringkasan penjualan hari ini',
-        'Estimasi stok bahan baku',
-        'Evaluasi margin laba kotor (62,6%)',
+        'Rekomendasi HPP Dimsum Mentai',
+        'Rekomendasi HPP Udang Keju',
+        'Rekomendasi HPP Takoyaki',
+        'Rekomendasi HPP Es Matcha',
       ],
     },
   ]);
+
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [showCalculatorTab, setShowCalculatorTab] = useState(false);
-
-  // HPP Calculator state
-  const [calcHpp, setCalcHpp] = useState<number>(4500);
-  const [calcMargin, setCalcMargin] = useState<number>(60);
-  const [calcCommission, setCalcCommission] = useState<number>(20);
-
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -68,14 +117,12 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     }
   }, [messages, isOpen, isTyping]);
 
-  // Price calculations
-  // Offline Price = HPP / (1 - Margin%)
-  const offlinePrice = Math.round((calcHpp / (1 - calcMargin / 100)) / 500) * 500;
-  // Online Price = Offline Price / (1 - Commission%)
-  const onlinePrice = Math.round((offlinePrice / (1 - calcCommission / 100)) / 500) * 500;
-  const offlineProfit = offlinePrice - calcHpp;
-  const onlineNetReceive = onlinePrice * (1 - calcCommission / 100);
-  const onlineProfit = Math.round(onlineNetReceive - calcHpp);
+  // Handle User Applying AI Recommendation
+  const handleApplyRecommendation = (rec: HppRecommendation) => {
+    aiRecommendationBridge.setRecommendation(rec);
+    setIsOpen(false);
+    navigate('/produk-hpp');
+  };
 
   const handleSendMessage = (userText: string) => {
     if (!userText.trim()) return;
@@ -94,89 +141,117 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
       let aiResponse: ChatMessage;
       const lower = userText.toLowerCase();
 
-      if (lower.includes('harga jual') || lower.includes('hpp') || lower.includes('hitung')) {
+      // Check for HPP Recommendation triggers
+      const isHppQuery =
+        lower.includes('hpp') ||
+        lower.includes('rekomendasi') ||
+        lower.includes('harga') ||
+        lower.includes('hitung') ||
+        lower.includes('dimsum') ||
+        lower.includes('udang') ||
+        lower.includes('takoyaki') ||
+        lower.includes('matcha') ||
+        lower.includes('cireng') ||
+        lower.includes('menu');
+
+      if (isHppQuery) {
+        let matchedRec: HppRecommendation = MOCK_RECOMMENDATIONS.dimsum;
+
+        if (lower.includes('udang')) {
+          matchedRec = MOCK_RECOMMENDATIONS.udang;
+        } else if (lower.includes('takoyaki')) {
+          matchedRec = MOCK_RECOMMENDATIONS.takoyaki;
+        } else if (lower.includes('matcha') || lower.includes('minum') || lower.includes('cokelat')) {
+          matchedRec = MOCK_RECOMMENDATIONS.matcha;
+        } else if (lower.includes('cireng')) {
+          matchedRec = MOCK_RECOMMENDATIONS.cireng;
+        } else if (lower.includes('dimsum')) {
+          matchedRec = MOCK_RECOMMENDATIONS.dimsum;
+        } else {
+          // Dynamic fallback for custom product queries
+          const cleanName = userText
+            .replace(/rekomendasi|hpp|harga jual|hitung|tolong|berapa/gi, '')
+            .trim();
+          const customName = cleanName.length > 2 ? cleanName : 'Menu Camilan Spesial';
+
+          matchedRec = {
+            productName: customName,
+            category: lower.includes('es') || lower.includes('minum') ? 'Minuman' : 'Makanan',
+            hpp: 4800,
+            recommendedPrice: 13000,
+            profit: 8200,
+            margin: 63.1,
+            suggestedOnlinePrice: 16500,
+            recipeNote: 'Kalkulasi simulasi modal bahan per porsi dengan target margin 60%.',
+          };
+        }
+
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: 'Berikut simulasi formula harga jual berbasis HPP untuk menjaga margin minimal 60%:',
-          calculatorData: {
-            hpp: calcHpp,
-            margin: calcMargin,
-            suggestedOffline: offlinePrice,
-            suggestedOnline: onlinePrice,
-          },
+          text: `Berikut simulasi rekomendasi harga jual berbasis HPP resep untuk target margin 55% - 63%:`,
+          recommendation: matchedRec,
           suggestions: [
-            'Berapa margin menu Udang Keju?',
-            'Bandingkan laba online vs offline',
+            'Rekomendasi HPP Udang Keju',
+            'Rekomendasi HPP Takoyaki',
+            'Estimasi stok bahan baku',
           ],
         };
       } else if (lower.includes('penjualan') || lower.includes('omzet') || lower.includes('performa')) {
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: '📊 Ringkasan Penjualan Hari Ini:\n• Status: Sistem siap merekam transaksi perdana\n• Total Penjualan: Rp 0\n• Jumlah Transaksi: 0 pesanan\n• Outlet Aktif: Warung Pusat Rumah, CFD Kerkof Stand 1 & 2, CFD Jl. Ibrahim Adjie.\n\nCatatan: Mulai catat pesanan melalui tombol Tambah Transaksi di kasir POS untuk mengaktifkan grafik penjualan real-time.',
+          text: 'Ringkasan Penjualan Hari Ini:\n• Status: Sistem aktif dan siap mencatat transaksi.\n• Saluran: Kasir POS, Offline Store & Online.\n\nKlik menu Transaksi untuk membuat pesanan baru.',
           suggestions: [
+            'Rekomendasi HPP Dimsum Mentai',
             'Estimasi stok bahan baku',
-            'Hitung harga jual dari HPP',
           ],
         };
-      } else if (lower.includes('stok') || lower.includes('estimasi') || lower.includes('bahan')) {
+      } else if (lower.includes('stok') || lower.includes('bahan') || lower.includes('inventaris')) {
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: '📦 Manajemen Bahan Baku & Topping Seblak:\n• Bahan Utama: Udang Kupas, Keju Quick Melt, Adonan Takoyaki, & Kulit Dimsum.\n• Topping Seblak: 14 varian (Kerupuk, Makaroni, Mie, Sosis, Bakso, Dumpling, dll.)\n• Minuman: Bubuk Matcha, Cokelat, & Cup 16oz.\n\n💡 Tip: Masuk ke menu Inventaris untuk mencatat tambah stok bahan baku sebelum CFD akhir pekan.',
+          text: 'Manajemen Stok Bahan Baku:\n• Pantau bahan kritis di modul Inventaris.\n• Selalu pastikan bahan utama seperti Udang, Keju, dan Tepung tercukupi sebelum jadwal CFD.',
           suggestions: [
-            'Ringkasan penjualan hari ini',
-            'Hitung harga jual dari HPP',
-          ],
-        };
-      } else if (lower.includes('margin') || lower.includes('laba')) {
-        aiResponse = {
-          id: `ai-${Date.now()}`,
-          sender: 'ai',
-          text: '⭐ Panduan Margin & HPP Jajanan Kiyaku:\n• Target Minimum Margin Usaha: 50% - 60%\n• Rekomendasi: Masuk ke menu Produk & HPP untuk menentukan harga jual dan resep takaran bahan baku per porsi menu.',
-          suggestions: [
-            'Hitung harga jual dari HPP',
-            'Ringkasan penjualan hari ini',
+            'Rekomendasi HPP Udang Keju',
+            'Rekomendasi HPP Dimsum Mentai',
           ],
         };
       } else {
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: `Pertanyaan mengenai "${userText}" telah dicatat. Asisten siap membantu rekapitulasi penjualan, kebutuhan belanja bahan dapur, atau simulasi harga jual resep. Silakan pilih opsi di bawah:`,
+          text: `Pertanyaan Anda telah dicatat. Sebagai prototype asisten, saya dapat membantu simulasi rekomendasi HPP dan harga jual menu:`,
           suggestions: [
-            'Hitung harga jual dari HPP',
-            'Ringkasan penjualan hari ini',
-            'Estimasi stok bahan baku',
+            'Rekomendasi HPP Dimsum Mentai',
+            'Rekomendasi HPP Udang Keju',
+            'Rekomendasi HPP Takoyaki',
           ],
         };
       }
 
       setMessages((prev) => [...prev, aiResponse]);
       setIsTyping(false);
-    }, 600);
+    }, 450);
   };
 
   return (
     <>
-      {/* 1. Floating Circular Violet Gradient Button at Bottom-Right */}
+      {/* 1. Floating Circular Trigger Button */}
       <div className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50">
         <button
           onClick={() => setIsOpen(!isOpen)}
           aria-label="Buka Asisten Usaha"
           className="relative w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-tr from-[#3C21B7] via-[#8B63DA] to-[#CB98ED] text-white shadow-xl shadow-[#8B63DA]/45 ring-4 ring-white/60 hover:scale-105 active:scale-95 transition-all flex items-center justify-center cursor-pointer group"
         >
-          {/* Subtle Ambient Pulse Glow */}
           <span className="absolute inset-0 rounded-full bg-[#8B63DA]/30 animate-ping pointer-events-none" />
-          
+
           {isOpen ? (
             <X className="w-5 h-5 sm:w-6 sm:h-6 transition-transform group-hover:rotate-90 duration-200" />
           ) : (
             <MessageSquare className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-xs" />
           )}
 
-          {/* Indicator Dot */}
           {!isOpen && (
             <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-400 border-2 border-white rounded-full flex items-center justify-center text-[9px] font-bold text-white shadow-xs">
               ✦
@@ -187,10 +262,10 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
 
       {/* 2. Compact Chat Panel */}
       {isOpen && (
-        <div className="fixed bottom-36 md:bottom-24 right-3 sm:right-6 w-[390px] max-w-[calc(100vw-1.5rem)] h-[520px] max-h-[calc(100vh-10rem)] bg-white rounded-[28px] shadow-2xl border border-purple-100 flex flex-col z-50 overflow-hidden animate-in fade-in slide-in-from-bottom-5 duration-200 font-['Plus_Jakarta_Sans']">
+        <div className="fixed bottom-36 md:bottom-24 right-3 sm:right-6 w-[390px] max-w-[calc(100vw-1.5rem)] h-[540px] max-h-[calc(100vh-10rem)] bg-white rounded-[28px] shadow-2xl border border-purple-100 flex flex-col z-50 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200 font-['Plus_Jakarta_Sans']">
           
-          {/* Chat Header */}
-          <div className="px-5 py-3.5 bg-gradient-to-r from-[#1C1635] via-[#2A1E4F] to-[#3C21B7] text-white flex items-center justify-between shadow-xs shrink-0">
+          {/* Header */}
+          <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#1C1635] via-[#2A1E4F] to-[#3C21B7] text-white flex items-center justify-between shadow-xs shrink-0">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#CB98ED] to-[#8B63DA] flex items-center justify-center text-white shadow-xs">
                 <Sparkles className="w-4 h-4 text-white" />
@@ -203,100 +278,19 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 </div>
                 <p className="text-[10px] text-slate-300">
-                  Konsultan Operasional & Administrasi Toko
+                  Rekomendasi HPP & Simulasi Harga (Prototype)
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setShowCalculatorTab(!showCalculatorTab)}
-                className={`p-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
-                  showCalculatorTab 
-                    ? 'bg-white/25 text-white' 
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
-                }`}
-                title="Kalkulator HPP & Harga Jual"
-              >
-                <Calculator className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setIsOpen(false)}
-                className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                title="Tutup Obrolan"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+            <button
+              onClick={() => setIsOpen(false)}
+              className="p-1.5 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              title="Tutup Obrolan"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-
-          {/* Optional In-Chat Calculator Drawer / Panel */}
-          {showCalculatorTab && (
-            <div className="bg-[#FAF7FD] border-b border-[#DECDF6] p-4 text-xs shrink-0 animate-in slide-in-from-top duration-150">
-              <div className="flex items-center justify-between mb-2">
-                <span className="font-bold text-[#1C1635] flex items-center gap-1.5">
-                  <Calculator className="w-3.5 h-3.5 text-[#3C21B7]" />
-                  Simulasi Harga Jual dari HPP
-                </span>
-                <button
-                  onClick={() => setShowCalculatorTab(false)}
-                  className="text-[10px] text-slate-400 hover:text-slate-700"
-                >
-                  Tutup
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 mb-2">
-                <div>
-                  <label className="text-[10px] text-slate-500 font-semibold block mb-0.5">HPP Resep (Rp)</label>
-                  <input
-                    type="number"
-                    step="500"
-                    value={calcHpp}
-                    onChange={(e) => setCalcHpp(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#1C1635]"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] text-slate-500 font-semibold block mb-0.5">Target Margin (%)</label>
-                  <input
-                    type="number"
-                    value={calcMargin}
-                    onChange={(e) => setCalcMargin(Number(e.target.value) || 50)}
-                    className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#3C21B7]"
-                  />
-                </div>
-              </div>
-
-              {/* Calculated Outputs */}
-              <div className="p-2.5 rounded-xl bg-white border border-purple-100 flex items-center justify-between">
-                <div>
-                  <p className="text-[10px] text-slate-400">Harga Dine-In (Offline)</p>
-                  <p className="text-sm font-bold text-[#1C1635] tabular-nums">
-                    Rp {offlinePrice.toLocaleString('id-ID')}
-                  </p>
-                  <p className="text-[9px] text-emerald-600 font-medium">Laba: Rp {offlineProfit.toLocaleString('id-ID')}</p>
-                </div>
-                <div className="text-right border-l border-slate-100 pl-3">
-                  <p className="text-[10px] text-slate-400">Harga Online (+20% Komisi)</p>
-                  <p className="text-sm font-bold text-[#8B63DA] tabular-nums">
-                    Rp {onlinePrice.toLocaleString('id-ID')}
-                  </p>
-                  <p className="text-[9px] text-emerald-600 font-medium">Laba: Rp {onlineProfit.toLocaleString('id-ID')}</p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => {
-                  handleSendMessage(`Hasil kalkulasi HPP Rp ${calcHpp.toLocaleString('id-ID')} dengan target margin ${calcMargin}%: Harga offline Rp ${offlinePrice.toLocaleString('id-ID')}, harga online Rp ${onlinePrice.toLocaleString('id-ID')}.`);
-                  setShowCalculatorTab(false);
-                }}
-                className="w-full mt-2 py-1.5 bg-[#3C21B7] hover:bg-[#2F1796] text-white rounded-xl text-[11px] font-semibold transition-colors cursor-pointer"
-              >
-                Kirim Hasil ke Obrolan
-              </button>
-            </div>
-          )}
 
           {/* Messages Body */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3.5 bg-slate-50/50">
@@ -308,7 +302,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                 }`}
               >
                 <div
-                  className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                  className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     m.sender === 'user'
                       ? 'bg-[#6C47FF] text-white font-medium rounded-br-xs'
                       : 'bg-white border border-purple-100/80 text-slate-800 shadow-xs rounded-bl-xs'
@@ -316,38 +310,80 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                 >
                   <p className="whitespace-pre-line">{m.text}</p>
 
-                  {/* Embedded Calculator Card if provided */}
-                  {m.calculatorData && (
-                    <div className="mt-2.5 p-3 rounded-xl bg-[#FAF7FD] border border-[#DECDF6] text-[11px]">
-                      <div className="flex justify-between pb-1.5 border-b border-purple-100">
-                        <span className="text-slate-500">HPP Menu:</span>
-                        <span className="font-bold text-slate-800 tabular-nums">
-                          Rp {m.calculatorData.hpp.toLocaleString('id-ID')}
+                  {/* ============================================================== */}
+                  {/* COMPACT CARD PREVIEW REKOMENDASI HPP                           */}
+                  {/* ============================================================== */}
+                  {m.recommendation && (
+                    <div className="mt-2.5 p-3.5 rounded-2xl bg-white border border-[#DECDF6] shadow-xs text-xs space-y-2.5">
+                      {/* Header kecil dengan ikon AI & Prototype tag */}
+                      <div className="flex items-center justify-between pb-1.5 border-b border-purple-100/70">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#6C47FF]">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>Rekomendasi HPP</span>
+                        </div>
+                        <span className="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-md">
+                          Prototype AI
                         </span>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-purple-100">
-                        <span className="text-slate-500">Target Margin:</span>
-                        <span className="font-bold text-[#3C21B7] tabular-nums">
-                          {m.calculatorData.margin}%
+
+                      {/* Nama Produk */}
+                      <div>
+                        <span className="text-[9px] text-slate-400 font-bold uppercase tracking-wider block">
+                          Menu
+                        </span>
+                        <h4 className="text-sm font-bold text-[#1C1635] leading-snug">
+                          {m.recommendation.productName}
+                        </h4>
+                      </div>
+
+                      {/* Modal per Porsi & Rekomendasi Harga Jual (Paling Menonjol) */}
+                      <div className="flex items-end justify-between pt-0.5">
+                        <div>
+                          <span className="text-[10px] text-slate-500 block font-medium">
+                            Total Modal:
+                          </span>
+                          <span className="text-xs font-semibold text-slate-700">
+                            Rp {m.recommendation.hpp.toLocaleString('id-ID')}
+                          </span>
+                        </div>
+
+                        <div className="text-right">
+                          <span className="text-[10px] text-[#6C47FF] font-bold block uppercase tracking-wider">
+                            Rekomendasi Harga
+                          </span>
+                          <span className="text-xl font-extrabold text-[#6C47FF] tracking-tight">
+                            Rp {m.recommendation.recommendedPrice.toLocaleString('id-ID')}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Estimasi Keuntungan & Margin */}
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                        <span className="text-slate-600">
+                          Laba:{' '}
+                          <strong className="text-emerald-600">
+                            +Rp {m.recommendation.profit.toLocaleString('id-ID')}
+                          </strong>
+                        </span>
+                        <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
+                          Margin {m.recommendation.margin}%
                         </span>
                       </div>
-                      <div className="flex justify-between pt-1.5 text-xs">
-                        <span className="font-bold text-slate-700">Rekomendasi Dine-In:</span>
-                        <span className="font-bold text-[#1C1635] tabular-nums">
-                          Rp {m.calculatorData.suggestedOffline.toLocaleString('id-ID')}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-xs pt-1">
-                        <span className="font-bold text-slate-700">Rekomendasi GoFood/Grab:</span>
-                        <span className="font-bold text-[#8B63DA] tabular-nums">
-                          Rp {m.calculatorData.suggestedOnline.toLocaleString('id-ID')}
-                        </span>
-                      </div>
+
+                      {/* Tombol Gunakan Rekomendasi */}
+                      <button
+                        type="button"
+                        onClick={() => handleApplyRecommendation(m.recommendation!)}
+                        className="w-full mt-1 py-2 px-3 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-98 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        <span>Gunakan Rekomendasi</span>
+                      </button>
                     </div>
                   )}
                 </div>
 
-                {/* Quick suggestions under AI messages */}
+                {/* Quick Suggestion Pills */}
                 {m.suggestions && m.suggestions.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     {m.suggestions.map((sug, sIdx) => (
@@ -386,13 +422,13 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                   handleSendMessage(input);
                 }
               }}
-              placeholder="Tanya analisis omzet, stok, atau HPP..."
+              placeholder="Ketik permintaan rekomendasi HPP..."
               className="flex-1 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8B63DA] transition-all"
             />
             <button
               onClick={() => handleSendMessage(input)}
               disabled={!input.trim()}
-              className="w-8 h-8 rounded-xl bg-[#3C21B7] hover:bg-[#2F1796] disabled:opacity-40 text-white flex items-center justify-center transition-all cursor-pointer shadow-xs shrink-0"
+              className="w-8 h-8 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] disabled:opacity-40 text-white flex items-center justify-center transition-all cursor-pointer shadow-xs shrink-0"
               title="Kirim Pesan"
             >
               <Send className="w-3.5 h-3.5" />

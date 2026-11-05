@@ -23,6 +23,7 @@ import {
 } from '../../data/inventoryStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { PaymentAccountType } from '../../data/transactionStore';
+import { CustomDropdown } from '../common/CustomDropdown';
 
 interface EquipmentDetailModalProps {
   isOpen: boolean;
@@ -449,17 +450,15 @@ export const EquipmentDetailModal: React.FC<EquipmentDetailModalProps> = ({
                       <label className="block text-[11px] text-slate-500 mb-1">
                         Rekening Pembayaran:
                       </label>
-                      <select
+                      <CustomDropdown
+                        options={accounts.map((acc) => ({
+                          value: acc.id,
+                          label: `${acc.name} (Rp ${acc.currentBalance.toLocaleString('id-ID')})`,
+                        }))}
                         value={serviceAccount}
-                        onChange={(e) => setServiceAccount(e.target.value as PaymentAccountType)}
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                      >
-                        {accounts.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {acc.name} (Rp {acc.currentBalance.toLocaleString('id-ID')})
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => setServiceAccount(val as PaymentAccountType)}
+                        className="w-full"
+                      />
                     </div>
                   )}
                 </div>

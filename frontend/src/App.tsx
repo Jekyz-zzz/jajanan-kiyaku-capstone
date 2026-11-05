@@ -67,6 +67,7 @@ export default function App() {
           }}
           onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+          onShowToast={showToast}
         />
 
         {/* Mobile Navigation Drawer */}
@@ -80,6 +81,7 @@ export default function App() {
             setIsNewTxModalOpen(true);
           }}
           onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
+          onShowToast={showToast}
         />
 
         {/* Mobile Bottom Thumb Navigation */}

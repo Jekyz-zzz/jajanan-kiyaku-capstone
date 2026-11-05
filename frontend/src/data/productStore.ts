@@ -56,7 +56,10 @@ class ProductStore {
     try {
       const saved = localStorage.getItem(STORAGE_KEY_PRODUCTS);
       if (saved) {
-        this.products = JSON.parse(saved);
+        this.products = JSON.parse(saved).map((p: any) => ({
+          ...p,
+          category: p.category?.trim() || 'Makanan',
+        }));
       } else {
         this.products = INITIAL_PRODUCTS;
       }
@@ -133,13 +136,15 @@ class ProductStore {
 
   /**
    * Recalculates HPP of all products based on updated inventory ingredient prices.
-   * Called whenever inventory ingredients are modified in inventoryStore.
+   * Accepts both raw materials and processed materials from inventoryStore.
    */
-  public recalculateAllProductsHpp(ingredients: InventoryIngredientItem[]) {
+  public recalculateAllProductsHpp(
+    ingredients: Array<{ id: string; name: string; unitPrice: number; unit: string; [key: string]: any }>
+  ) {
     if (!ingredients || ingredients.length === 0) return;
 
     let hasChanges = false;
-    const ingMap = new Map<string, InventoryIngredientItem>();
+    const ingMap = new Map<string, { id: string; name: string; unitPrice: number; unit: string }>();
     ingredients.forEach((ing) => ingMap.set(ing.id, ing));
 
     this.products = this.products.map((prod) => {

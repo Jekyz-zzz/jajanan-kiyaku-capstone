@@ -18,6 +18,7 @@ import {
 } from '../../data/inventoryStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { PaymentAccountType } from '../../data/transactionStore';
+import { CustomDropdown } from '../common/CustomDropdown';
 
 interface EquipmentFormModalProps {
   isOpen: boolean;
@@ -218,32 +219,28 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 Kategori <span className="text-rose-500">*</span>
               </label>
-              <select
+              <CustomDropdown
+                options={CATEGORIES.map((cat) => ({ value: cat.value, label: cat.label }))}
                 value={category}
-                onChange={(e) => setCategory(e.target.value as EquipmentCategory)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-[#1C1635] text-sm focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] transition-all"
-              >
-                {CATEGORIES.map((cat) => (
-                  <option key={cat.value} value={cat.value}>
-                    {cat.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setCategory(val as EquipmentCategory)}
+                className="w-full"
+              />
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 Kondisi Fisik <span className="text-rose-500">*</span>
               </label>
-              <select
+              <CustomDropdown
+                options={[
+                  { value: 'Baik', label: 'Baik (Siap Pakai)' },
+                  { value: 'Perlu Perbaikan', label: 'Perlu Perbaikan (Servis Ringan)' },
+                  { value: 'Rusak', label: 'Rusak (Tidak Dapat Digunakan)' },
+                ]}
                 value={condition}
-                onChange={(e) => setCondition(e.target.value as EquipmentCondition)}
-                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-[#1C1635] text-sm focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] transition-all"
-              >
-                <option value="Baik">Baik (Siap Pakai)</option>
-                <option value="Perlu Perbaikan">Perlu Perbaikan (Servis Ringan)</option>
-                <option value="Rusak">Rusak (Tidak Dapat Digunakan)</option>
-              </select>
+                onChange={(val) => setCondition(val as EquipmentCondition)}
+                className="w-full"
+              />
             </div>
           </div>
 
@@ -381,17 +378,15 @@ export const EquipmentFormModal: React.FC<EquipmentFormModalProps> = ({
                     <label className="block text-[11px] font-semibold text-slate-600 uppercase tracking-wider mb-1">
                       Rekening Pembayaran
                     </label>
-                    <select
+                    <CustomDropdown
+                      options={accounts.map((acc) => ({
+                        value: acc.id,
+                        label: `${acc.name} (Rp ${acc.currentBalance.toLocaleString('id-ID')})`,
+                      }))}
                       value={paymentAccount}
-                      onChange={(e) => setPaymentAccount(e.target.value as PaymentAccountType)}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#1C1635]"
-                    >
-                      {accounts.map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {acc.name} (Rp {acc.currentBalance.toLocaleString('id-ID')})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setPaymentAccount(val as PaymentAccountType)}
+                      className="w-full"
+                    />
                   </div>
 
                   <div className="flex flex-col justify-end">

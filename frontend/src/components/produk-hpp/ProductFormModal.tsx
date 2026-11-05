@@ -26,16 +26,20 @@ import {
   RecipeIngredient,
   DEFAULT_PRODUCT_CATEGORIES,
 } from '../../data/productHppData';
-import { inventoryStore, InventoryIngredientItem } from '../../data/inventoryStore';
+import { inventoryStore, UnifiedIngredientItem } from '../../data/inventoryStore';
 import { calculateUsageCost } from '../../data/productStore';
 import { compressImageFile } from '../../utils/imageCompressor';
 import { IngredientFormModal } from '../inventaris/IngredientFormModal';
+import { IngredientSearchableDropdown } from './IngredientSearchableDropdown';
+import { CustomDropdown } from '../common/CustomDropdown';
+import { useProductCategories } from '../../hooks/useProductCategories';
 
 interface ProductFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   productToEdit: ProductItem | null;
   onSave: (product: ProductItem) => void;
+  initialDraft?: Partial<ProductItem> | null;
 }
 
 type TabSection = 1 | 2 | 3 | 4;
@@ -45,6 +49,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   onClose,
   productToEdit,
   onSave,
+  initialDraft,
 }) => {
   const isEditing = !!productToEdit;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -52,15 +57,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // Active section tab
   const [activeTab, setActiveTab] = useState<TabSection>(1);
 
-  // Live ingredients list from inventoryStore
-  const [inventoryIngredients, setInventoryIngredients] = useState<InventoryIngredientItem[]>(() =>
-    inventoryStore.getIngredients()
+  // Live ingredients & processed materials list from inventoryStore
+  const [inventoryIngredients, setInventoryIngredients] = useState<UnifiedIngredientItem[]>(() =>
+    inventoryStore.getAllUnifiedIngredients()
   );
 
   // Subscribe to inventory changes so new ingredients or price updates are reactive
   useEffect(() => {
     const unsub = inventoryStore.subscribe(() => {
-      setInventoryIngredients(inventoryStore.getIngredients());
+      setInventoryIngredients(inventoryStore.getAllUnifiedIngredients());
     });
     return unsub;
   }, []);
@@ -73,6 +78,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // ==========================================================================
   // 1. INFORMASI PRODUK
   // ==========================================================================
+  const { categories, addCategory } = useProductCategories();
   const [name, setName] = useState('');
   const [category, setCategory] = useState<ProductCategory>('Makanan');
   const [productKind, setProductKind] = useState<ProductKind>('fixed');
@@ -171,6 +177,70 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setOperationalCostStr(String(productToEdit.operationalCost || 0));
         setSellingPriceOfflineStr(String(productToEdit.sellingPriceOffline || 0));
         setSellingPriceOnlineStr(String(productToEdit.sellingPriceOnline || 0));
+      } else if (initialDraft) {
+        // Pre-fill from AI Recommendation draft
+        setName(initialDraft.name || '');
+        setCategory((initialDraft.category as ProductCategory) || 'Makanan');
+        setProductKind(initialDraft.productKind || 'fixed');
+        setSalesUnit(initialDraft.salesUnit || 'porsi');
+        setStatus('Tersedia');
+        setPhotoDataUrl('');
+        setPackagingCostStr(String(initialDraft.packagingCost || 500));
+        setOperationalCostStr(String(initialDraft.operationalCost || 500));
+        setSellingPriceOfflineStr(String(initialDraft.sellingPriceOffline || 0));
+        setSellingPriceOnlineStr(String(initialDraft.sellingPriceOnline || 0));
+
+        // Auto-match ingredients from inventory based on product name
+        const freshIngredients = inventoryStore.getIngredients();
+        const autoRecipe: RecipeIngredient[] = [];
+        const lowerName = (initialDraft.name || '').toLowerCase();
+
+        freshIngredients.forEach((ing) => {
+          const ingLower = ing.name.toLowerCase();
+          if (
+            (lowerName.includes('dimsum') && (ingLower.includes('dimsum') || ingLower.includes('keju') || ingLower.includes('saus'))) ||
+            (lowerName.includes('udang') && (ingLower.includes('udang') || ingLower.includes('keju') || ingLower.includes('tepung'))) ||
+            (lowerName.includes('takoyaki') && (ingLower.includes('takoyaki') || ingLower.includes('udang') || ingLower.includes('saus'))) ||
+            (lowerName.includes('matcha') && (ingLower.includes('matcha') || ingLower.includes('susu') || ingLower.includes('cup'))) ||
+            (lowerName.includes('cokelat') && (ingLower.includes('cokelat') || ingLower.includes('susu') || ingLower.includes('cup'))) ||
+            (lowerName.includes('cireng') && (ingLower.includes('tepung') || ingLower.includes('minyak') || ingLower.includes('bumbu')))
+          ) {
+            let defaultQty = 1;
+            let defaultUnit = ing.unit;
+            if (ing.unit === 'kg') {
+              defaultQty = 50;
+              defaultUnit = 'gram';
+            } else if (ing.unit === 'liter' || ing.unit === 'l') {
+              defaultQty = 50;
+              defaultUnit = 'ml';
+            }
+            const subtotal = Math.round(calculateUsageCost(ing.unitPrice, ing.unit, defaultQty, defaultUnit));
+            autoRecipe.push({
+              ingredientId: ing.id,
+              name: ing.name,
+              quantity: defaultQty,
+              unit: defaultUnit,
+              costPerUnit: ing.unitPrice,
+              subtotal,
+            });
+          }
+        });
+
+        // If no keyword match found, attach the first ingredient from inventory so recipe isn't empty
+        if (autoRecipe.length === 0 && freshIngredients.length > 0) {
+          const first = freshIngredients[0];
+          autoRecipe.push({
+            ingredientId: first.id,
+            name: first.name,
+            quantity: first.unit === 'kg' ? 50 : 1,
+            unit: first.unit === 'kg' ? 'gram' : first.unit,
+            costPerUnit: first.unitPrice,
+            subtotal: Math.round(calculateUsageCost(first.unitPrice, first.unit, first.unit === 'kg' ? 50 : 1, first.unit === 'kg' ? 'gram' : first.unit)),
+          });
+        }
+
+        setRecipe(autoRecipe);
+        setToppings([]);
       } else {
         // Fresh blank product
         setName('');
@@ -187,7 +257,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setSellingPriceOnlineStr('0');
       }
     }
-  }, [isOpen, productToEdit]);
+  }, [isOpen, productToEdit, initialDraft]);
 
   // When category changes, set default salesUnit if untouched
   const handleCategorySelect = (newCat: ProductCategory) => {
@@ -472,9 +542,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <h2 className="text-base sm:text-xl font-extrabold text-[#1C1635]">
                 {isEditing ? 'Edit Produk' : 'Tambah Produk Baru'}
               </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Lengkapi informasi menu, resep bahan baku, dan kalkulasi HPP otomatis.
-              </p>
             </div>
             <button
               onClick={onClose}
@@ -492,16 +559,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab(1)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  activeTab === 1
-                    ? 'bg-[#6C47FF] text-white shadow-xs'
-                    : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
-                }`}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${activeTab === 1
+                  ? 'bg-[#6C47FF] text-white shadow-xs'
+                  : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
+                  }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
-                    activeTab === 1 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}
+                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${activeTab === 1 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
                 >
                   1
                 </span>
@@ -512,16 +577,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab(2)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  activeTab === 2
-                    ? 'bg-[#6C47FF] text-white shadow-xs'
-                    : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
-                }`}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${activeTab === 2
+                  ? 'bg-[#6C47FF] text-white shadow-xs'
+                  : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
+                  }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
-                    activeTab === 2 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}
+                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${activeTab === 2 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
                 >
                   2
                 </span>
@@ -532,16 +595,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab(3)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  activeTab === 3
-                    ? 'bg-[#6C47FF] text-white shadow-xs'
-                    : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
-                }`}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${activeTab === 3
+                  ? 'bg-[#6C47FF] text-white shadow-xs'
+                  : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
+                  }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
-                    activeTab === 3 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}
+                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${activeTab === 3 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
                 >
                   3
                 </span>
@@ -554,16 +615,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab(4)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                  activeTab === 4
-                    ? 'bg-[#6C47FF] text-white shadow-xs'
-                    : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
-                }`}
+                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${activeTab === 4
+                  ? 'bg-[#6C47FF] text-white shadow-xs'
+                  : 'bg-white/80 text-slate-600 hover:text-[#1C1635]'
+                  }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${
-                    activeTab === 4 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}
+                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] ${activeTab === 4 ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
                 >
                   4
                 </span>
@@ -592,9 +651,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Contoh: Udang Keju Spesial, Seblak Prasmanan"
-                    className={`w-full px-4 py-2.5 rounded-xl border text-sm font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] transition-all ${
-                      validationErrors.name ? 'border-red-400 bg-red-50/20' : 'border-slate-200 bg-white'
-                    }`}
+                    className={`w-full px-4 py-2.5 rounded-xl border text-sm font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] transition-all ${validationErrors.name ? 'border-red-400 bg-red-50/20' : 'border-slate-200 bg-white'
+                      }`}
                   />
                   {validationErrors.name && (
                     <p className="text-[11px] font-semibold text-red-500 mt-1 flex items-center gap-1">
@@ -607,27 +665,25 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 {/* Kategori & Jenis Produk */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Kategori */}
-                  <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+                  <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col justify-between">
                     <label className="block text-xs font-bold text-slate-700 mb-2">
                       Kategori Produk <span className="text-red-500">*</span>
                     </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {DEFAULT_PRODUCT_CATEGORIES.map((cat) => (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => handleCategorySelect(cat)}
-                          className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                            category === cat
-                              ? 'bg-[#6C47FF] text-white shadow-xs'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          }`}
-                        >
-                          <UtensilsCrossed className="w-3.5 h-3.5" />
-                          <span>{cat}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <CustomDropdown
+                      options={categories}
+                      value={category}
+                      onChange={(cat) => handleCategorySelect(cat)}
+                      searchable={true}
+                      searchPlaceholder="Cari atau ketik nama kategori..."
+                      allowAdd={true}
+                      onAddNew={(newCat) => {
+                        const added = addCategory(newCat);
+                        handleCategorySelect(added);
+                      }}
+                      addLabel="Tambah Kategori"
+                      icon={<UtensilsCrossed className="w-3.5 h-3.5 text-[#6C47FF]" />}
+                      className="w-full"
+                    />
                   </div>
 
                   {/* Jenis Produk */}
@@ -639,11 +695,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setProductKind('fixed')}
-                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                          productKind === 'fixed'
-                            ? 'bg-[#6C47FF] text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
+                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${productKind === 'fixed'
+                          ? 'bg-[#6C47FF] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
                       >
                         <Package className="w-3.5 h-3.5" />
                         <span>Produk Satuan</span>
@@ -652,11 +707,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setProductKind('topping')}
-                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                          productKind === 'topping'
-                            ? 'bg-[#6C47FF] text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
+                        className={`py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${productKind === 'topping'
+                          ? 'bg-[#6C47FF] text-white shadow-xs'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          }`}
                       >
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>Pilihan Topping</span>
@@ -677,11 +731,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                           key={u}
                           type="button"
                           onClick={() => setSalesUnit(u)}
-                          className={`py-2 rounded-xl text-xs font-bold capitalize transition-all cursor-pointer ${
-                            salesUnit === u
-                              ? 'bg-[#6C47FF] text-white'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          }`}
+                          className={`py-2 rounded-xl text-xs font-bold capitalize transition-all cursor-pointer ${salesUnit === u
+                            ? 'bg-[#6C47FF] text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
                         >
                           {u}
                         </button>
@@ -699,15 +752,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                           key={st}
                           type="button"
                           onClick={() => setStatus(st)}
-                          className={`py-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
-                            status === st
-                              ? st === 'Tersedia'
-                                ? 'bg-emerald-600 text-white'
-                                : st === 'Stok Kritis'
+                          className={`py-2 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${status === st
+                            ? st === 'Tersedia'
+                              ? 'bg-emerald-600 text-white'
+                              : st === 'Stok Kritis'
                                 ? 'bg-amber-600 text-white'
                                 : 'bg-[#6C47FF] text-white'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          }`}
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            }`}
                         >
                           {st}
                         </button>
@@ -793,9 +845,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         <span className="text-[11px] font-semibold text-slate-500">(Bahan Dasar Kuah/Porsi)</span>
                       )}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Pilih bahan baku dari Inventaris dan tentukan takaran pemakaian per porsi.
-                    </p>
+
                   </div>
 
                   {/* Tambah Bahan Baku Baru Ke Inventaris Button */}
@@ -817,25 +867,22 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <label className="block text-xs font-bold text-slate-700">
                     Pilih Bahan Baku dari Inventaris
                   </label>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={selectedIngredientToAdd}
-                      onChange={(e) => setSelectedIngredientToAdd(e.target.value)}
-                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF]"
-                    >
-                      <option value="">-- Pilih bahan baku dari daftar Inventaris --</option>
-                      {availableIngredientsForRecipe.map((ing) => (
-                        <option key={ing.id} value={ing.id}>
-                          {ing.name} ({ing.category}) — Stok: {ing.stockQuantity} {ing.unit} — Rp {formatRupiah(ing.unitPrice)} / {ing.unit}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                    <div className="flex-1 min-w-0">
+                      <IngredientSearchableDropdown
+                        items={availableIngredientsForRecipe}
+                        selectedId={selectedIngredientToAdd}
+                        onSelect={(id) => setSelectedIngredientToAdd(id)}
+                        placeholder="-- Pilih bahan baku dari daftar Inventaris --"
+                        disabled={availableIngredientsForRecipe.length === 0}
+                      />
+                    </div>
 
                     <button
                       type="button"
                       disabled={!selectedIngredientToAdd}
                       onClick={() => handleAddIngredient(selectedIngredientToAdd)}
-                      className="px-4 py-2.5 rounded-xl bg-[#6C47FF] disabled:bg-slate-200 hover:bg-[#5835E5] text-white disabled:text-slate-400 text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                      className="px-4 py-2.5 rounded-xl bg-[#6C47FF] disabled:bg-slate-200 hover:bg-[#5835E5] text-white disabled:text-slate-400 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:cursor-not-allowed w-full sm:w-auto shadow-xs"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Tambahkan</span>
@@ -873,9 +920,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         return (
                           <div
                             key={row.ingredientId}
-                            className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                              isPriceZero ? 'bg-amber-50/40' : 'hover:bg-slate-50/50'
-                            }`}
+                            className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isPriceZero ? 'bg-amber-50/40' : 'hover:bg-slate-50/50'
+                              }`}
                           >
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">
@@ -892,63 +938,66 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                             </div>
 
                             {/* Quantity & Unit Input */}
-                            <div className="flex items-center gap-2">
-                              <div className="w-24">
-                                <input
-                                  type="number"
-                                  min="0.001"
-                                  step="any"
-                                  value={row.quantity || ''}
-                                  onChange={(e) =>
-                                    handleUpdateRecipeRow(idx, 'quantity', parseFloat(e.target.value) || 0)
-                                  }
-                                  placeholder="0"
-                                  className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-center text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
-                                />
+                            <div className="flex items-center gap-2 justify-between sm:justify-end flex-wrap sm:flex-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <div className="w-20 sm:w-24">
+                                  <input
+                                    type="number"
+                                    min="0.001"
+                                    step="any"
+                                    value={row.quantity || ''}
+                                    onChange={(e) =>
+                                      handleUpdateRecipeRow(idx, 'quantity', parseFloat(e.target.value) || 0)
+                                    }
+                                    placeholder="0"
+                                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-center text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
+                                  />
+                                </div>
+
+                                {/* Unit Selector (if kg -> can choose gram/kg, if liter -> ml/liter) */}
+                                <div className="w-20 sm:w-24">
+                                  {inv?.unit === 'kg' ? (
+                                    <CustomDropdown
+                                      options={['gram', 'kg']}
+                                      value={row.unit}
+                                      onChange={(val) => handleUpdateRecipeRow(idx, 'unit', val)}
+                                      compact
+                                      className="w-full"
+                                    />
+                                  ) : inv?.unit === 'liter' || inv?.unit === 'l' ? (
+                                    <CustomDropdown
+                                      options={['ml', 'liter']}
+                                      value={row.unit}
+                                      onChange={(val) => handleUpdateRecipeRow(idx, 'unit', val)}
+                                      compact
+                                      className="w-full"
+                                    />
+                                  ) : (
+                                    <span className="block px-2.5 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl text-center">
+                                      {row.unit}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
 
-                              {/* Unit Selector (if kg -> can choose gram/kg, if liter -> ml/liter) */}
-                              <div className="w-24">
-                                {inv?.unit === 'kg' ? (
-                                  <select
-                                    value={row.unit}
-                                    onChange={(e) => handleUpdateRecipeRow(idx, 'unit', e.target.value)}
-                                    className="w-full px-2 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
-                                  >
-                                    <option value="gram">gram</option>
-                                    <option value="kg">kg</option>
-                                  </select>
-                                ) : inv?.unit === 'liter' || inv?.unit === 'l' ? (
-                                  <select
-                                    value={row.unit}
-                                    onChange={(e) => handleUpdateRecipeRow(idx, 'unit', e.target.value)}
-                                    className="w-full px-2 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
-                                  >
-                                    <option value="ml">ml</option>
-                                    <option value="liter">liter</option>
-                                  </select>
-                                ) : (
-                                  <span className="block px-2.5 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl text-center">
-                                    {row.unit}
+                              <div className="flex items-center gap-2">
+                                {/* Subtotal cost display */}
+                                <div className="min-w-[65px] sm:w-28 text-right">
+                                  <span className="block text-xs font-extrabold text-[#1C1635]">
+                                    Rp {formatRupiah(row.subtotal)}
                                   </span>
-                                )}
-                              </div>
+                                </div>
 
-                              {/* Subtotal cost display */}
-                              <div className="w-28 text-right">
-                                <span className="block text-xs font-extrabold text-[#1C1635]">
-                                  Rp {formatRupiah(row.subtotal)}
-                                </span>
+                                {/* Delete button */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveRecipeRow(idx)}
+                                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                                  title="Hapus bahan dari resep"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               </div>
-
-                              {/* Delete button */}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveRecipeRow(idx)}
-                                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
                             </div>
                           </div>
                         );
@@ -1021,18 +1070,15 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                                     Bahan Baku (Inventaris)
                                   </label>
                                   <div className="flex items-center gap-1">
-                                    <select
-                                      value={top.ingredientId || ''}
-                                      onChange={(e) => handleUpdateTopping(tIdx, { ingredientId: e.target.value })}
-                                      className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700"
-                                    >
-                                      <option value="">-- Pilih bahan baku --</option>
-                                      {inventoryIngredients.map((i) => (
-                                        <option key={i.id} value={i.id}>
-                                          {i.name} (Rp {formatRupiah(i.unitPrice)}/{i.unit})
-                                        </option>
-                                      ))}
-                                    </select>
+                                    <div className="flex-1 min-w-0">
+                                      <IngredientSearchableDropdown
+                                        items={inventoryIngredients}
+                                        selectedId={top.ingredientId || ''}
+                                        onSelect={(id) => handleUpdateTopping(tIdx, { ingredientId: id })}
+                                        placeholder="-- Pilih bahan baku --"
+                                        compact
+                                      />
+                                    </div>
                                     <button
                                       type="button"
                                       title="Tambah bahan baru ke inventaris"
@@ -1041,7 +1087,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                                         setActiveToppingIndexForNewIng(tIdx);
                                         setIsAddIngredientModalOpen(true);
                                       }}
-                                      className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs"
+                                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs cursor-pointer shrink-0"
                                     >
                                       <Plus className="w-3.5 h-3.5" />
                                     </button>
@@ -1281,9 +1327,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         value={formatRupiah(sellingPriceOffline)}
                         onChange={(e) => setSellingPriceOfflineStr(e.target.value)}
                         placeholder="0"
-                        className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] ${
-                          validationErrors.price ? 'border-red-400 bg-red-50/20' : 'border-slate-200 bg-white'
-                        }`}
+                        className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] ${validationErrors.price ? 'border-red-400 bg-red-50/20' : 'border-slate-200 bg-white'
+                          }`}
                       />
                     </div>
                     {validationErrors.price && (
@@ -1316,21 +1361,19 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
                 {/* Perbandingan Harga Jual vs HPP & Margin Card */}
                 <div
-                  className={`rounded-2xl p-5 border shadow-xs transition-all ${
-                    sellingPriceOffline > 0 && grossProfit < 0
-                      ? 'bg-red-50/80 border-red-200 text-red-950'
-                      : 'bg-white border-slate-200/80'
-                  }`}
+                  className={`rounded-2xl p-5 border shadow-xs transition-all ${sellingPriceOffline > 0 && grossProfit < 0
+                    ? 'bg-red-50/80 border-red-200 text-red-950'
+                    : 'bg-white border-slate-200/80'
+                    }`}
                 >
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <span className="text-xs font-bold text-slate-600">Analisis Keuntungan Kotor</span>
                     {sellingPriceOffline > 0 && totalHpp > 0 && (
                       <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${
-                          grossProfit >= 0
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-red-100 text-red-800 animate-pulse'
-                        }`}
+                        className={`px-2.5 py-1 rounded-full text-xs font-extrabold ${grossProfit >= 0
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-red-100 text-red-800 animate-pulse'
+                          }`}
                       >
                         {grossProfit >= 0 ? `Margin: ${grossMarginPct}%` : 'Rugi / Margin Negatif'}
                       </span>
@@ -1355,9 +1398,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     <div>
                       <span className="text-[11px] text-slate-400 font-medium block">Laba Kotor</span>
                       <span
-                        className={`text-sm font-extrabold ${
-                          grossProfit >= 0 ? 'text-emerald-600' : 'text-red-600'
-                        }`}
+                        className={`text-sm font-extrabold ${grossProfit >= 0 ? 'text-emerald-600' : 'text-red-600'
+                          }`}
                       >
                         {grossProfit >= 0 ? '+' : ''}Rp {formatRupiah(grossProfit)}
                       </span>
@@ -1369,10 +1411,10 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         {sellingPriceOffline <= 0
                           ? 'Belum diisi'
                           : grossProfit < 0
-                          ? 'Harga Di Bawah HPP'
-                          : grossMarginPct >= 50
-                          ? 'Sangat Sehat (>=50%)'
-                          : 'Cukup (<50%)'}
+                            ? 'Harga Di Bawah HPP'
+                            : grossMarginPct >= 50
+                              ? 'Sangat Sehat (>=50%)'
+                              : 'Cukup (<50%)'}
                       </span>
                     </div>
                   </div>
@@ -1407,11 +1449,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
           {/* ================================================================ */}
           <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-white border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
             {/* Inline validation status info */}
-            <div>
+            <div className="min-w-0">
               {!isValid ? (
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-700">
                   <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span>
+                  <span className="truncate">
                     {validationErrors.name ||
                       validationErrors.recipe ||
                       validationErrors.recipeQty ||
@@ -1425,17 +1467,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
               ) : (
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Data produk dan komposisi resep sudah valid.</span>
+                  <span className="truncate">Data produk dan komposisi resep sudah valid.</span>
                 </div>
               )}
             </div>
 
             {/* Buttons: Batal & Simpan Produk */}
-            <div className="flex items-center gap-2 justify-end">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all cursor-pointer text-center"
               >
                 Batal
               </button>
@@ -1444,14 +1486,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 type="button"
                 disabled={!isValid}
                 onClick={handleSave}
-                className={`px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-2 ${
-                  isValid
-                    ? 'bg-[#6C47FF] hover:bg-[#5835E5] text-white shadow-[#6C47FF]/25 cursor-pointer'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
+                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 ${isValid
+                  ? 'bg-[#6C47FF] hover:bg-[#5835E5] text-white shadow-[#6C47FF]/25 cursor-pointer'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Simpan Produk</span>
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span className="truncate">Simpan Produk</span>
               </button>
             </div>
           </div>

@@ -144,7 +144,7 @@ export const IngredientDetailModal: React.FC<IngredientDetailModalProps> = ({
                 )}
               </div>
               <p className="text-xs text-slate-500 mt-1 flex items-center gap-2">
-                <span>Kategori: <strong className="text-slate-700">{ingredient.category}</strong></span>
+                <span>Jenis: <strong className="text-slate-700">Bahan Baku</strong></span>
                 <span>•</span>
                 <span>ID: {ingredient.id}</span>
                 <span>•</span>
