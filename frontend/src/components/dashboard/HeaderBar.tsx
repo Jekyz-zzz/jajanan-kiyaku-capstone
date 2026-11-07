@@ -1,7 +1,7 @@
-import React from 'react';
-import { BarChart3, Download, Store } from 'lucide-react';
-import { useOutletStore } from '../../hooks/useOutletStore';
-import { CustomDropdown } from '../common/CustomDropdown';
+import React from "react";
+import { BarChart3, Download, Store } from "lucide-react";
+import { useOutletStore } from "../../hooks/useOutletStore";
+import { CustomDropdown } from "../common/CustomDropdown";
 
 export interface HeaderBarProps {
   onOpenMarginAnalysis: () => void;
@@ -21,16 +21,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1C1635] font-['Plus_Jakarta_Sans']">
           Dashboard
         </h1>
-        <div className="w-48 sm:w-52">
-          <CustomDropdown
-            value={activeOutletId}
-            onChange={setActiveOutlet}
-            options={outletOptions}
-            compact
-            icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
-            className="w-full text-xs"
-          />
-        </div>
       </div>
 
       {/* Right: Action Buttons (Rekapitulasi Kas & Ekspor Laporan) */}
