@@ -25,14 +25,25 @@ import {
   ProductTopping,
   RecipeIngredient,
   DEFAULT_PRODUCT_CATEGORIES,
+  MASTER_INGREDIENTS,
 } from '../../data/productHppData';
-import { inventoryStore, UnifiedIngredientItem } from '../../data/inventoryStore';
-import { calculateUsageCost } from '../../data/productStore';
 import { compressImageFile } from '../../utils/imageCompressor';
-import { IngredientFormModal } from '../inventaris/IngredientFormModal';
-import { IngredientSearchableDropdown } from './IngredientSearchableDropdown';
 import { CustomDropdown } from '../common/CustomDropdown';
 import { useProductCategories } from '../../hooks/useProductCategories';
+
+const COMMON_UNITS = [
+  'gram',
+  'kg',
+  'ml',
+  'liter',
+  'pcs',
+  'lembar',
+  'butir',
+  'porsi',
+  'bungkus',
+  'sachet',
+  'pack',
+];
 
 interface ProductFormModalProps {
   isOpen: boolean;
@@ -57,24 +68,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // Active section tab
   const [activeTab, setActiveTab] = useState<TabSection>(1);
 
-  // Live ingredients & processed materials list from inventoryStore
-  const [inventoryIngredients, setInventoryIngredients] = useState<UnifiedIngredientItem[]>(() =>
-    inventoryStore.getAllUnifiedIngredients()
-  );
-
-  // Subscribe to inventory changes so new ingredients or price updates are reactive
-  useEffect(() => {
-    const unsub = inventoryStore.subscribe(() => {
-      setInventoryIngredients(inventoryStore.getAllUnifiedIngredients());
-    });
-    return unsub;
-  }, []);
-
-  // Quick modal to add new ingredient directly into Inventaris without losing product form state
-  const [isAddIngredientModalOpen, setIsAddIngredientModalOpen] = useState(false);
-  const [targetForNewIngredient, setTargetForNewIngredient] = useState<'recipe' | 'topping'>('recipe');
-  const [activeToppingIndexForNewIng, setActiveToppingIndexForNewIng] = useState<number | null>(null);
-
   // ==========================================================================
   // 1. INFORMASI PRODUK
   // ==========================================================================
@@ -90,13 +83,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // ==========================================================================
   // 2. BAHAN BAKU & KOMPOSISI
   // ==========================================================================
-  // Recipe ingredients (mandatory >= 1 for both fixed and base portion of topping)
   const [recipe, setRecipe] = useState<RecipeIngredient[]>([]);
-
-  // Selected ingredient ID in dropdown to add
-  const [selectedIngredientToAdd, setSelectedIngredientToAdd] = useState<string>('');
-
-  // Topping list (specifically for productKind === 'topping')
   const [toppings, setToppings] = useState<ProductTopping[]>([]);
 
   // ==========================================================================
@@ -130,7 +117,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab(1);
-      setSelectedIngredientToAdd('');
 
       if (productToEdit) {
         setName(productToEdit.name);
@@ -139,39 +125,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setSalesUnit(productToEdit.salesUnit || 'porsi');
         setStatus(productToEdit.status || 'Tersedia');
         setPhotoDataUrl(productToEdit.imageUrl || '');
-
-        // Rehydrate recipe with live ingredient prices
-        const freshIngredients = inventoryStore.getIngredients();
-        const rehydratedRecipe = (productToEdit.recipe || []).map((rec) => {
-          const inv = freshIngredients.find((i) => i.id === rec.ingredientId);
-          const costPerUnit = inv ? inv.unitPrice : rec.costPerUnit;
-          const invUnit = inv ? inv.unit : rec.unit;
-          const subtotal = Math.round(calculateUsageCost(costPerUnit, invUnit, rec.quantity, rec.unit));
-          return {
-            ...rec,
-            name: inv ? inv.name : rec.name,
-            costPerUnit,
-            subtotal,
-          };
-        });
-        setRecipe(rehydratedRecipe);
-
-        // Rehydrate toppings
-        const rehydratedToppings = (productToEdit.toppings || []).map((top) => {
-          if (!top.ingredientId) return top;
-          const inv = freshIngredients.find((i) => i.id === top.ingredientId);
-          const unitPrice = inv ? inv.unitPrice : 0;
-          const invUnit = inv ? inv.unit : (top.ingredientUnit || 'pcs');
-          const dosage = top.quantity || 1;
-          const dosageUnit = top.ingredientUnit || invUnit;
-          const hpp = Math.round(calculateUsageCost(unitPrice, invUnit, dosage, dosageUnit));
-          return {
-            ...top,
-            ingredientName: inv ? inv.name : top.ingredientName,
-            hpp: hpp > 0 ? hpp : top.hpp,
-          };
-        });
-        setToppings(rehydratedToppings);
+        setRecipe(productToEdit.recipe || []);
+        setToppings(productToEdit.toppings || []);
 
         setPackagingCostStr(String(productToEdit.packagingCost || 0));
         setOperationalCostStr(String(productToEdit.operationalCost || 0));
@@ -190,57 +145,36 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setSellingPriceOfflineStr(String(initialDraft.sellingPriceOffline || 0));
         setSellingPriceOnlineStr(String(initialDraft.sellingPriceOnline || 0));
 
-        // Auto-match ingredients from inventory based on product name
-        const freshIngredients = inventoryStore.getIngredients();
+        // Auto-match ingredients from MASTER_INGREDIENTS based on product name
         const autoRecipe: RecipeIngredient[] = [];
         const lowerName = (initialDraft.name || '').toLowerCase();
 
-        freshIngredients.forEach((ing) => {
+        MASTER_INGREDIENTS.forEach((ing) => {
           const ingLower = ing.name.toLowerCase();
           if (
-            (lowerName.includes('dimsum') && (ingLower.includes('dimsum') || ingLower.includes('keju') || ingLower.includes('saus'))) ||
+            (lowerName.includes('dimsum') && (ingLower.includes('dimsum') || ingLower.includes('keju') || ingLower.includes('ayam'))) ||
             (lowerName.includes('udang') && (ingLower.includes('udang') || ingLower.includes('keju') || ingLower.includes('tepung'))) ||
-            (lowerName.includes('takoyaki') && (ingLower.includes('takoyaki') || ingLower.includes('udang') || ingLower.includes('saus'))) ||
-            (lowerName.includes('matcha') && (ingLower.includes('matcha') || ingLower.includes('susu') || ingLower.includes('cup'))) ||
-            (lowerName.includes('cokelat') && (ingLower.includes('cokelat') || ingLower.includes('susu') || ingLower.includes('cup'))) ||
-            (lowerName.includes('cireng') && (ingLower.includes('tepung') || ingLower.includes('minyak') || ingLower.includes('bumbu')))
+            (lowerName.includes('takoyaki') && (ingLower.includes('takoyaki') || ingLower.includes('udang') || ingLower.includes('tepung'))) ||
+            (lowerName.includes('matcha') && ingLower.includes('matcha')) ||
+            (lowerName.includes('cokelat') && ingLower.includes('cokelat')) ||
+            (lowerName.includes('seblak') && (ingLower.includes('kerupuk') || ingLower.includes('makaroni') || ingLower.includes('sosis')))
           ) {
-            let defaultQty = 1;
-            let defaultUnit = ing.unit;
-            if (ing.unit === 'kg') {
-              defaultQty = 50;
-              defaultUnit = 'gram';
-            } else if (ing.unit === 'liter' || ing.unit === 'l') {
-              defaultQty = 50;
-              defaultUnit = 'ml';
-            }
-            const subtotal = Math.round(calculateUsageCost(ing.unitPrice, ing.unit, defaultQty, defaultUnit));
+            const costPerUnit = ing.unit === 'kg' ? Math.round(ing.unitPrice / 1000) : ing.unitPrice;
+            const unit = ing.unit === 'kg' ? 'gram' : ing.unit;
+            const qty = unit === 'gram' ? 50 : 1;
             autoRecipe.push({
-              ingredientId: ing.id,
+              ingredientId: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               name: ing.name,
-              quantity: defaultQty,
-              unit: defaultUnit,
-              costPerUnit: ing.unitPrice,
-              subtotal,
+              quantity: qty,
+              unit,
+              costPerUnit,
+              subtotal: Math.round(qty * costPerUnit),
             });
           }
         });
 
-        // If no keyword match found, attach the first ingredient from inventory so recipe isn't empty
-        if (autoRecipe.length === 0 && freshIngredients.length > 0) {
-          const first = freshIngredients[0];
-          autoRecipe.push({
-            ingredientId: first.id,
-            name: first.name,
-            quantity: first.unit === 'kg' ? 50 : 1,
-            unit: first.unit === 'kg' ? 'gram' : first.unit,
-            costPerUnit: first.unitPrice,
-            subtotal: Math.round(calculateUsageCost(first.unitPrice, first.unit, first.unit === 'kg' ? 50 : 1, first.unit === 'kg' ? 'gram' : first.unit)),
-          });
-        }
-
         setRecipe(autoRecipe);
-        setToppings([]);
+        setToppings(initialDraft.toppings || []);
       } else {
         // Fresh blank product
         setName('');
@@ -268,66 +202,61 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   };
 
   // ==========================================================================
-  // RECIPE INGREDIENT ACTIONS
+  // RECIPE INGREDIENT ACTIONS (SELF-CONTAINED COMPOSITION)
   // ==========================================================================
-  const availableIngredientsForRecipe = useMemo(() => {
-    const usedIds = new Set(recipe.map((r) => r.ingredientId));
-    return inventoryIngredients.filter((ing) => !usedIds.has(ing.id));
-  }, [inventoryIngredients, recipe]);
-
-  const handleAddIngredient = (ingredientId: string) => {
-    const inv = inventoryIngredients.find((i) => i.id === ingredientId);
-    if (!inv) return;
-
-    // Default quantity and usage unit based on inventory unit
-    let defaultQty = 1;
-    let defaultUnit = inv.unit;
-
-    if (inv.unit === 'kg') {
-      defaultQty = 50;
-      defaultUnit = 'gram';
-    } else if (inv.unit === 'liter' || inv.unit === 'l') {
-      defaultQty = 50;
-      defaultUnit = 'ml';
-    }
-
-    const subtotal = Math.round(calculateUsageCost(inv.unitPrice, inv.unit, defaultQty, defaultUnit));
-
-    const newRecipeItem: RecipeIngredient = {
-      ingredientId: inv.id,
-      name: inv.name,
-      quantity: defaultQty,
-      unit: defaultUnit,
-      costPerUnit: inv.unitPrice,
-      subtotal,
+  const handleAddRecipeRow = (initialData?: Partial<RecipeIngredient>) => {
+    const newId = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const newRow: RecipeIngredient = {
+      ingredientId: newId,
+      name: initialData?.name || '',
+      quantity: initialData?.quantity || 1,
+      unit: initialData?.unit || 'gram',
+      costPerUnit: initialData?.costPerUnit || 0,
+      subtotal: initialData?.subtotal || 0,
     };
-
-    setRecipe((prev) => [...prev, newRecipeItem]);
-    setSelectedIngredientToAdd('');
+    setRecipe((prev) => [...prev, newRow]);
   };
 
   const handleUpdateRecipeRow = (
     index: number,
-    field: 'quantity' | 'unit',
-    val: number | string
+    field: keyof RecipeIngredient,
+    val: any
   ) => {
     setRecipe((prev) => {
       const updated = [...prev];
       const current = { ...updated[index] };
-      const inv = inventoryIngredients.find((i) => i.id === current.ingredientId);
-      const invUnitPrice = inv ? inv.unitPrice : current.costPerUnit;
-      const invUnit = inv ? inv.unit : current.unit;
 
-      if (field === 'quantity') {
-        const qty = typeof val === 'number' ? Math.max(0, val) : parseFloat(val) || 0;
-        current.quantity = qty;
+      if (field === 'name') {
+        current.name = String(val);
+        // If matched with master preset and cost is 0, auto-fill unit & costPerUnit
+        const found = MASTER_INGREDIENTS.find(
+          (m) => m.name.toLowerCase() === String(val).toLowerCase().trim()
+        );
+        if (found && current.costPerUnit === 0) {
+          if (found.unit === 'kg') {
+            current.unit = 'gram';
+            current.costPerUnit = Math.round(found.unitPrice / 1000);
+          } else if (found.unit === 'liter' || found.unit === 'l') {
+            current.unit = 'ml';
+            current.costPerUnit = Math.round(found.unitPrice / 1000);
+          } else {
+            current.unit = found.unit;
+            current.costPerUnit = found.unitPrice;
+          }
+        }
+      } else if (field === 'quantity') {
+        current.quantity = typeof val === 'number' ? Math.max(0, val) : parseFloat(val) || 0;
       } else if (field === 'unit') {
         current.unit = String(val);
+      } else if (field === 'costPerUnit') {
+        current.costPerUnit = typeof val === 'number' ? Math.max(0, val) : parseFloat(val) || 0;
+      } else if (field === 'subtotal') {
+        current.subtotal = typeof val === 'number' ? Math.max(0, val) : parseFloat(val) || 0;
       }
 
-      current.subtotal = Math.round(
-        calculateUsageCost(invUnitPrice, invUnit, current.quantity, current.unit)
-      );
+      if (field !== 'subtotal') {
+        current.subtotal = Math.round(current.quantity * current.costPerUnit);
+      }
 
       updated[index] = current;
       return updated;
@@ -342,7 +271,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // TOPPING ACTIONS (For productKind === 'topping')
   // ==========================================================================
   const handleAddTopping = () => {
-    const newTopId = `top-${Date.now()}`;
+    const newTopId = `top-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newTop: ProductTopping = {
       id: newTopId,
       name: '',
@@ -350,10 +279,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       hpp: 0,
       sellingPrice: 0,
       isActive: true,
-      ingredientId: '',
-      ingredientName: '',
-      quantity: 1,
-      ingredientUnit: 'pcs',
     };
     setToppings((prev) => [...prev, newTop]);
   };
@@ -361,20 +286,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const handleUpdateTopping = (index: number, updates: Partial<ProductTopping>) => {
     setToppings((prev) => {
       const copy = [...prev];
-      const item = { ...copy[index], ...updates };
-
-      // If ingredient changed or quantity changed, recalculate HPP
-      if (item.ingredientId) {
-        const inv = inventoryIngredients.find((i) => i.id === item.ingredientId);
-        if (inv) {
-          item.ingredientName = inv.name;
-          const unit = item.ingredientUnit || inv.unit;
-          const qty = item.quantity || 1;
-          item.hpp = Math.round(calculateUsageCost(inv.unitPrice, inv.unit, qty, unit));
-        }
-      }
-
-      copy[index] = item;
+      copy[index] = { ...copy[index], ...updates };
       return copy;
     });
   };
@@ -387,7 +299,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // HPP & MARGIN CALCULATIONS
   // ==========================================================================
   const rawIngredientsCost = useMemo(() => {
-    return recipe.reduce((sum, item) => sum + item.subtotal, 0);
+    return recipe.reduce((sum, item) => sum + (item.subtotal || 0), 0);
+  }, [recipe]);
+
+  const unpricedIngredients = useMemo(() => {
+    return recipe
+      .filter((row) => (row.costPerUnit || 0) <= 0 && row.name.trim() !== '')
+      .map((row) => row.name);
   }, [recipe]);
 
   const packagingCost = parseNum(packagingCostStr);
@@ -404,30 +322,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       ? Math.round(((grossProfit / sellingPriceOffline) * 100) * 10) / 10
       : 0;
 
-  // Validation: Check for ingredients with Rp0 in inventory
-  const unpricedIngredients = useMemo(() => {
-    const list: string[] = [];
-    recipe.forEach((rec) => {
-      const inv = inventoryIngredients.find((i) => i.id === rec.ingredientId);
-      if (!inv || inv.unitPrice <= 0) {
-        list.push(rec.name);
-      }
-    });
-
-    if (productKind === 'topping') {
-      toppings.forEach((top) => {
-        if (top.isActive && top.ingredientId) {
-          const inv = inventoryIngredients.find((i) => i.id === top.ingredientId);
-          if (!inv || inv.unitPrice <= 0) {
-            list.push(`Topping: ${top.name || inv?.name || 'Tanpa Nama'}`);
-          }
-        }
-      });
-    }
-
-    return Array.from(new Set(list));
-  }, [recipe, toppings, productKind, inventoryIngredients]);
-
   // Overall Form Validation
   const validationErrors = useMemo(() => {
     const errs: Record<string, string> = {};
@@ -436,43 +330,39 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       errs.name = 'Nama produk wajib diisi';
     }
 
-    // Recipe is strictly mandatory: at least 1 ingredient
-    if (recipe.length === 0) {
-      errs.recipe = 'Wajib menambahkan minimal 1 bahan baku dari Inventaris';
+    if (productKind === 'fixed') {
+      if (recipe.length === 0) {
+        errs.recipe = 'Wajib menambahkan minimal 1 bahan komposisi';
+      } else {
+        const hasEmptyName = recipe.some((r) => !r.name.trim());
+        const hasZeroQty = recipe.some((r) => r.quantity <= 0);
+        if (hasEmptyName) {
+          errs.recipe = 'Nama bahan baku tidak boleh kosong';
+        } else if (hasZeroQty) {
+          errs.recipeQty = 'Jumlah pemakaian bahan harus lebih dari 0';
+        }
+      }
+
+      if (sellingPriceOffline <= 0) {
+        errs.price = 'Harga jual wajib diisi lebih dari Rp0';
+      }
     }
 
-    // Every recipe ingredient must have quantity > 0
-    const hasZeroQty = recipe.some((r) => r.quantity <= 0);
-    if (hasZeroQty) {
-      errs.recipeQty = 'Jumlah pemakaian bahan baku harus lebih dari 0';
-    }
-
-    // All ingredients must have valid price in inventory
-    if (unpricedIngredients.length > 0) {
-      errs.unpriced = `Harga belum diset di Inventaris untuk: ${unpricedIngredients.join(', ')}`;
-    }
-
-    // Selling price must be > 0 (for fixed product)
-    if (productKind === 'fixed' && sellingPriceOffline <= 0) {
-      errs.price = 'Harga jual wajib diisi lebih dari Rp0';
-    }
-
-    // For topping product:
     if (productKind === 'topping') {
       if (toppings.length === 0) {
         errs.toppings = 'Wajib menambahkan minimal 1 pilihan topping';
       } else {
         const invalidTopping = toppings.some(
-          (t) => t.isActive && (!t.ingredientId || !t.name.trim() || t.sellingPrice <= 0 || t.hpp <= 0)
+          (t) => t.isActive && (!t.name.trim() || t.sellingPrice <= 0)
         );
         if (invalidTopping) {
-          errs.toppingsDetail = 'Setiap pilihan topping aktif wajib memilih bahan, memiliki nama, dan harga > Rp0';
+          errs.toppingsDetail = 'Setiap pilihan topping aktif wajib memiliki nama dan harga jual > Rp0';
         }
       }
     }
 
     return errs;
-  }, [name, recipe, unpricedIngredients, productKind, sellingPriceOffline, toppings]);
+  }, [name, recipe, toppings, productKind, sellingPriceOffline]);
 
   const isValid = Object.keys(validationErrors).length === 0;
 
@@ -845,164 +735,173 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         <span className="text-[11px] font-semibold text-slate-500">(Bahan Dasar Kuah/Porsi)</span>
                       )}
                     </h3>
-
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Masukkan bahan penyusun, takaran pemakaian, dan harga bahan untuk menghitung HPP otomatis.
+                    </p>
                   </div>
 
-                  {/* Tambah Bahan Baku Baru Ke Inventaris Button */}
+                  {/* Tambah Komposisi Bahan Button */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setTargetForNewIngredient('recipe');
-                      setIsAddIngredientModalOpen(true);
-                    }}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-[#6C47FF] text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 border border-indigo-100 cursor-pointer"
+                    onClick={() => handleAddRecipeRow()}
+                    className="px-4 py-2.5 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 shadow-xs cursor-pointer w-full sm:w-auto"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Tambah Bahan ke Inventaris</span>
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah Bahan</span>
                   </button>
                 </div>
 
-                {/* Selector Input: Choose ingredient from Inventaris */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-3">
-                  <label className="block text-xs font-bold text-slate-700">
-                    Pilih Bahan Baku dari Inventaris
-                  </label>
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                    <div className="flex-1 min-w-0">
-                      <IngredientSearchableDropdown
-                        items={availableIngredientsForRecipe}
-                        selectedId={selectedIngredientToAdd}
-                        onSelect={(id) => setSelectedIngredientToAdd(id)}
-                        placeholder="-- Pilih bahan baku dari daftar Inventaris --"
-                        disabled={availableIngredientsForRecipe.length === 0}
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={!selectedIngredientToAdd}
-                      onClick={() => handleAddIngredient(selectedIngredientToAdd)}
-                      className="px-4 py-2.5 rounded-xl bg-[#6C47FF] disabled:bg-slate-200 hover:bg-[#5835E5] text-white disabled:text-slate-400 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:cursor-not-allowed w-full sm:w-auto shadow-xs"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Tambahkan</span>
-                    </button>
-                  </div>
-
-                  {availableIngredientsForRecipe.length === 0 && (
-                    <p className="text-[11px] text-slate-400 italic">
-                      Semua bahan baku di Inventaris sudah dimasukkan ke resep ini.
-                    </p>
-                  )}
-                </div>
-
-                {/* Validation alert if no ingredients */}
+                {/* Validation alert if error */}
                 {validationErrors.recipe && (
                   <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
                     <span>{validationErrors.recipe}</span>
                   </div>
                 )}
+                {validationErrors.recipeQty && (
+                  <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                    <span>{validationErrors.recipeQty}</span>
+                  </div>
+                )}
 
                 {/* Table / List of Recipe Ingredients */}
-                {recipe.length > 0 && (
+                {recipe.length > 0 ? (
                   <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
                     <div className="px-4 py-3 bg-slate-50/80 border-b border-slate-200/60 flex items-center justify-between text-xs font-bold text-slate-600">
-                      <span>Daftar Bahan Baku Digunakan ({recipe.length})</span>
+                      <span>Daftar Bahan Digunakan ({recipe.length})</span>
                       <span>Subtotal: Rp {formatRupiah(rawIngredientsCost)}</span>
                     </div>
 
                     <div className="divide-y divide-slate-100">
-                      {recipe.map((row, idx) => {
-                        const inv = inventoryIngredients.find((i) => i.id === row.ingredientId);
-                        const isPriceZero = !inv || inv.unitPrice <= 0;
+                      {recipe.map((row, idx) => (
+                        <div
+                          key={row.ingredientId || idx}
+                          className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50"
+                        >
+                          {/* Nama Bahan */}
+                          <div className="flex-1 min-w-0">
+                            <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                              Nama Bahan
+                            </label>
+                            <input
+                              type="text"
+                              list="common-ingredients-list"
+                              value={row.name}
+                              onChange={(e) => handleUpdateRecipeRow(idx, 'name', e.target.value)}
+                              placeholder="Ketik nama bahan (cth: Daging Ayam, Keju)..."
+                              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
+                            />
+                          </div>
 
-                        return (
-                          <div
-                            key={row.ingredientId}
-                            className={`p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${isPriceZero ? 'bg-amber-50/40' : 'hover:bg-slate-50/50'
-                              }`}
-                          >
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-xs text-[#1C1635] truncate">{row.name}</span>
-                                {isPriceZero && (
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">
-                                    Harga Rp0
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-[11px] text-slate-400 mt-0.5">
-                                Harga Inventaris: Rp {formatRupiah(inv?.unitPrice || 0)} / {inv?.unit || 'unit'}
-                              </p>
+                          {/* Controls: Takaran, Satuan, Harga per Satuan, Subtotal, Hapus */}
+                          <div className="flex items-center gap-2 justify-between sm:justify-end flex-wrap sm:flex-nowrap">
+                            {/* Takaran / Jumlah */}
+                            <div>
+                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                Jumlah
+                              </label>
+                              <input
+                                type="number"
+                                min="0.001"
+                                step="any"
+                                value={row.quantity || ''}
+                                onChange={(e) =>
+                                  handleUpdateRecipeRow(idx, 'quantity', parseFloat(e.target.value) || 0)
+                                }
+                                placeholder="0"
+                                className="w-20 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-center text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
+                              />
                             </div>
 
-                            {/* Quantity & Unit Input */}
-                            <div className="flex items-center gap-2 justify-between sm:justify-end flex-wrap sm:flex-nowrap">
-                              <div className="flex items-center gap-1.5">
-                                <div className="w-20 sm:w-24">
-                                  <input
-                                    type="number"
-                                    min="0.001"
-                                    step="any"
-                                    value={row.quantity || ''}
-                                    onChange={(e) =>
-                                      handleUpdateRecipeRow(idx, 'quantity', parseFloat(e.target.value) || 0)
-                                    }
-                                    placeholder="0"
-                                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-center text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
-                                  />
-                                </div>
-
-                                {/* Unit Selector (if kg -> can choose gram/kg, if liter -> ml/liter) */}
-                                <div className="w-20 sm:w-24">
-                                  {inv?.unit === 'kg' ? (
-                                    <CustomDropdown
-                                      options={['gram', 'kg']}
-                                      value={row.unit}
-                                      onChange={(val) => handleUpdateRecipeRow(idx, 'unit', val)}
-                                      compact
-                                      className="w-full"
-                                    />
-                                  ) : inv?.unit === 'liter' || inv?.unit === 'l' ? (
-                                    <CustomDropdown
-                                      options={['ml', 'liter']}
-                                      value={row.unit}
-                                      onChange={(val) => handleUpdateRecipeRow(idx, 'unit', val)}
-                                      compact
-                                      className="w-full"
-                                    />
-                                  ) : (
-                                    <span className="block px-2.5 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 rounded-xl text-center">
-                                      {row.unit}
-                                    </span>
-                                  )}
-                                </div>
+                            {/* Satuan */}
+                            <div>
+                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                Satuan
+                              </label>
+                              <div className="w-24">
+                                <CustomDropdown
+                                  options={COMMON_UNITS}
+                                  value={row.unit}
+                                  onChange={(val) => handleUpdateRecipeRow(idx, 'unit', val)}
+                                  compact
+                                  className="w-full"
+                                />
                               </div>
+                            </div>
 
-                              <div className="flex items-center gap-2">
-                                {/* Subtotal cost display */}
-                                <div className="min-w-[65px] sm:w-28 text-right">
-                                  <span className="block text-xs font-extrabold text-[#1C1635]">
-                                    Rp {formatRupiah(row.subtotal)}
-                                  </span>
-                                </div>
+                            {/* Harga Satuan */}
+                            <div>
+                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                Biaya Satuan (Rp)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                value={row.costPerUnit || ''}
+                                onChange={(e) =>
+                                  handleUpdateRecipeRow(idx, 'costPerUnit', parseFloat(e.target.value) || 0)
+                                }
+                                placeholder="0"
+                                className="w-28 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-right text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
+                              />
+                            </div>
 
-                                {/* Delete button */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveRecipeRow(idx)}
-                                  className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all cursor-pointer shrink-0"
-                                  title="Hapus bahan dari resep"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
+                            {/* Subtotal */}
+                            <div className="min-w-[85px] sm:w-28 text-right">
+                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                Subtotal
+                              </label>
+                              <span className="block py-2 text-xs font-extrabold text-[#1C1635]">
+                                Rp {formatRupiah(row.subtotal)}
+                              </span>
+                            </div>
+
+                            {/* Delete button */}
+                            <div className="pt-4">
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveRecipeRow(idx)}
+                                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                                title="Hapus bahan dari komposisi"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
                             </div>
                           </div>
-                        );
-                      })}
+                        </div>
+                      ))}
                     </div>
+
+                    <div className="p-3 bg-slate-50/50 border-t border-slate-100 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleAddRecipeRow()}
+                        className="text-xs font-bold text-[#6C47FF] hover:text-[#5835E5] flex items-center gap-1 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah Komposisi Bahan Lain</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="bg-white rounded-2xl p-8 border border-slate-200/80 text-center space-y-3">
+                    <UtensilsCrossed className="w-8 h-8 text-slate-300 mx-auto" />
+                    <div>
+                      <p className="text-xs font-bold text-slate-700">Belum ada bahan komposisi</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Klik tombol Tambah Bahan untuk memasukkan bahan penyusun produk dan takarannya.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleAddRecipeRow()}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Bahan</span>
+                    </button>
                   </div>
                 )}
 
@@ -1018,7 +917,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                           <span>Daftar Pilihan Topping</span>
                         </h4>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          Setiap topping harus terhubung ke bahan baku di Inventaris dan memiliki harga jual.
+                          Masukkan pilihan topping, estimasi biaya modal (HPP), dan harga jual masing-masing.
                         </p>
                       </div>
 
@@ -1041,126 +940,106 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
                     {toppings.length > 0 && (
                       <div className="space-y-3">
-                        {toppings.map((top, tIdx) => {
-                          const topInv = inventoryIngredients.find((i) => i.id === top.ingredientId);
-
-                          return (
-                            <div
-                              key={top.id}
-                              className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs space-y-3"
-                            >
-                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
-                                {/* Nama Topping */}
-                                <div className="sm:col-span-3">
-                                  <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                    Nama Topping
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={top.name}
-                                    onChange={(e) => handleUpdateTopping(tIdx, { name: e.target.value })}
-                                    placeholder="Contoh: Sosis, Kerupuk"
-                                    className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold"
-                                  />
-                                </div>
-
-                                {/* Link Bahan Baku Inventaris */}
-                                <div className="sm:col-span-4">
-                                  <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                    Bahan Baku (Inventaris)
-                                  </label>
-                                  <div className="flex items-center gap-1">
-                                    <div className="flex-1 min-w-0">
-                                      <IngredientSearchableDropdown
-                                        items={inventoryIngredients}
-                                        selectedId={top.ingredientId || ''}
-                                        onSelect={(id) => handleUpdateTopping(tIdx, { ingredientId: id })}
-                                        placeholder="-- Pilih bahan baku --"
-                                        compact
-                                      />
-                                    </div>
-                                    <button
-                                      type="button"
-                                      title="Tambah bahan baru ke inventaris"
-                                      onClick={() => {
-                                        setTargetForNewIngredient('topping');
-                                        setActiveToppingIndexForNewIng(tIdx);
-                                        setIsAddIngredientModalOpen(true);
-                                      }}
-                                      className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs cursor-pointer shrink-0"
-                                    >
-                                      <Plus className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-                                </div>
-
-                                {/* Takaran */}
-                                <div className="sm:col-span-2">
-                                  <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                    Takaran ({top.ingredientUnit || topInv?.unit || 'unit'})
-                                  </label>
-                                  <input
-                                    type="number"
-                                    min="0.1"
-                                    step="any"
-                                    value={top.quantity || 1}
-                                    onChange={(e) =>
-                                      handleUpdateTopping(tIdx, { quantity: parseFloat(e.target.value) || 0 })
-                                    }
-                                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-center"
-                                  />
-                                </div>
-
-                                {/* Harga Jual Topping */}
-                                <div className="sm:col-span-2">
-                                  <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                    Harga Jual (Rp)
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={formatRupiah(top.sellingPrice)}
-                                    onChange={(e) =>
-                                      handleUpdateTopping(tIdx, { sellingPrice: parseNum(e.target.value) })
-                                    }
-                                    className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-right text-[#1C1635]"
-                                  />
-                                </div>
-
-                                {/* Delete */}
-                                <div className="sm:col-span-1 flex justify-end">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoveTopping(tIdx)}
-                                    className="p-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+                        {toppings.map((top, tIdx) => (
+                          <div
+                            key={top.id}
+                            className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs space-y-3"
+                          >
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+                              {/* Nama Topping */}
+                              <div className="sm:col-span-4">
+                                <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                  Nama Topping
+                                </label>
+                                <input
+                                  type="text"
+                                  value={top.name}
+                                  onChange={(e) => handleUpdateTopping(tIdx, { name: e.target.value })}
+                                  placeholder="Contoh: Sosis, Kerupuk, Bakso"
+                                  className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold"
+                                />
                               </div>
 
-                              {/* HPP & Margin calculation per topping */}
-                              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
-                                <div className="flex items-center gap-3 text-slate-500">
-                                  <span>
-                                    HPP Topping: <strong className="text-slate-700">Rp {formatRupiah(top.hpp)}</strong>
-                                  </span>
-                                  <span>
-                                    Laba: <strong className="text-emerald-600">Rp {formatRupiah(top.sellingPrice - top.hpp)}</strong>
-                                  </span>
-                                </div>
-                                <label className="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-slate-700">
-                                  <input
-                                    type="checkbox"
-                                    checked={top.isActive}
-                                    onChange={(e) => handleUpdateTopping(tIdx, { isActive: e.target.checked })}
-                                    className="rounded text-[#6C47FF] focus:ring-0"
-                                  />
-                                  <span>Topping Aktif</span>
+                              {/* Satuan */}
+                              <div className="sm:col-span-2">
+                                <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                  Satuan
                                 </label>
+                                <input
+                                  type="text"
+                                  value={top.unit}
+                                  onChange={(e) => handleUpdateTopping(tIdx, { unit: e.target.value })}
+                                  placeholder="pcs"
+                                  className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-center"
+                                />
+                              </div>
+
+                              {/* Modal HPP Topping */}
+                              <div className="sm:col-span-2">
+                                <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                  Modal HPP (Rp)
+                                </label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={top.hpp || ''}
+                                  onChange={(e) =>
+                                    handleUpdateTopping(tIdx, { hpp: parseFloat(e.target.value) || 0 })
+                                  }
+                                  placeholder="0"
+                                  className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-right text-[#1C1635]"
+                                />
+                              </div>
+
+                              {/* Harga Jual Topping */}
+                              <div className="sm:col-span-3">
+                                <label className="text-[10px] font-bold text-slate-500 block mb-1">
+                                  Harga Jual (Rp)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={formatRupiah(top.sellingPrice)}
+                                  onChange={(e) =>
+                                    handleUpdateTopping(tIdx, { sellingPrice: parseNum(e.target.value) })
+                                  }
+                                  className="w-full px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-right text-[#1C1635]"
+                                />
+                              </div>
+
+                              {/* Delete */}
+                              <div className="sm:col-span-1 flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveTopping(tIdx)}
+                                  className="p-1.5 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 transition-all cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                             </div>
-                          );
-                        })}
+
+                            {/* HPP & Margin calculation per topping */}
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                              <div className="flex items-center gap-3 text-slate-500">
+                                <span>
+                                  HPP Topping: <strong className="text-slate-700">Rp {formatRupiah(top.hpp)}</strong>
+                                </span>
+                                <span>
+                                  Laba: <strong className="text-emerald-600">Rp {formatRupiah(top.sellingPrice - top.hpp)}</strong>
+                                </span>
+                              </div>
+                              <label className="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-slate-700">
+                                <input
+                                  type="checkbox"
+                                  checked={top.isActive}
+                                  onChange={(e) => handleUpdateTopping(tIdx, { isActive: e.target.checked })}
+                                  className="rounded text-[#6C47FF] focus:ring-0"
+                                />
+                                <span>Topping Aktif</span>
+                              </label>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     )}
                   </div>
@@ -1198,11 +1077,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold space-y-1">
                     <div className="flex items-center gap-2 text-amber-700 font-bold">
                       <AlertTriangle className="w-4 h-4" />
-                      <span>Harga Bahan Baku Belum Diatur di Inventaris</span>
+                      <span>Biaya Bahan Baku Belum Diisi</span>
                     </div>
                     <p className="text-amber-800">
-                      Bahan berikut memiliki harga beli Rp0 di Inventaris: <strong>{unpricedIngredients.join(', ')}</strong>.
-                      Perhitungan HPP belum bisa dianggap valid sebelum harga bahan diperbarui di modul Inventaris.
+                      Bahan berikut memiliki biaya Rp0: <strong>{unpricedIngredients.join(', ')}</strong>.
+                      Lengkapi biaya satuan bahan pada Tab Komposisi agar perhitungan HPP akurat.
                     </p>
                   </div>
                 )}
@@ -1220,7 +1099,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       </span>
                     </div>
                     <p className="text-[10px] text-slate-400 mt-1">
-                      {recipe.length} bahan baku dari Inventaris
+                      {recipe.length} bahan baku komposisi resep
                     </p>
                   </div>
 
@@ -1499,29 +1378,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         </div>
       </div>
 
-      {/* ==================================================================== */}
-      {/* MODAL TAMBAH BAHAN BAKU LANGSUNG KE INVENTARIS                       */}
-      {/* Dibuka tanpa menghilangkan data form produk yang sedang diisi        */}
-      {/* ==================================================================== */}
-      {isAddIngredientModalOpen && (
-        <IngredientFormModal
-          isOpen={isAddIngredientModalOpen}
-          onClose={() => setIsAddIngredientModalOpen(false)}
-          onSubmit={(newIngData) => {
-            const created = inventoryStore.addIngredient(newIngData);
-            if (targetForNewIngredient === 'recipe') {
-              handleAddIngredient(created.id);
-            } else if (targetForNewIngredient === 'topping' && activeToppingIndexForNewIng !== null) {
-              handleUpdateTopping(activeToppingIndexForNewIng, {
-                ingredientId: created.id,
-                ingredientName: created.name,
-                ingredientUnit: created.unit,
-              });
-            }
-            setIsAddIngredientModalOpen(false);
-          }}
-        />
-      )}
+      {/* Suggestions datalist for ingredient names */}
+      <datalist id="common-ingredients-list">
+        {MASTER_INGREDIENTS.map((item) => (
+          <option key={item.name} value={item.name}>
+            {item.unit ? `(${item.unit})` : ''}
+          </option>
+        ))}
+      </datalist>
     </>
   );
 };

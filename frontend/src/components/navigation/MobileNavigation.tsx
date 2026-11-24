@@ -6,7 +6,6 @@ import {
   UtensilsCrossed,
   Receipt,
   Wallet,
-  Boxes,
   FileBarChart,
   Plus,
   ChevronRight,
@@ -70,12 +69,6 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
       label: 'Keuangan',
       icon: Wallet,
       description: 'Pemasukan, pengeluaran & saldo kas'
-    },
-    {
-      path: '/inventaris',
-      label: 'Inventaris',
-      icon: Boxes,
-      description: 'Bahan baku, peralatan & stok'
     },
     {
       path: '/laporan',

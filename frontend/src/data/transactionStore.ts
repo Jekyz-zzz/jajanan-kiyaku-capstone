@@ -1,5 +1,4 @@
 import { ProductItem, INITIAL_PRODUCTS } from './productHppData';
-import { inventoryStore } from './inventoryStore';
 
 // ============================================================================
 // 1. TYPE DEFINITIONS
@@ -489,13 +488,11 @@ class TransactionStore {
 
     this.transactions.unshift(newRecord);
 
-    // If transaction is completed right away, record account mutation & deduct stock!
+    // If transaction is completed right away, record account mutation!
     if (isCompletedTransaction(newRecord.status)) {
       if (newRecord.payment) {
         this.recordPaymentMutation(newRecord);
       }
-      inventoryStore.deductStockForTransaction(newRecord);
-      newRecord.isStockDeducted = true;
     }
 
     this.persist();
@@ -528,14 +525,10 @@ class TransactionStore {
       };
     }
 
-    // If transitioned into completed, record financial ledger mutation and deduct inventory stock!
+    // If transitioned into completed, record financial ledger mutation!
     if (!wasCompleted && willBeCompleted) {
       if (tx.payment) {
         this.recordPaymentMutation(tx);
-      }
-      if (!tx.isStockDeducted) {
-        inventoryStore.deductStockForTransaction(tx);
-        tx.isStockDeducted = true;
       }
     }
 
@@ -561,10 +554,6 @@ class TransactionStore {
     };
 
     this.recordPaymentMutation(tx);
-    if (!tx.isStockDeducted) {
-      inventoryStore.deductStockForTransaction(tx);
-      tx.isStockDeducted = true;
-    }
 
     this.persist();
     return tx;
@@ -608,12 +597,6 @@ class TransactionStore {
         };
         this.mutations.unshift(revMutation);
       }
-    }
-
-    // Reverse inventory stock deduction if it was previously deducted
-    if (tx.isStockDeducted) {
-      inventoryStore.revertStockForTransaction(tx);
-      tx.isStockDeducted = false;
     }
 
     this.persist();

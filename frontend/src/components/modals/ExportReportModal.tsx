@@ -12,14 +12,12 @@ import { OUTLETS } from '../../data/mockData';
 import { Modal } from '../common/Modal';
 import { PrimaryButton } from '../common/PrimaryButton';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
-import { useInventoryStore } from '../../hooks/useInventoryStore';
 import {
   isCompletedTransaction,
   getChannelCategory,
 } from '../../data/transactionStore';
-import { getStockStatus } from '../../data/inventoryStore';
 
-export type ExportReportScope = 'semua' | 'penjualan' | 'keuangan' | 'persediaan';
+export type ExportReportScope = 'semua' | 'penjualan' | 'keuangan';
 
 export interface ExportReportModalProps {
   isOpen: boolean;
@@ -39,7 +37,6 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
   endDate,
 }) => {
   const { transactions, expenses, accounts } = useTransactionStore();
-  const { ingredients } = useInventoryStore();
 
   const [format, setFormat] = useState<'csv' | 'pdf'>('csv');
   const [scope, setScope] = useState<ExportReportScope>(defaultScope);
@@ -112,12 +109,6 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     .filter((t) => getChannelCategory(t.channel) === 'Online Store')
     .reduce((sum, t) => sum + t.totalAmount, 0);
 
-  // Inventory value
-  const totalInventoryValue = ingredients.reduce(
-    (sum, ing) => sum + ing.stockQuantity * ing.unitPrice,
-    0
-  );
-
   const handleDownload = () => {
     setIsExporting(true);
 
@@ -175,18 +166,6 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
           productSalesList.forEach((p, idx) => {
             const pct = totalOmzet > 0 ? ((p.revenue / totalOmzet) * 100).toFixed(1) : '0';
             csv += `${idx + 1};"${p.name}";"${p.category}";${p.qty};${p.revenue};${pct}%\n`;
-          });
-          csv += '\n';
-        }
-
-        // Scope 3: Persediaan
-        if (scope === 'semua' || scope === 'persediaan') {
-          csv += '=== LAPORAN PERSEDIAAN BAHAN BAKU ===\n';
-          csv += `Total Nilai Persediaan Bahan:;Rp ${totalInventoryValue.toLocaleString('id-ID')}\n`;
-          csv += 'Nama Bahan;Kategori;Stok Tersedia;Satuan;Stok Minimum;Harga Satuan (Rp);Status\n';
-          ingredients.forEach((ing) => {
-            const st = getStockStatus(ing.stockQuantity, ing.minStock);
-            csv += `"${ing.name}";"${ing.category}";${ing.stockQuantity};"${ing.unit}";${ing.minStock};${ing.unitPrice};"${st}"\n`;
           });
           csv += '\n';
         }
@@ -286,43 +265,6 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
                   : ''
               }
 
-              ${
-                scope === 'semua' || scope === 'persediaan'
-                  ? `
-                <div class="section-title">Posisi Persediaan Bahan Baku</div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Nama Bahan</th>
-                      <th>Kategori</th>
-                      <th class="text-right">Stok Fisik</th>
-                      <th class="text-right">Batas Min.</th>
-                      <th class="text-right">Harga Satuan</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${ingredients
-                      .map((ing) => {
-                        const st = getStockStatus(ing.stockQuantity, ing.minStock);
-                        return `
-                        <tr>
-                          <td>${ing.name}</td>
-                          <td>${ing.category}</td>
-                          <td class="text-right">${ing.stockQuantity} ${ing.unit}</td>
-                          <td class="text-right">${ing.minStock} ${ing.unit}</td>
-                          <td class="text-right">Rp ${ing.unitPrice.toLocaleString('id-ID')}</td>
-                          <td>${st}</td>
-                        </tr>
-                      `;
-                      })
-                      .join('')}
-                  </tbody>
-                </table>
-              `
-                  : ''
-              }
-
               <script>
                 window.onload = function() { window.print(); };
               </script>
@@ -363,7 +305,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             Cakupan Laporan
           </label>
-          <div className="grid grid-cols-2 gap-2 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
             <button
               type="button"
               onClick={() => setScope('semua')}
@@ -396,17 +338,6 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
               }`}
             >
               💰 Laporan Keuangan
-            </button>
-            <button
-              type="button"
-              onClick={() => setScope('persediaan')}
-              className={`p-2.5 rounded-xl border text-left font-semibold transition-all ${
-                scope === 'persediaan'
-                  ? 'border-[#6C47FF] bg-[#6C47FF]/5 text-[#6C47FF]'
-                  : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              📦 Laporan Persediaan
             </button>
           </div>
         </div>

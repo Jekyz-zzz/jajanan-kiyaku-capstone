@@ -9,7 +9,6 @@ import { DashboardPage } from './pages/DashboardPage';
 import { ProdukHppPage } from './pages/ProdukHppPage';
 import { TransaksiPage } from './pages/TransaksiPage';
 import { KeuanganPage } from './pages/KeuanganPage';
-import { InventarisPage } from './pages/InventarisPage';
 import { LaporanPage } from './pages/LaporanPage';
 import { KelolaGeraiPage } from './pages/KelolaGeraiPage';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant';
@@ -131,7 +130,7 @@ export default function App() {
           />
           <Route
             path="/inventaris"
-            element={<InventarisPage onShowToast={showToast} />}
+            element={<Navigate to="/produk-hpp" replace />}
           />
           <Route
             path="/laporan"

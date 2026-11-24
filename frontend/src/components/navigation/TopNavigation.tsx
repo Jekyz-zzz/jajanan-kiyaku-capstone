@@ -5,7 +5,6 @@ import {
   UtensilsCrossed,
   Receipt,
   Wallet,
-  Boxes,
   FileBarChart,
   Bell,
   Plus,
@@ -15,14 +14,12 @@ import {
   AlertTriangle,
   ChevronRight,
   ShoppingBag,
-  Wrench,
   X,
   User,
   Settings,
   Store,
 } from 'lucide-react';
 import { OUTLETS, OutletOption } from '../../data/mockData';
-import { useInventoryStore } from '../../hooks/useInventoryStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { ProfileModal } from '../modals/ProfileModal';
@@ -50,7 +47,6 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
-  const { metrics: invMetrics, equipment } = useInventoryStore();
   const { transactions } = useTransactionStore();
   const { activeOutlets, activeOutletId, activeOutletName, setActiveOutlet, outletOptions } = useOutletStore();
   const { profile } = useProfileStore();
@@ -82,7 +78,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   // Compute real notifications from actual state
   interface NotificationItem {
     id: string;
-    type: 'critical_stock' | 'equipment_maintenance' | 'recent_order';
+    type: 'recent_order';
     title: string;
     description: string;
     time: string;
@@ -91,49 +87,24 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
   const realNotifications: NotificationItem[] = [];
 
-  // 1. Critical ingredients
-  invMetrics.criticalIngredients.slice(0, 3).forEach((ing) => {
-    realNotifications.push({
-      id: `stock-${ing.id}`,
-      type: 'critical_stock',
-      title: ing.stockQuantity <= 0 ? `Stok Habis: ${ing.name}` : `Stok Menipis: ${ing.name}`,
-      description: `Tersisa ${ing.stockQuantity} ${ing.unit} (Batas minimum: ${ing.minStock} ${ing.unit})`,
-      time: ing.lastUpdated || 'Hari ini',
-      link: '/inventaris',
-    });
-  });
-
-  // 2. Equipment needing maintenance
-  equipment
-    .filter((eq) => eq.condition !== 'Baik')
-    .slice(0, 2)
-    .forEach((eq) => {
-      realNotifications.push({
-        id: `eq-${eq.id}`,
-        type: 'equipment_maintenance',
-        title: `Peralatan ${eq.condition}: ${eq.name}`,
-        description: `${eq.totalUnits} unit di ${eq.storageLocation}`,
-        time: 'Peringatan Peralatan',
-        link: '/inventaris',
-      });
-    });
-
-  // 3. Latest transaction
+  // Latest transactions
   if (transactions.length > 0) {
-    const latest = transactions[0];
-    const timeFormatted = new Date(latest.createdAt).toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-    realNotifications.push({
-      id: `tx-${latest.id}`,
-      type: 'recent_order',
-      title: `Pesanan Baru: ${latest.code}`,
-      description: `${latest.itemsSummary.split(',')[0]} · Rp ${latest.totalAmount.toLocaleString(
-        'id-ID'
-      )}`,
-      time: `${timeFormatted} WIB`,
-      link: '/transaksi',
+    const latestList = transactions.slice(0, 4);
+    latestList.forEach((latest) => {
+      const timeFormatted = new Date(latest.createdAt).toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      realNotifications.push({
+        id: `tx-${latest.id}`,
+        type: 'recent_order',
+        title: `Pesanan Baru: ${latest.code}`,
+        description: `${latest.itemsSummary.split(',')[0]} · Rp ${latest.totalAmount.toLocaleString(
+          'id-ID'
+        )}`,
+        time: `${timeFormatted} WIB`,
+        link: '/transaksi',
+      });
     });
   }
 
@@ -159,11 +130,6 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       path: '/keuangan',
       label: 'Keuangan',
       icon: Wallet,
-    },
-    {
-      path: '/inventaris',
-      label: 'Inventaris',
-      icon: Boxes,
     },
     {
       path: '/laporan',
@@ -310,21 +276,8 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                         }}
                         className="p-2.5 rounded-xl border border-slate-100 hover:border-[#6C47FF]/30 hover:bg-slate-50 transition-all cursor-pointer flex items-start gap-2.5"
                       >
-                        <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${n.type === 'critical_stock'
-                            ? 'bg-amber-50 text-amber-600'
-                            : n.type === 'equipment_maintenance'
-                              ? 'bg-rose-50 text-rose-600'
-                              : 'bg-emerald-50 text-emerald-600'
-                            }`}
-                        >
-                          {n.type === 'critical_stock' ? (
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                          ) : n.type === 'equipment_maintenance' ? (
-                            <Wrench className="w-3.5 h-3.5" />
-                          ) : (
-                            <ShoppingBag className="w-3.5 h-3.5" />
-                          )}
+                        <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 bg-emerald-50 text-emerald-600">
+                          <ShoppingBag className="w-3.5 h-3.5" />
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-1">

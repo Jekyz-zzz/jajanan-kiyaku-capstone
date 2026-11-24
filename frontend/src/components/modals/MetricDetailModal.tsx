@@ -717,12 +717,12 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
               <button
                 onClick={() => {
                   onClose();
-                  navigate('/produk-hpp?tab=bahan_baku');
+                  navigate('/produk-hpp');
                 }}
                 className="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span>Inventaris Bahan</span>
+                <span>Katalog Produk & HPP</span>
               </button>
             </div>
           </div>

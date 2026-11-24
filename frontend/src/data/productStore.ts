@@ -1,5 +1,4 @@
 import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping } from './productHppData';
-import { InventoryIngredientItem } from './inventoryStore';
 
 // ============================================================================
 // HELPER: CALCULATE INGREDIENT USAGE COST WITH UNIT CONVERSION
@@ -135,8 +134,7 @@ class ProductStore {
   }
 
   /**
-   * Recalculates HPP of all products based on updated inventory ingredient prices.
-   * Accepts both raw materials and processed materials from inventoryStore.
+   * Recalculates HPP of all products based on updated ingredient prices.
    */
   public recalculateAllProductsHpp(
     ingredients: Array<{ id: string; name: string; unitPrice: number; unit: string; [key: string]: any }>

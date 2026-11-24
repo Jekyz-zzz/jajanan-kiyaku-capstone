@@ -194,7 +194,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
           suggestions: [
             'Rekomendasi HPP Udang Keju',
             'Rekomendasi HPP Takoyaki',
-            'Estimasi stok bahan baku',
+            'Simulasi HPP Bahan Baku',
           ],
         };
       } else if (lower.includes('penjualan') || lower.includes('omzet') || lower.includes('performa')) {
@@ -204,14 +204,14 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
           text: 'Ringkasan Penjualan Hari Ini:\n• Status: Sistem aktif dan siap mencatat transaksi.\n• Saluran: Kasir POS, Offline Store & Online.\n\nKlik menu Transaksi untuk membuat pesanan baru.',
           suggestions: [
             'Rekomendasi HPP Dimsum Mentai',
-            'Estimasi stok bahan baku',
+            'Simulasi HPP Bahan Baku',
           ],
         };
-      } else if (lower.includes('stok') || lower.includes('bahan') || lower.includes('inventaris')) {
+      } else if (lower.includes('stok') || lower.includes('bahan') || lower.includes('resep') || lower.includes('komposisi')) {
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: 'Manajemen Stok Bahan Baku:\n• Pantau bahan kritis di modul Inventaris.\n• Selalu pastikan bahan utama seperti Udang, Keju, dan Tepung tercukupi sebelum jadwal CFD.',
+          text: 'Perhitungan Komposisi Bahan & Resep:\n• Kelola rincian bahan dan biaya per porsi di modul Produk & HPP.\n• Selalu perbarui harga beli bahan utama seperti Udang, Keju, dan Tepung agar margin tetap akurat.',
           suggestions: [
             'Rekomendasi HPP Udang Keju',
             'Rekomendasi HPP Dimsum Mentai',

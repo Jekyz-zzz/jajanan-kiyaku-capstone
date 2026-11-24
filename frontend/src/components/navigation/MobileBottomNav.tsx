@@ -106,7 +106,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           <span className="text-[10px] mt-0.5 tracking-tight">Transaksi</span>
         </NavLink>
 
-        {/* 5. Menu Lainnya (Keuangan, Inventaris, Laporan, Outlet, dll) */}
+        {/* 5. Menu Lainnya (Keuangan, Laporan, Outlet, dll) */}
         <button
           type="button"
           onClick={onOpenMenuDrawer}

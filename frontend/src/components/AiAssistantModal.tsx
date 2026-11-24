@@ -48,16 +48,16 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({ isOpen, onCl
       text: `Panduan AI Kiyaku untuk: "${questionText}"`,
       details: [
         '🔍 Input pesanan penjualan melalui tombol Tambah Transaksi di kasir POS untuk mengaktifkan pelacakan omzet otomatis.',
-        '📦 Pantau ketersediaan bahan baku dan topping seblak di modul Inventaris.',
+        '📦 Rincian komposisi bahan baku dan topping dapat diatur langsung pada modul Produk & HPP.',
         '💰 Pastikan setiap pengeluaran dicatat dengan akun kas yang sesuai agar saldo kas selalu sinkron.',
       ],
     };
 
-    if (questionText.includes('stok') || questionText.includes('persediaan')) {
+    if (questionText.includes('stok') || questionText.includes('persediaan') || questionText.includes('bahan')) {
       assistantMsg.details = [
-        '🦐 Udang Kupas & Keju: Pastikan ketersediaan stok aman sebelum jadwal CFD akhir pekan.',
-        '🍲 Topping Seblak: Pantau 14 varian topping seperti kerupuk, makaroni, sosis, dan bakso di modul Inventaris.',
-        '⏰ Lakukan stock opname berkala untuk memastikan kecocokan fisik persediaan.',
+        '🦐 Udang Kupas & Keju: Pastikan perhitungan HPP dan harga jual porsi terkonfigurasi dengan tepat.',
+        '🍲 Topping Seblak: Atur biaya dan takaran bahan topping di modul Produk & HPP.',
+        '⏰ Pantau arus kas belanja bahan berkala pada modul Keuangan.',
       ];
     } else if (questionText.includes('outlet') || questionText.includes('gerai') || questionText.includes('CFD')) {
       assistantMsg.details = [
