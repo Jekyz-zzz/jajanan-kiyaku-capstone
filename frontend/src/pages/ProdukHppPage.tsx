@@ -186,9 +186,6 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                   </div>
                   <span className="text-xs font-semibold text-slate-700">Total Produk</span>
                 </div>
-                <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                  Katalog
-                </span>
               </div>
 
               <div className="flex items-baseline gap-2">
@@ -232,9 +229,6 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                   </div>
                   <span className="text-xs font-semibold text-slate-700">Kategori Menu</span>
                 </div>
-                <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                  Klasifikasi
-                </span>
               </div>
 
               <div className="flex items-baseline gap-2">

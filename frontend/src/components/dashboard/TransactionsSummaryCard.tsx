@@ -85,9 +85,6 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
             <div className="py-6 px-4 rounded-2xl bg-slate-50/70 border border-slate-100 flex flex-col items-center justify-center text-center">
               <Receipt className="w-6 h-6 text-slate-300 mb-1.5" />
               <span className="text-xs font-semibold text-slate-600">Belum ada transaksi</span>
-              <span className="text-[10px] text-slate-400 mt-0.5">
-                Transaksi kasir terbaru akan muncul di sini
-              </span>
             </div>
           ) : (
             <div className="space-y-3">
@@ -147,10 +144,7 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
             <div className="py-6 px-4 rounded-2xl bg-slate-50/70 border border-slate-100 flex flex-col items-center justify-center text-center">
               <ShoppingBag className="w-6 h-6 text-slate-300 mb-1.5" />
               <span className="text-xs font-semibold text-slate-600">
-                Belum ada data penjualan tercatat
-              </span>
-              <span className="text-[10px] text-slate-400 mt-0.5">
-                Data terlaris akan otomatis terisi saat pesanan masuk
+                Belum ada data penjualan
               </span>
             </div>
           ) : (

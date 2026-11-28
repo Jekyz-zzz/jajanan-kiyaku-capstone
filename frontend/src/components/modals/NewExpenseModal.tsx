@@ -148,9 +148,6 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
               <h2 className="text-base sm:text-lg font-bold text-slate-800 tracking-tight font-jakarta">
                 Catat Pengeluaran Baru
               </h2>
-              <p className="text-xs text-slate-500 font-jakarta">
-                Catat biaya operasional dan pengeluaran kas usaha
-              </p>
             </div>
           </div>
           <button

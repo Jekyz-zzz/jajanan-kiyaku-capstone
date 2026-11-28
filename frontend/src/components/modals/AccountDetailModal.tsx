@@ -166,9 +166,6 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
               <h2 className="text-base sm:text-lg font-bold text-[#1C1635]">
                 {modalConfig.title}
               </h2>
-              <p className="text-xs text-slate-400">
-                {modalConfig.subtitle}
-              </p>
             </div>
           </div>
           <button

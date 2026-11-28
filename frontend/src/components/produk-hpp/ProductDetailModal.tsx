@@ -155,9 +155,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <span className="text-lg font-bold text-slate-800 mt-0.5 block">
                     Rp {product.hpp.toLocaleString('id-ID')}
                   </span>
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Biaya bahan, kemasan & operasional
-                  </span>
                 </div>
 
                 <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200/70">
@@ -190,54 +187,40 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               </div>
             </div>
 
-            {/* 2. Rumus & Penjelasan Perhitungan */}
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/60 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="text-slate-600">
-                <span className="font-semibold text-slate-800">Rumus Laba Kotor: </span>
-                <span>Harga Jual (Rp {product.sellingPriceOffline.toLocaleString('id-ID')}) − Total HPP (Rp {product.hpp.toLocaleString('id-ID')})</span>
-              </div>
-              <div className="font-bold text-emerald-700 shrink-0">
-                = Rp {grossProfitFixed.toLocaleString('id-ID')} / {product.salesUnit || 'unit'}
-              </div>
-            </div>
-
-            {/* 3. Rincian Komponen Biaya HPP */}
+            {/* 2. Rincian Komponen Biaya HPP */}
             <div>
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
-                Rincian Komponen Pembentuk HPP (Rp {product.hpp.toLocaleString('id-ID')})
+                Komponen Pembentuk HPP (Rp {product.hpp.toLocaleString('id-ID')})
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                 <div className="p-3 rounded-xl border border-slate-200/70 bg-white">
                   <div className="flex items-center justify-between text-slate-500 mb-1">
-                    <span className="font-medium">1. Bahan Baku</span>
+                    <span className="font-medium">Bahan Baku</span>
                     <span className="text-[10px] font-semibold">{ingredientsPct}%</span>
                   </div>
                   <div className="text-base font-bold text-slate-800">
                     Rp {product.ingredientsCost.toLocaleString('id-ID')}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">Adonan, isian, & bumbu dapur</p>
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-200/70 bg-white">
                   <div className="flex items-center justify-between text-slate-500 mb-1">
-                    <span className="font-medium">2. Kemasan</span>
+                    <span className="font-medium">Kemasan</span>
                     <span className="text-[10px] font-semibold">{packagingPct}%</span>
                   </div>
                   <div className="text-base font-bold text-slate-800">
                     Rp {product.packagingCost.toLocaleString('id-ID')}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">Box makanan, mika, & segel</p>
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-200/70 bg-white">
                   <div className="flex items-center justify-between text-slate-500 mb-1">
-                    <span className="font-medium">3. Operasional Dapur</span>
+                    <span className="font-medium">Operasional Dapur</span>
                     <span className="text-[10px] font-semibold">{operationalPct}%</span>
                   </div>
                   <div className="text-base font-bold text-slate-800">
                     Rp {product.operationalCost.toLocaleString('id-ID')}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-0.5">Gas, listrik, & tenaga langsung</p>
                 </div>
               </div>
             </div>
@@ -300,70 +283,58 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   <span className="text-sm sm:text-base font-bold text-[#3C21B7] mt-0.5 block">
                     Mengikuti Topping
                   </span>
-                      <span className="text-[10px] text-slate-400 mt-1 block">
-                        Harga pesanan = total harga topping yang dipilih pelanggan
-                      </span>
-                    </div>
-
-                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
-                      <span className="text-[11px] text-slate-500 block font-medium">HPP Dasar Pesanan</span>
-                      <span className="text-lg font-bold text-slate-800 mt-0.5 block">
-                        Rp {product.hpp.toLocaleString('id-ID')}
-                      </span>
-                      <span className="text-[10px] text-slate-400 mt-1 block">
-                        Total Bumbu + Packaging + Operasional
-                      </span>
-                    </div>
-
-                    <div className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200/70">
-                      <span className="text-[11px] text-[#3C21B7] block font-medium">Rumus Laba Kotor Pesanan</span>
-                      <span className="text-xs font-bold text-[#1C1635] mt-1 block leading-snug">
-                        Total Harga Topping − Total HPP
-                      </span>
-                      <span className="text-[10px] text-slate-500 mt-1 block">
-                        Total HPP = HPP Dasar + Total HPP Topping
-                      </span>
-                    </div>
-                  </div>
                 </div>
 
-                {/* 2. Rincian Komponen Biaya Dasar (Bumbu, Packaging, Operasional) */}
-                <div className="p-3.5 rounded-2xl border border-slate-200/70 bg-slate-50/50">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
-                    Rincian HPP Dasar per Pesanan (Bumbu + Packaging + Operasional)
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+                  <span className="text-[11px] text-slate-500 block font-medium">HPP Dasar Pesanan</span>
+                  <span className="text-lg font-bold text-slate-800 mt-0.5 block">
+                    Rp {product.hpp.toLocaleString('id-ID')}
                   </span>
-                  <div className="grid grid-cols-3 gap-2 text-xs">
-                    <div>
-                      <span className="text-slate-400 block text-[10.5px]">2. Bumbu Kuah Dasar</span>
-                      <span className="font-bold text-slate-800 text-sm mt-0.5 block">
-                        Rp {product.ingredientsCost.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10.5px]">3. Packaging per Pesanan</span>
-                      <span className="font-bold text-slate-800 text-sm mt-0.5 block">
-                        Rp {product.packagingCost.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10.5px]">4. Operasional Dapur</span>
-                      <span className="font-bold text-slate-800 text-sm mt-0.5 block">
-                        Rp {product.operationalCost.toLocaleString('id-ID')}
-                      </span>
-                    </div>
-                  </div>
                 </div>
 
-                {/* 3. Tabel Pilihan Topping Aktif */}
+                <div className="p-3.5 rounded-2xl bg-purple-50/70 border border-purple-200/70">
+                  <span className="text-[11px] text-[#3C21B7] block font-medium">Laba Kotor Pesanan</span>
+                  <span className="text-xs font-bold text-[#1C1635] mt-1 block leading-snug">
+                    Total Harga Topping − Total HPP
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Rincian Komponen Biaya Dasar (Bumbu, Packaging, Operasional) */}
+            <div className="p-3.5 rounded-2xl border border-slate-200/70 bg-slate-50/50">
+              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-2">
+                Rincian HPP Dasar per Pesanan
+              </span>
+              <div className="grid grid-cols-3 gap-2 text-xs">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                      1. Daftar Pilihan Topping ({product.toppings?.length || 0} Terdaftar)
-                    </span>
-                    <span className="text-[10.5px] text-slate-400">
-                      HPP dihitung otomatis dari takaran bahan baku
-                    </span>
-                  </div>
+                  <span className="text-slate-400 block text-[10.5px]">Bumbu Kuah Dasar</span>
+                  <span className="font-bold text-slate-800 text-sm mt-0.5 block">
+                    Rp {product.ingredientsCost.toLocaleString('id-ID')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10.5px]">Packaging</span>
+                  <span className="font-bold text-slate-800 text-sm mt-0.5 block">
+                    Rp {product.packagingCost.toLocaleString('id-ID')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10.5px]">Operasional Dapur</span>
+                  <span className="font-bold text-slate-800 text-sm mt-0.5 block">
+                    Rp {product.operationalCost.toLocaleString('id-ID')}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Tabel Pilihan Topping Aktif */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Daftar Pilihan Topping ({product.toppings?.length || 0})
+                </span>
+              </div>
 
                   <div className="rounded-xl border border-slate-200/80 overflow-hidden text-xs">
                     <table className="w-full text-left">

@@ -291,7 +291,6 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Export Laporan Usaha"
-      subtitle={`Data aktual periode ${periodLabel}`}
       icon={
         <div className="w-9 h-9 rounded-2xl bg-[#EDE7F6] flex items-center justify-center text-[#3C21B7]">
           <Download className="w-5 h-5" />
@@ -309,35 +308,35 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
             <button
               type="button"
               onClick={() => setScope('semua')}
-              className={`p-2.5 rounded-xl border text-left font-semibold transition-all ${
+              className={`p-2.5 rounded-xl border text-center font-semibold transition-all ${
                 scope === 'semua'
                   ? 'border-[#6C47FF] bg-[#6C47FF]/5 text-[#6C47FF]'
                   : 'border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
             >
-              📊 Rekap Lengkap Usaha
+              Rekap Lengkap
             </button>
             <button
               type="button"
               onClick={() => setScope('penjualan')}
-              className={`p-2.5 rounded-xl border text-left font-semibold transition-all ${
+              className={`p-2.5 rounded-xl border text-center font-semibold transition-all ${
                 scope === 'penjualan'
                   ? 'border-[#6C47FF] bg-[#6C47FF]/5 text-[#6C47FF]'
                   : 'border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
             >
-              🥟 Laporan Penjualan
+              Penjualan
             </button>
             <button
               type="button"
               onClick={() => setScope('keuangan')}
-              className={`p-2.5 rounded-xl border text-left font-semibold transition-all ${
+              className={`p-2.5 rounded-xl border text-center font-semibold transition-all ${
                 scope === 'keuangan'
                   ? 'border-[#6C47FF] bg-[#6C47FF]/5 text-[#6C47FF]'
                   : 'border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
             >
-              💰 Laporan Keuangan
+              Keuangan
             </button>
           </div>
         </div>

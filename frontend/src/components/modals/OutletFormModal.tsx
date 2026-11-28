@@ -100,11 +100,6 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
               <h2 className="text-base sm:text-lg font-bold text-[#1C1635]">
                 {isEditing ? 'Edit Informasi Outlet' : 'Tambah Outlet Baru'}
               </h2>
-              <p className="text-xs text-slate-500">
-                {isEditing
-                  ? 'Perbarui data operasional dan lokasi outlet'
-                  : 'Daftarkan lokasi outlet, stand, atau cabang usaha'}
-              </p>
             </div>
           </div>
 

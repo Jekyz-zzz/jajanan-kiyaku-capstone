@@ -79,7 +79,6 @@ export const FinancialLedgerModal: React.FC<FinancialLedgerModalProps> = ({ isOp
       isOpen={isOpen}
       onClose={onClose}
       title="Struktur Keuangan Usaha"
-      subtitle="Standar Pencatatan Transaksi & Keuangan Jajanan Kiyaku"
       maxWidth="2xl"
     >
       {/* Notice on simulated sample data */}

@@ -71,42 +71,36 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
       case 'revenue':
         return {
           title: 'Detail Penjualan',
-          subtitle: `Rincian omzet dan transaksi · Periode ${data.periodLabel}`,
           icon: ShoppingBag,
           iconColor: 'bg-indigo-50 text-[#3C21B7]',
         };
       case 'orders':
         return {
           title: 'Detail Transaksi',
-          subtitle: `Daftar pesanan dan rincian transaksi · Periode ${data.periodLabel}`,
           icon: Receipt,
           iconColor: 'bg-purple-50 text-[#8B63DA]',
         };
       case 'expenses':
         return {
           title: 'Detail Pengeluaran',
-          subtitle: `Rincian belanja bahan dan operasional · Periode ${data.periodLabel}`,
           icon: ReceiptText,
           iconColor: 'bg-amber-50 text-amber-700',
         };
       case 'profit':
         return {
           title: 'Detail Laba Usaha',
-          subtitle: `Perhitungan laba kotor dan laba bersih · Periode ${data.periodLabel}`,
           icon: TrendingUp,
           iconColor: 'bg-emerald-50 text-emerald-700',
         };
       case 'cash':
         return {
           title: 'Detail Rekonsiliasi Kas',
-          subtitle: `Pemeriksaan kas catatan dan fisik kasir · Periode ${data.periodLabel}`,
           icon: Wallet,
           iconColor: 'bg-purple-50 text-[#3C21B7]',
         };
       default:
         return {
           title: 'Detail Metrik',
-          subtitle: 'Statistik Operasional',
           icon: Layers,
           iconColor: 'bg-slate-50 text-slate-700',
         };
@@ -214,7 +208,6 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={config.title}
-      subtitle={config.subtitle}
       maxWidth="4xl"
     >
       <div className="font-['Plus_Jakarta_Sans'] space-y-4">

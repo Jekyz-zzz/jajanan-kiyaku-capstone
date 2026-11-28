@@ -209,10 +209,10 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
         {/* Right: Actions, Notifications & Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Quick Transaction Action Button (Desktop/Tablet only; Mobile uses bottom CTA) */}
+          {/* Quick Transaction Action Button (Desktop/Laptop only; Mobile uses bottom nav CTA) */}
           <button
             onClick={onOpenNewTransaction}
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
             title="Buka Transaksi Baru"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />

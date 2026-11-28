@@ -277,9 +277,6 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                   </h3>
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 </div>
-                <p className="text-[10px] text-slate-300">
-                  Rekomendasi HPP & Simulasi Harga (Prototype)
-                </p>
               </div>
             </div>
 

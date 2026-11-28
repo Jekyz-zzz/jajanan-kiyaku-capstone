@@ -730,14 +730,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <div>
                     <h3 className="text-sm font-extrabold text-[#1C1635] flex items-center gap-1.5">
                       <span>Komposisi Bahan Baku</span>
-                      <span className="text-red-500">*</span>
+                      {productKind === 'fixed' && <span className="text-red-500">*</span>}
                       {productKind === 'topping' && (
                         <span className="text-[11px] font-semibold text-slate-500">(Bahan Dasar Kuah/Porsi)</span>
                       )}
                     </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Masukkan bahan penyusun, takaran pemakaian, dan harga bahan untuk menghitung HPP otomatis.
-                    </p>
                   </div>
 
                   {/* Tambah Komposisi Bahan Button */}
@@ -890,9 +887,6 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     <UtensilsCrossed className="w-8 h-8 text-slate-300 mx-auto" />
                     <div>
                       <p className="text-xs font-bold text-slate-700">Belum ada bahan komposisi</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        Klik tombol Tambah Bahan untuk memasukkan bahan penyusun produk dan takarannya.
-                      </p>
                     </div>
                     <button
                       type="button"
@@ -916,9 +910,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                           <Sparkles className="w-4 h-4 text-amber-600" />
                           <span>Daftar Pilihan Topping</span>
                         </h4>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Masukkan pilihan topping, estimasi biaya modal (HPP), dan harga jual masing-masing.
-                        </p>
+
                       </div>
 
                       <button
