@@ -48,9 +48,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <span className="text-[11px] font-semibold text-slate-500">
                 {product.name}
               </span>
-              <span className="text-[9.5px] text-slate-400 mt-0.5">
-                (Foto menu belum tersedia)
-              </span>
             </div>
           )}
 
@@ -63,7 +60,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             {isToppingProduct && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-white/95 text-amber-700 backdrop-blur-md shadow-xs border border-amber-200/60">
                 <Sparkles className="w-2.5 h-2.5 text-amber-500" />
-                <span>Pilihan Topping</span>
+                <span>Topping</span>
               </span>
             )}
           </div>
@@ -93,7 +90,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             {product.name}
           </h3>
           <p className="text-[11px] text-slate-400 mt-0.5">
-            Satuan: <span className="font-semibold text-slate-600 capitalize">{product.salesUnit || 'porsi'}</span> · Porsi Harian: ~{product.portionVolume}
+            Satuan: <span className="font-semibold text-slate-600 capitalize">{product.salesUnit || 'porsi'}</span>
           </p>
         </div>
 
@@ -104,19 +101,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-[11px] text-slate-500 font-medium">Harga Jual:</span>
               <span className="font-bold text-[#6C47FF] text-xs">
-                Mengikuti Pilihan Topping
+                Sesuai Topping
               </span>
             </div>
 
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-slate-500 font-medium">HPP Dasar Pesanan:</span>
+              <span className="text-[11px] text-slate-500 font-medium">HPP Dasar:</span>
               <span className="font-semibold text-slate-700 text-xs">
                 Rp {product.hpp.toLocaleString('id-ID')}
               </span>
             </div>
 
             <div className="pt-1.5 border-t border-[#6C47FF]/10 flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-slate-700">Skema Pesanan:</span>
+              <span className="text-[11px] font-semibold text-slate-700">Varian:</span>
               <span className="text-[10px] font-bold text-[#6C47FF] bg-white px-2 py-0.5 rounded-full border border-[#6C47FF]/20">
                 {activeToppingsCount} Topping Aktif
               </span>

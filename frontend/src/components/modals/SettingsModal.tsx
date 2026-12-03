@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { X, Settings, Bell, Printer, Smartphone, DollarSign, CheckCircle2 } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { X, Settings, Printer, Smartphone } from 'lucide-react';
+
+const SETTINGS_STORAGE_KEY = 'kiyaku_settings_v1';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -14,12 +16,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [autoPrint, setAutoPrint] = useState(true);
   const [soundAlert, setSoundAlert] = useState(true);
-  const [stockAlert, setStockAlert] = useState(true);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    try {
+      const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.autoPrint === 'boolean') setAutoPrint(parsed.autoPrint);
+        if (typeof parsed.soundAlert === 'boolean') setSoundAlert(parsed.soundAlert);
+      }
+    } catch {
+      // ignore localStorage error
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
   const handleSave = () => {
-    if (onShowToast) onShowToast('Pengaturan sistem berhasil disimpan.');
+    try {
+      localStorage.setItem(
+        SETTINGS_STORAGE_KEY,
+        JSON.stringify({ autoPrint, soundAlert })
+      );
+    } catch {
+      // ignore localStorage error
+    }
+    if (onShowToast) onShowToast('Pengaturan berhasil disimpan.');
     onClose();
   };
 
@@ -48,7 +71,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div>
                 <span className="font-semibold text-slate-800 block">Cetak Nota Otomatis</span>
                 <span className="text-[11px] text-slate-400">
-                  Tampilkan dialog cetak nota setelah transaksi lunas.
+                  Buka dialog cetak setelah transaksi selesai.
                 </span>
               </div>
             </div>
@@ -69,36 +92,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
             <div className="flex items-start gap-2.5">
-              <Bell className="w-4 h-4 text-slate-500 mt-0.5" />
-              <div>
-                <span className="font-semibold text-slate-800 block">Peringatan Stok Minimum</span>
-                <span className="text-[11px] text-slate-400">
-                  Munculkan notifikasi saat bahan baku mendekati batas.
-                </span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStockAlert(!stockAlert)}
-              className={`w-10 h-6 rounded-full transition-colors relative cursor-pointer ${
-                stockAlert ? 'bg-[#6C47FF]' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
-                  stockAlert ? 'left-5' : 'left-1'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between">
-            <div className="flex items-start gap-2.5">
               <Smartphone className="w-4 h-4 text-slate-500 mt-0.5" />
               <div>
                 <span className="font-semibold text-slate-800 block">Notifikasi Suara Pesanan</span>
                 <span className="text-[11px] text-slate-400">
-                  Bunyikan nada singkat saat ada pesanan online masuk.
+                  Bunyi notifikasi saat pesanan online masuk.
                 </span>
               </div>
             </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Store, Calendar, ArrowRight } from 'lucide-react';
 import { CustomDropdown } from '../common/CustomDropdown';
+import { Period, DashboardPeriodFilter } from '../../types/dashboard';
 
 export type FinancePeriodMode = 'hari_ini' | 'kemarin' | 'bulan' | 'tahun' | 'custom';
 
@@ -119,6 +120,206 @@ export function calculateDateRange(
       const end = parseDateBoundary(customEndDate || `${y}-12-31`, true);
       const label = `${start.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })} – ${end.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`;
       return { start, end, label };
+    }
+  }
+}
+
+// Helper: format local Date to YYYY-MM-DD without UTC shift
+export function toLocalDateString(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export interface DashboardMappedPeriod {
+  start: Date;
+  end: Date;
+  shortLabel: string;
+  financeMode: FinancePeriodMode;
+  month: number;
+  year: number;
+  customStartDate: string;
+  customEndDate: string;
+}
+
+export function computeDashboardPeriodRange(
+  filter: DashboardPeriodFilter
+): DashboardMappedPeriod {
+  const curr = new Date();
+  const y = curr.getFullYear();
+  const m = curr.getMonth();
+  const d = curr.getDate();
+
+  switch (filter.mode) {
+    case 'hari_ini': {
+      const start = new Date(y, m, d, 0, 0, 0, 0);
+      const end = new Date(y, m, d, 23, 59, 59, 999);
+      const dateStr = toLocalDateString(start);
+      return {
+        start,
+        end,
+        shortLabel: 'Hari Ini',
+        financeMode: 'hari_ini',
+        month: m,
+        year: y,
+        customStartDate: dateStr,
+        customEndDate: dateStr,
+      };
+    }
+    case 'bulan_ini': {
+      const start = new Date(y, m, 1, 0, 0, 0, 0);
+      const end = new Date(y, m + 1, 0, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: 'Bulan Ini',
+        financeMode: 'bulan',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
+    }
+    case 'tahun_ini': {
+      const start = new Date(y, 0, 1, 0, 0, 0, 0);
+      const end = new Date(y, 11, 31, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: 'Tahun Ini',
+        financeMode: 'tahun',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
+    }
+    case 'rentang_tanggal': {
+      const todayStr = toLocalDateString(curr);
+      const rawStart = filter.startDate || todayStr;
+      const rawEnd = filter.endDate || rawStart;
+      const [effectiveStart, effectiveEnd] =
+        rawStart <= rawEnd ? [rawStart, rawEnd] : [rawEnd, rawStart];
+
+      const start = parseDateBoundary(effectiveStart, false);
+      const end = parseDateBoundary(effectiveEnd, true);
+
+      const startLabel = start.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+      });
+      const endLabel = end.toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+      });
+
+      return {
+        start,
+        end,
+        shortLabel:
+          effectiveStart === effectiveEnd ? startLabel : `${startLabel} – ${endLabel}`,
+        financeMode: 'custom',
+        month: start.getMonth(),
+        year: start.getFullYear(),
+        customStartDate: effectiveStart,
+        customEndDate: effectiveEnd,
+      };
+    }
+  }
+}
+
+export function mapDashboardPeriodToFinanceRange(period: Period): DashboardMappedPeriod {
+  const curr = new Date();
+  const y = curr.getFullYear();
+  const m = curr.getMonth();
+  const d = curr.getDate();
+
+  switch (period) {
+    case '1W': {
+      const start = new Date(y, m, d - 6, 0, 0, 0, 0);
+      const end = new Date(y, m, d, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: '7 Hari',
+        financeMode: 'custom',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
+    }
+    case '3M': {
+      const start = new Date(y, m - 2, 1, 0, 0, 0, 0);
+      const end = new Date(y, m, d, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: '3 Bulan',
+        financeMode: 'custom',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
+    }
+    case '6M': {
+      const start = new Date(y, m - 5, 1, 0, 0, 0, 0);
+      const end = new Date(y, m, d, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: '6 Bulan',
+        financeMode: 'custom',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
+    }
+    case 'YTD': {
+      const start = new Date(y, 0, 1, 0, 0, 0, 0);
+      const end = new Date(y, 11, 31, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: 'Tahun Ini',
+        financeMode: 'tahun',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
+    }
+    case '1Y': {
+      const start = new Date(y - 1, m, d, 0, 0, 0, 0);
+      const end = new Date(y, m, d, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: '1 Tahun',
+        financeMode: 'custom',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
+    }
+    case '1M':
+    default: {
+      const start = new Date(y, m, 1, 0, 0, 0, 0);
+      const end = new Date(y, m + 1, 0, 23, 59, 59, 999);
+      return {
+        start,
+        end,
+        shortLabel: 'Bulan Ini',
+        financeMode: 'bulan',
+        month: m,
+        year: y,
+        customStartDate: toLocalDateString(start),
+        customEndDate: toLocalDateString(end),
+      };
     }
   }
 }
@@ -291,7 +492,7 @@ export const FinanceControlBar: React.FC<FinanceControlBarProps> = ({
               if (val > customEndDate) onCustomDateChange(val, val);
               else onCustomDateChange(val, customEndDate);
             }}
-            className="flex-1 bg-slate-50 hover:bg-white border border-slate-200/90 hover:border-[#6C47FF]/50 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#1C1635] focus:outline-none focus:border-[#6C47FF] focus:ring-1 focus:ring-[#6C47FF]/20 cursor-pointer transition-colors duration-150 ease-out min-w-0"
+            className="flex-1 sm:flex-initial sm:w-44 bg-slate-50 hover:bg-white border border-slate-200/90 hover:border-[#6C47FF]/50 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#1C1635] focus:outline-none focus:border-[#6C47FF] focus:ring-1 focus:ring-[#6C47FF]/20 cursor-pointer transition-colors duration-150 ease-out min-w-0"
           />
           <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
           <input
@@ -302,7 +503,7 @@ export const FinanceControlBar: React.FC<FinanceControlBarProps> = ({
               if (val < customStartDate) onCustomDateChange(val, val);
               else onCustomDateChange(customStartDate, val);
             }}
-            className="flex-1 bg-slate-50 hover:bg-white border border-slate-200/90 hover:border-[#6C47FF]/50 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#1C1635] focus:outline-none focus:border-[#6C47FF] focus:ring-1 focus:ring-[#6C47FF]/20 cursor-pointer transition-colors duration-150 ease-out min-w-0"
+            className="flex-1 sm:flex-initial sm:w-44 bg-slate-50 hover:bg-white border border-slate-200/90 hover:border-[#6C47FF]/50 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-[#1C1635] focus:outline-none focus:border-[#6C47FF] focus:ring-1 focus:ring-[#6C47FF]/20 cursor-pointer transition-colors duration-150 ease-out min-w-0"
           />
         </div>
       )}

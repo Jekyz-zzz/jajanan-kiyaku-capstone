@@ -24,7 +24,9 @@ import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { ProfileModal } from '../modals/ProfileModal';
 import { SettingsModal } from '../modals/SettingsModal';
+import { LogoutConfirmModal } from '../modals/LogoutConfirmModal';
 import { useProfileStore } from '../../hooks/useProfileStore';
+import { useAuthStore } from '../../hooks/useAuthStore';
 import { CustomDropdown } from '../common/CustomDropdown';
 
 interface TopNavigationProps {
@@ -50,6 +52,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   const { transactions } = useTransactionStore();
   const { activeOutlets, activeOutletId, activeOutletName, setActiveOutlet, outletOptions } = useOutletStore();
   const { profile } = useProfileStore();
+  const { logout } = useAuthStore();
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -57,6 +60,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
 
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -159,21 +163,21 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
             />
           </NavLink>
 
-          <div className="hidden sm:flex flex-col justify-center">
+          <div className="hidden sm:flex md:hidden xl:flex flex-col justify-center">
             <span className="text-xs sm:text-sm font-bold tracking-tight text-[#1C1635] leading-none">
               Jajanan Kiyaku
             </span>
           </div>
 
-          {/* Global Outlet Selector Pill (Desktop / Tablet) */}
-          <div className="hidden lg:flex items-center shrink-0 ml-1">
+          {/* Global Outlet Selector Pill (Tablet Portrait/Landscape & Desktop) */}
+          <div className="hidden md:flex items-center shrink-0 ml-0.5 lg:ml-1">
             <CustomDropdown
               value={activeOutletId}
               onChange={setActiveOutlet}
               options={outletOptions}
               compact
               icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
-              className="w-44 xl:w-48"
+              className="w-32 lg:w-40 xl:w-48"
             />
           </div>
         </div>
@@ -188,12 +192,12 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               <NavLink
                 key={item.path}
                 to={item.path}
-                className={`flex items-center gap-1.5 px-2 py-1.5 lg:px-2.5 xl:px-3 rounded-xl text-[11.5px] lg:text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${isActive
+                className={`flex items-center gap-1 lg:gap-1.5 px-2 py-1.5 lg:px-2.5 xl:px-3 rounded-xl text-[11px] lg:text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0 ${isActive
                   ? 'bg-white text-[#6C47FF] font-bold shadow-xs ring-1 ring-[#6C47FF]/15'
                   : 'text-slate-700 hover:text-[#1C1635] hover:bg-white/60'
                   }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#6C47FF]' : 'text-slate-400'}`} />
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-[#6C47FF]' : 'text-slate-400'}`} />
                 {item.label === 'Produk & HPP' ? (
                   <>
                     <span className="hidden xl:inline">Produk & HPP</span>
@@ -209,14 +213,16 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
 
         {/* Right: Actions, Notifications & Profile */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Quick Transaction Action Button (Desktop/Laptop only; Mobile uses bottom nav CTA) */}
+          {/* Quick Transaction Action Button (Tablet & Desktop; Mobile uses bottom nav CTA) */}
           <button
             onClick={onOpenNewTransaction}
-            className="hidden md:flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+            className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 lg:px-3.5 lg:py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] active:bg-[#4A2BC9] text-white text-[11px] lg:text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
             title="Buka Transaksi Baru"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
-            <span>Transaksi Baru</span>
+            <span>
+              Transaksi<span className="hidden lg:inline"> Baru</span>
+            </span>
           </button>
 
           {/* Notifications Bell */}
@@ -345,8 +351,8 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                   </div>
                 </div>
 
-                {/* Outlet selector */}
-                <div className="px-2 py-2 border-b border-slate-100">
+                {/* Outlet selector (Mobile only; Desktop & Tablet use top navbar dropdown) */}
+                <div className="md:hidden px-2 py-2 border-b border-slate-100">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                     Outlet Aktif
                   </span>
@@ -413,7 +419,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                   <button
                     onClick={() => {
                       setShowProfileMenu(false);
-                      alert('Sesi operasional kasir tetap aman dan tersinkronisasi.');
+                      setIsLogoutConfirmOpen(true);
                     }}
                     className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-600 flex items-center gap-2 cursor-pointer transition-colors"
                   >
@@ -449,6 +455,16 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
         onShowToast={onShowToast}
+      />
+
+      <LogoutConfirmModal
+        isOpen={isLogoutConfirmOpen}
+        onCancel={() => setIsLogoutConfirmOpen(false)}
+        onConfirm={() => {
+          setIsLogoutConfirmOpen(false);
+          logout();
+          navigate('/login', { replace: true });
+        }}
       />
     </header>
   );

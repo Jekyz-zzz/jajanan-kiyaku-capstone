@@ -137,7 +137,6 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
           <div className="text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums">
             {outlets.length}
           </div>
-          <p className="text-[10px] text-slate-400 mt-0.5">Terdaftar dalam sistem</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-white/80 shadow-xs">
@@ -145,7 +144,6 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
           <div className="text-2xl font-bold text-emerald-600 tracking-tight tabular-nums">
             {activeOutlets.length}
           </div>
-          <p className="text-[10px] text-emerald-600/80 mt-0.5">Siap mencatat penjualan</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-white/80 shadow-xs">
@@ -153,7 +151,6 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
           <div className="text-2xl font-bold text-[#6C47FF] tracking-tight tabular-nums">
             {outlets.filter((o) => o.type === 'Stand CFD' || o.type === 'Outlet Sementara').length}
           </div>
-          <p className="text-[10px] text-slate-400 mt-0.5">Lokasi berkala / pop-up</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-white/80 shadow-xs">
@@ -161,14 +158,13 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
           <div className="text-2xl font-bold text-slate-400 tracking-tight tabular-nums">
             {outlets.filter((o) => o.status === 'Nonaktif').length}
           </div>
-          <p className="text-[10px] text-slate-400 mt-0.5">Tutup / istirahat musim</p>
         </div>
       </div>
 
       {/* 3. Search & Filter Bar */}
-      <div className="bg-white/90 backdrop-blur-md rounded-2xl p-3 sm:p-4 border border-white/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
+      <div className="bg-white/90 backdrop-blur-md rounded-2xl p-3 sm:p-4 border border-white/80 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 text-xs">
         {/* Search Input */}
-        <div className="relative flex-1 max-w-md">
+        <div className="relative flex-1 lg:max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -240,7 +236,7 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
             return (
               <div
                 key={outlet.id}
-                className="bg-white/95 backdrop-blur-md rounded-[26px] p-5 border border-white/80 shadow-xs hover:shadow-md hover:border-[#6C47FF]/25 transition-all flex flex-col justify-between group"
+                className="bg-white/95 backdrop-blur-md rounded-[26px] p-4 xl:p-5 border border-white/80 shadow-xs hover:shadow-md hover:border-[#6C47FF]/25 transition-all flex flex-col justify-between group"
               >
                 <div>
                   {/* Top Badges */}

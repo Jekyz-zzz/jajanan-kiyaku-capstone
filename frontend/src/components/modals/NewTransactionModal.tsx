@@ -662,14 +662,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                 {/* 1. INFORMASI PESANAN */}
                 <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-700">Kanal & Outlet</span>
-                      {!selectedOutlet && (
-                        <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md font-semibold">
-                          Wajib Pilih Outlet
-                        </span>
-                      )}
-                    </div>
+                    <span className="text-xs font-bold text-slate-700">
+                      Outlet <span className="text-rose-500">*</span>
+                    </span>
                     <div className="w-56">
                       <CustomDropdown
                         value={selectedOutlet}
@@ -678,12 +673,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                           if (errorMsg) setErrorMsg(null);
                         }}
                         options={[
-                          { value: '', label: '-- Pilih Outlet Transaksi --' },
+                          { value: '', label: 'Pilih Outlet' },
                           ...activeOutlets.map((o) => ({ value: o.name, label: o.name })),
                         ]}
                         compact
                         icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
-                        placeholder="Pilih Outlet..."
+                        placeholder="Pilih Outlet"
                         className="w-full text-xs font-semibold"
                       />
                     </div>
@@ -769,13 +764,15 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                 {/* 2. PELANGGAN */}
                 <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-2 text-xs">
-                  <span className="text-xs font-bold text-slate-700 block">Informasi Pelanggan</span>
+                  <span className="text-xs font-bold text-slate-700 block">
+                    Pelanggan <span className="font-normal text-slate-400">(opsional)</span>
+                  </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <input
                         type="text"
-                        placeholder="Nama pelanggan / meja..."
+                        placeholder="Nama pelanggan / meja"
                         value={customerName}
                         onChange={(e) => setCustomerName(e.target.value)}
                         className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B63DA]"
@@ -785,7 +782,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                     <div>
                       <input
                         type="text"
-                        placeholder="Nomor WhatsApp..."
+                        placeholder="Nomor WhatsApp"
                         value={customerPhone}
                         onChange={(e) => setCustomerPhone(e.target.value)}
                         className="w-full bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B63DA]"
@@ -796,12 +793,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                 {/* 3. KATALOG PRODUK */}
                 <div className="p-3.5 bg-slate-50/70 rounded-xl border border-slate-200/80 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-700">Pilih Menu</span>
-                    <span className="text-[11px] text-slate-400">
-                      {channelCategory === 'Online Store' ? 'Harga Online' : 'Harga Toko'}
-                    </span>
-                  </div>
+                  <span className="text-xs font-bold text-slate-700 block">Pilih Menu</span>
 
                   {/* Search and Category Tabs */}
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -835,7 +827,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   </div>
 
                   {/* Product Grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
                     {filteredProducts.map((p) => {
                       const price =
                         channelCategory === 'Online Store'
@@ -940,7 +932,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                       ))
                     ) : (
                       <div className="py-6 text-center text-slate-400 text-xs">
-                        Pilih menu dari katalog di sebelah kiri.
+                        Belum ada menu dipilih.
                       </div>
                     )}
                   </div>

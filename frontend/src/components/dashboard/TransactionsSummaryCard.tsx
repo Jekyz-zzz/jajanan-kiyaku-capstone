@@ -1,28 +1,41 @@
 import React, { useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronRight, Receipt, ShoppingBag } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { TransactionRecord } from '../../data/transactionStore';
+import { DashboardPeriodFilter } from '../../types/dashboard';
+import { computeDashboardPeriodRange } from '../keuangan/FinanceControlBar';
 
 export interface TransactionsSummaryCardProps {
-  onViewAllTransactions: () => void;
+  periodFilter: DashboardPeriodFilter;
   onSelectTransaction?: (tx: TransactionRecord) => void;
 }
 
 export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = ({
-  onViewAllTransactions,
+  periodFilter,
   onSelectTransaction,
 }) => {
+  const navigate = useNavigate();
   const { transactions } = useTransactionStore();
   const { isOutletMatch } = useOutletStore();
 
+  const periodRange = useMemo(
+    () => computeDashboardPeriodRange(periodFilter),
+    [periodFilter]
+  );
+
   const filteredTransactions = useMemo(() => {
-    return transactions.filter((t) => isOutletMatch(t.outlet));
-  }, [transactions, isOutletMatch]);
+    return transactions.filter((t) => {
+      if (!isOutletMatch(t.outlet)) return false;
+      const d = new Date(t.createdAt);
+      return d >= periodRange.start && d <= periodRange.end;
+    });
+  }, [transactions, isOutletMatch, periodRange]);
 
   const recentTwo = filteredTransactions.slice(0, 2);
 
-  // Dynamic calculation of best selling products from actual recorded transactions
+  // Dynamic calculation of best selling products within selected period & outlet
   const bestSellers = useMemo(() => {
     if (filteredTransactions.length === 0) return [];
 
@@ -57,15 +70,27 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
       }));
   }, [filteredTransactions]);
 
+  const handleViewAllTransactions = () => {
+    const params = new URLSearchParams();
+    params.set('startDate', periodRange.customStartDate);
+    params.set('endDate', periodRange.customEndDate);
+    navigate(`/transaksi?${params.toString()}`);
+  };
+
+  const handleViewProducts = () => {
+    navigate('/produk-hpp');
+  };
+
   return (
     <div className="h-full flex flex-col justify-between font-['Plus_Jakarta_Sans']">
-      {/* Top Header: Transaksi Terbaru & Lihat Semua */}
+      {/* Top Header: Transaksi Terbaru & Lihat Semua -> Transaksi */}
       <div className="flex items-center justify-between px-2 pb-2">
         <h3 className="text-base sm:text-lg font-bold text-[#1C1635] tracking-tight">
           Transaksi Terbaru
         </h3>
         <button
-          onClick={onViewAllTransactions}
+          type="button"
+          onClick={handleViewAllTransactions}
           className="text-xs font-semibold text-slate-500 hover:text-[#6C47FF] flex items-center gap-0.5 transition-colors cursor-pointer"
         >
           <span>Lihat Semua</span>
@@ -74,7 +99,7 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
       </div>
 
       {/* White Surface Card */}
-      <div className="flex-1 bg-white rounded-[30px] p-5 sm:p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+      <div className="flex-1 bg-white rounded-[30px] p-4 xl:p-6 border border-slate-200/80 shadow-xs flex flex-col justify-between">
         {/* UPPER SECTION: Transaksi Penjualan Masuk */}
         <div>
           <span className="text-[11px] font-semibold text-slate-500 block mb-3 uppercase tracking-wider">
@@ -99,7 +124,7 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
                   <div
                     key={tx.id || idx}
                     onClick={() =>
-                      onSelectTransaction ? onSelectTransaction(tx) : onViewAllTransactions()
+                      onSelectTransaction ? onSelectTransaction(tx) : handleViewAllTransactions()
                     }
                     className="flex items-center justify-between group cursor-pointer hover:bg-slate-50 p-1.5 rounded-xl transition-colors"
                   >
@@ -134,11 +159,21 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
         {/* Divider */}
         <div className="border-t border-slate-100 my-3.5" />
 
-        {/* LOWER SECTION: Produk Terlaris & Kontribusi Penjualan per Produk */}
+        {/* LOWER SECTION: Produk Terlaris -> Produk & HPP */}
         <div>
-          <span className="text-[11px] font-semibold text-slate-500 block mb-3 uppercase tracking-wider">
-            Produk Terlaris
-          </span>
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              Produk Terlaris
+            </span>
+            <button
+              type="button"
+              onClick={handleViewProducts}
+              className="text-[11px] font-semibold text-slate-500 hover:text-[#6C47FF] flex items-center gap-0.5 transition-colors cursor-pointer"
+            >
+              <span>Selengkapnya</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           {bestSellers.length === 0 ? (
             <div className="py-6 px-4 rounded-2xl bg-slate-50/70 border border-slate-100 flex flex-col items-center justify-center text-center">

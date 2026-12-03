@@ -119,7 +119,6 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-[#1C1635]">Jajanan Kiyaku</h3>
-                    <p className="text-[10px] text-slate-500">Menu & Navigasi</p>
                   </div>
                 </div>
 
@@ -241,10 +240,8 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
               </div>
             </div>
 
-            {/* Bottom info */}
-            <div className="pt-3 border-t border-slate-200/80 text-[10px] text-slate-400 text-center">
-              Jajanan Kiyaku © 2026
-            </div>
+            {/* Bottom spacer */}
+            <div className="pt-2" />
           </motion.div>
         </div>
       )}

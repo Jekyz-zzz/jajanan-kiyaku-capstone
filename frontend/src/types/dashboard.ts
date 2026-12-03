@@ -1,5 +1,17 @@
 export type Period = '1W' | '1M' | '3M' | '6M' | 'YTD' | '1Y';
 
+export type DashboardPeriodMode =
+  | 'hari_ini'
+  | 'bulan_ini'
+  | 'tahun_ini'
+  | 'rentang_tanggal';
+
+export interface DashboardPeriodFilter {
+  mode: DashboardPeriodMode;
+  startDate: string; // YYYY-MM-DD (local date)
+  endDate: string; // YYYY-MM-DD (local date)
+}
+
 export interface MetricCardData {
   id: string;
   title: string;

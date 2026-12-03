@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   Wallet,
   Receipt,
@@ -31,7 +32,6 @@ import {
   PaymentAccountType,
   isCompletedTransaction,
 } from '../data/transactionStore';
-import { INITIAL_OUTLETS } from '../data/outletStore';
 import { NewExpenseModal } from '../components/modals/NewExpenseModal';
 import { ExpenseDetailModal } from '../components/modals/ExpenseDetailModal';
 import { ReceiptDetailModal } from '../components/modals/ReceiptDetailModal';
@@ -45,7 +45,15 @@ import {
   calculateDateRange,
   parseDateBoundary,
   isOutletMatch,
+  toLocalDateString,
 } from '../components/keuangan/FinanceControlBar';
+import {
+  computeRupiahAxisScale,
+  formatIndonesianDateFull,
+  formatRupiahFull,
+  ID_MONTH_NAMES,
+  ID_MONTH_NAMES_SHORT,
+} from '../utils/chartUtils';
 
 export { isOutletMatch, parseDateBoundary };
 
@@ -69,32 +77,34 @@ interface UnifiedLedgerItem {
 // Custom Tooltip for Chart
 const CustomChartTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
+    const point = payload[0]?.payload;
     const pemasukan = payload.find((p: any) => p.dataKey === 'pemasukan')?.value || 0;
     const pengeluaran = payload.find((p: any) => p.dataKey === 'pengeluaran')?.value || 0;
     const net = pemasukan - pengeluaran;
+    const titleLabel = point?.tooltipDate || label;
 
     return (
-      <div className="bg-white text-[#1C1635] p-2.5 rounded-xl shadow-lg border border-slate-200/80 text-xs font-jakarta min-w-[170px] pointer-events-none z-50">
-        <div className="pb-1 border-b border-slate-100 mb-1.5 font-bold text-[#1C1635]">
-          {label}
+      <div className="bg-white text-[#1C1635] p-3 rounded-2xl shadow-xl border border-slate-200/80 text-xs font-jakarta min-w-[215px] pointer-events-none z-50">
+        <div className="pb-1.5 border-b border-slate-100 mb-2 font-bold text-[#1C1635]">
+          {titleLabel}
         </div>
-        <div className="space-y-1 text-[11px]">
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500">Pemasukan</span>
-            <span className="font-bold text-[#6C47FF]">
-              Rp {pemasukan.toLocaleString('id-ID')}
+        <div className="space-y-1.5 text-[11px]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500">Total Pemasukan:</span>
+            <span className="font-bold text-[#6C47FF] tabular-nums">
+              {formatRupiahFull(pemasukan)}
             </span>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-slate-500">Pengeluaran</span>
-            <span className="font-bold text-rose-500">
-              Rp {pengeluaran.toLocaleString('id-ID')}
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500">Total Pengeluaran:</span>
+            <span className="font-bold text-rose-500 tabular-nums">
+              {formatRupiahFull(pengeluaran)}
             </span>
           </div>
-          <div className="pt-1 mt-0.5 border-t border-slate-100 flex items-center justify-between font-bold">
-            <span className="text-slate-700">Bersih</span>
-            <span className={net >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
-              {net >= 0 ? '+' : ''}Rp {net.toLocaleString('id-ID')}
+          <div className="pt-1 mt-0.5 border-t border-slate-100 flex items-center justify-between gap-3 font-bold">
+            <span className="text-slate-700">Arus Kas Bersih:</span>
+            <span className={`tabular-nums ${net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {net > 0 ? `+${formatRupiahFull(net)}` : formatRupiahFull(net)}
             </span>
           </div>
         </div>
@@ -105,22 +115,19 @@ const CustomChartTooltip = ({ active, payload, label }: any) => {
 };
 
 export const KeuanganPage: React.FC = () => {
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const ledgerSectionRef = useRef<HTMLDivElement>(null);
+
   const { transactions, expenses, accounts, totalBalance } = useTransactionStore();
   const {
-    activeOutlets,
-    outlets,
     activeOutletId,
     activeOutletName,
-    setActiveOutlet,
-    outletOptions,
   } = useOutletStore();
 
-  // Unified available outlets from store or initial defaults
-  const outletList = useMemo(() => {
-    const current = activeOutlets.length > 0 ? activeOutlets : outlets;
-    if (current && current.length > 0) return current;
-    return INITIAL_OUTLETS;
-  }, [activeOutlets, outlets]);
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeOutletId]);
 
   // 2. Filter Periode Mode (Default: 'bulan')
   const [periodMode, setPeriodMode] = useState<FinancePeriodMode>('bulan');
@@ -132,10 +139,10 @@ export const KeuanganPage: React.FC = () => {
   // State untuk Custom Date Range
   const [customStartDate, setCustomStartDate] = useState<string>(() => {
     const curr = new Date();
-    return new Date(curr.getFullYear(), curr.getMonth(), 1).toISOString().slice(0, 10);
+    return toLocalDateString(new Date(curr.getFullYear(), curr.getMonth(), 1));
   });
   const [customEndDate, setCustomEndDate] = useState<string>(() => {
-    return new Date().toISOString().slice(0, 10);
+    return toLocalDateString(new Date());
   });
 
   // Table Filters State
@@ -145,6 +152,78 @@ export const KeuanganPage: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('semua');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
+
+  // Apply filter & scroll state when navigated from Dashboard (via query params or router state)
+  useEffect(() => {
+    const navState = (location.state as {
+      fromDashboardExpenses?: boolean;
+      typeFilter?: LedgerTypeFilter;
+      categoryFilter?: string;
+      periodMode?: FinancePeriodMode;
+      selectedMonth?: number;
+      selectedYear?: number;
+      customStartDate?: string;
+      customEndDate?: string;
+      scrollToLedger?: boolean;
+    } | null) || null;
+
+    const paramType = searchParams.get('type') as LedgerTypeFilter | null;
+    const paramCategory = searchParams.get('category');
+    const paramPeriodMode = searchParams.get('periodMode') as FinancePeriodMode | null;
+    const paramMonth = searchParams.get('month');
+    const paramYear = searchParams.get('year');
+    const paramStart = searchParams.get('startDate');
+    const paramEnd = searchParams.get('endDate');
+    const paramScroll = searchParams.get('scroll');
+
+    const hasFilterNavigation = Boolean(
+      navState?.fromDashboardExpenses || paramType || paramCategory || paramPeriodMode || paramStart || paramEnd
+    );
+    if (!hasFilterNavigation) return;
+
+    const validPeriodModes: FinancePeriodMode[] = ['hari_ini', 'kemarin', 'bulan', 'tahun', 'custom'];
+    const targetMode = navState?.periodMode || paramPeriodMode;
+    if (targetMode && validPeriodModes.includes(targetMode)) {
+      setPeriodMode(targetMode);
+    } else if (paramStart || paramEnd) {
+      setPeriodMode('custom');
+    }
+
+    const targetMonth = navState?.selectedMonth ?? (paramMonth !== null ? Number(paramMonth) : undefined);
+    if (typeof targetMonth === 'number' && !Number.isNaN(targetMonth) && targetMonth >= 0 && targetMonth <= 11) {
+      setSelectedMonth(targetMonth);
+    }
+
+    const targetYear = navState?.selectedYear ?? (paramYear !== null ? Number(paramYear) : undefined);
+    if (typeof targetYear === 'number' && !Number.isNaN(targetYear) && targetYear >= 2024 && targetYear <= 2040) {
+      setSelectedYear(targetYear);
+    }
+
+    const targetStart = navState?.customStartDate || paramStart;
+    if (targetStart) setCustomStartDate(targetStart);
+
+    const targetEnd = navState?.customEndDate || paramEnd;
+    if (targetEnd) setCustomEndDate(targetEnd);
+
+    const targetType = navState?.typeFilter || paramType;
+    if (targetType === 'semua' || targetType === 'pemasukan' || targetType === 'pengeluaran') {
+      setTypeFilter(targetType);
+    }
+
+    const targetCategory = navState?.categoryFilter || paramCategory;
+    if (targetCategory) {
+      setCategoryFilter(targetCategory);
+    }
+
+    setCurrentPage(1);
+
+    if (navState?.scrollToLedger || paramScroll === 'riwayat') {
+      const timer = setTimeout(() => {
+        ledgerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 120);
+      return () => clearTimeout(timer);
+    }
+  }, [location.state, searchParams]);
 
   // Modals State
   const [isNewExpenseOpen, setIsNewExpenseOpen] = useState(false);
@@ -217,6 +296,7 @@ export const KeuanganPage: React.FC = () => {
     const points: {
       dateStr: string;
       label: string;
+      tooltipDate: string;
       pemasukan: number;
       pengeluaran: number;
       net: number;
@@ -234,16 +314,17 @@ export const KeuanganPage: React.FC = () => {
     // A. Hari Ini atau Kemarin: Tampilkan interval jam operasional
     if (periodMode === 'hari_ini' || periodMode === 'kemarin') {
       const hours = [
-        { label: '06:00', startH: 0, endH: 6 },
-        { label: '09:00', startH: 6, endH: 9 },
-        { label: '12:00', startH: 9, endH: 12 },
-        { label: '15:00', startH: 12, endH: 15 },
-        { label: '18:00', startH: 15, endH: 18 },
-        { label: '21:00', startH: 18, endH: 21 },
-        { label: '24:00', startH: 21, endH: 24 },
+        { label: '06:00', rangeText: '00:00–06:00 WIB', startH: 0, endH: 6 },
+        { label: '09:00', rangeText: '06:00–09:00 WIB', startH: 6, endH: 9 },
+        { label: '12:00', rangeText: '09:00–12:00 WIB', startH: 9, endH: 12 },
+        { label: '15:00', rangeText: '12:00–15:00 WIB', startH: 12, endH: 15 },
+        { label: '18:00', rangeText: '15:00–18:00 WIB', startH: 15, endH: 18 },
+        { label: '21:00', rangeText: '18:00–21:00 WIB', startH: 18, endH: 21 },
+        { label: '24:00', rangeText: '21:00–23:59 WIB', startH: 21, endH: 24 },
       ];
 
       const targetDay = new Date(dateRange.start);
+      const fullDayLabel = formatIndonesianDateFull(toLocalDateString(targetDay));
       hours.forEach((slot) => {
         const slotStart = new Date(targetDay.getFullYear(), targetDay.getMonth(), targetDay.getDate(), slot.startH, 0, 0);
         const slotEnd = new Date(
@@ -272,6 +353,7 @@ export const KeuanganPage: React.FC = () => {
         points.push({
           dateStr: slot.label,
           label: slot.label,
+          tooltipDate: `Waktu: ${slot.rangeText} (${fullDayLabel})`,
           pemasukan: slotPemasukan,
           pengeluaran: slotPengeluaran,
           net: slotPemasukan - slotPengeluaran,
@@ -283,7 +365,6 @@ export const KeuanganPage: React.FC = () => {
 
     // B. Tahun: Tampilkan 12 titik bulan (Jan - Des)
     if (periodMode === 'tahun') {
-      const monthNamesShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
       for (let mIdx = 0; mIdx < 12; mIdx++) {
         const mStart = new Date(selectedYear, mIdx, 1, 0, 0, 0, 0);
         const mEnd = new Date(selectedYear, mIdx + 1, 0, 23, 59, 59, 999);
@@ -303,8 +384,9 @@ export const KeuanganPage: React.FC = () => {
           .reduce((sum, e) => sum + e.amount, 0);
 
         points.push({
-          dateStr: `${selectedYear}-${mIdx + 1}`,
-          label: monthNamesShort[mIdx],
+          dateStr: `${selectedYear}-${String(mIdx + 1).padStart(2, '0')}`,
+          label: ID_MONTH_NAMES_SHORT[mIdx],
+          tooltipDate: `Bulan: ${ID_MONTH_NAMES[mIdx]} ${selectedYear}`,
           pemasukan: mPemasukan,
           pengeluaran: mPengeluaran,
           net: mPemasukan - mPengeluaran,
@@ -343,14 +425,12 @@ export const KeuanganPage: React.FC = () => {
           })
           .reduce((sum, e) => sum + e.amount, 0);
 
-        const label = d.toLocaleDateString('id-ID', {
-          day: 'numeric',
-          month: periodMode === 'bulan' ? undefined : 'short',
-        });
+        const localStr = toLocalDateString(d);
 
         points.push({
-          dateStr: d.toISOString().slice(0, 10),
-          label: periodMode === 'bulan' ? `Tgl ${d.getDate()}` : label,
+          dateStr: localStr,
+          label: `${d.getDate()} ${ID_MONTH_NAMES_SHORT[d.getMonth()]}`,
+          tooltipDate: `Tanggal: ${formatIndonesianDateFull(localStr)}`,
           pemasukan: dayPemasukan,
           pengeluaran: dayPengeluaran,
           net: dayPemasukan - dayPengeluaran,
@@ -362,8 +442,11 @@ export const KeuanganPage: React.FC = () => {
       for (let i = 0; i < diffDays; i += stepDays) {
         const dStart = new Date(startDate);
         dStart.setDate(dStart.getDate() + i);
-        const dEnd = new Date(startDate);
-        dEnd.setDate(Math.min(endDate.getDate(), dEnd.getDate() + i + stepDays - 1));
+        const dEnd = new Date(dStart);
+        dEnd.setDate(dEnd.getDate() + stepDays - 1);
+        if (dEnd > endDate) {
+          dEnd.setTime(endDate.getTime());
+        }
 
         const slotPemasukan = outletTxs
           .filter((t) => {
@@ -379,9 +462,13 @@ export const KeuanganPage: React.FC = () => {
           })
           .reduce((sum, e) => sum + e.amount, 0);
 
+        const startLocal = toLocalDateString(dStart);
+        const endLocal = toLocalDateString(dEnd);
+
         points.push({
-          dateStr: dStart.toISOString().slice(0, 10),
-          label: dStart.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+          dateStr: startLocal,
+          label: `${dStart.getDate()} ${ID_MONTH_NAMES_SHORT[dStart.getMonth()]}`,
+          tooltipDate: `Periode: ${formatIndonesianDateFull(startLocal)} – ${formatIndonesianDateFull(endLocal)}`,
           pemasukan: slotPemasukan,
           pengeluaran: slotPengeluaran,
           net: slotPemasukan - slotPengeluaran,
@@ -391,6 +478,21 @@ export const KeuanganPage: React.FC = () => {
 
     return points;
   }, [transactions, expenses, dateRange, periodMode, selectedYear, activeOutletName]);
+
+  const keuanganYAxisScale = useMemo(() => {
+    const maxVal = performanceChartData.reduce(
+      (max, d) => Math.max(max, d.pemasukan, d.pengeluaran),
+      0
+    );
+    return computeRupiahAxisScale(maxVal);
+  }, [performanceChartData]);
+
+  const keuanganXAxisLabel =
+    periodMode === 'hari_ini' || periodMode === 'kemarin'
+      ? 'Jam Operasional (WIB)'
+      : periodMode === 'tahun'
+      ? `Bulan (${selectedYear})`
+      : 'Tanggal';
 
   // Unified Ledger List (Filtered by Date and Outlet)
   const unifiedLedger = useMemo<UnifiedLedgerItem[]>(() => {
@@ -520,15 +622,10 @@ export const KeuanganPage: React.FC = () => {
       </div>
 
       {/* ==================================================================== */}
-      {/* 2. KONTROL FILTER OUTLET DAN PERIODE                                 */}
+      {/* 2. KONTROL FILTER PERIODE                                            */}
       {/* ==================================================================== */}
       <FinanceControlBar
-        selectedOutlet={activeOutletId}
-        onOutletChange={(val) => {
-          setActiveOutlet(val);
-          setCurrentPage(1);
-        }}
-        outletOptions={outletList}
+        showOutletFilter={false}
         periodMode={periodMode}
         onPeriodModeChange={(mode) => {
           setPeriodMode(mode);
@@ -567,7 +664,7 @@ export const KeuanganPage: React.FC = () => {
               <Wallet className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-base sm:text-2xl font-extrabold text-[#1C1635] tracking-tight truncate">
+          <div className="text-base sm:text-xl xl:text-2xl font-extrabold text-[#1C1635] tracking-tight truncate">
             Rp {totalBalance.toLocaleString('id-ID')}
           </div>
         </div>
@@ -582,7 +679,7 @@ export const KeuanganPage: React.FC = () => {
               <ArrowDownLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-base sm:text-2xl font-extrabold text-[#1C1635] tracking-tight truncate">
+          <div className="text-base sm:text-xl xl:text-2xl font-extrabold text-[#1C1635] tracking-tight truncate">
             Rp {totalRevenue.toLocaleString('id-ID')}
           </div>
         </div>
@@ -597,7 +694,7 @@ export const KeuanganPage: React.FC = () => {
               <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </div>
           </div>
-          <div className="text-base sm:text-2xl font-extrabold text-[#1C1635] tracking-tight truncate">
+          <div className="text-base sm:text-xl xl:text-2xl font-extrabold text-[#1C1635] tracking-tight truncate">
             Rp {totalExpense.toLocaleString('id-ID')}
           </div>
         </div>
@@ -613,7 +710,7 @@ export const KeuanganPage: React.FC = () => {
             </div>
           </div>
           <div
-            className={`text-base sm:text-2xl font-extrabold tracking-tight truncate ${
+            className={`text-base sm:text-xl xl:text-2xl font-extrabold tracking-tight truncate ${
               netProfit >= 0 ? 'text-[#1C1635]' : 'text-rose-500'
             }`}
           >
@@ -644,6 +741,10 @@ export const KeuanganPage: React.FC = () => {
         </div>
 
         {/* Canvas Grafik Recharts Kompak */}
+        <div className="flex items-center justify-between text-[10px] font-medium text-slate-400 px-1 mb-1">
+          <span>Sumbu Y: Nominal Arus Kas (Rp)</span>
+          <span>Sumbu X: {keuanganXAxisLabel}</span>
+        </div>
         <div className="relative">
           {performanceChartData.every((d) => d.pemasukan === 0 && d.pengeluaran === 0) && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
@@ -654,7 +755,7 @@ export const KeuanganPage: React.FC = () => {
           )}
           <div className="w-full h-52 sm:h-60">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={performanceChartData} margin={{ top: 8, right: 6, left: -22, bottom: 0 }}>
+              <AreaChart data={performanceChartData} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
                 <defs>
                   <linearGradient id="colorPemasukan" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#6C47FF" stopOpacity={0.2} />
@@ -672,6 +773,7 @@ export const KeuanganPage: React.FC = () => {
                   dataKey="label"
                   axisLine={false}
                   tickLine={false}
+                  minTickGap={20}
                   tick={{ fontSize: 10, fill: '#94A3B8', fontFamily: 'Plus Jakarta Sans' }}
                   dy={4}
                 />
@@ -679,12 +781,11 @@ export const KeuanganPage: React.FC = () => {
                 <YAxis
                   axisLine={false}
                   tickLine={false}
+                  width={keuanganYAxisScale.yAxisWidth}
+                  domain={[0, keuanganYAxisScale.domainMax]}
+                  ticks={keuanganYAxisScale.ticks}
                   tick={{ fontSize: 10, fill: '#94A3B8', fontFamily: 'Plus Jakarta Sans' }}
-                  tickFormatter={(val) => {
-                    if (val >= 1000000) return `${(val / 1000000).toFixed(1)}jt`;
-                    if (val >= 1000) return `${Math.round(val / 1000)}rb`;
-                    return val;
-                  }}
+                  tickFormatter={(val) => formatRupiahFull(Number(val))}
                   dx={-2}
                 />
 
@@ -718,11 +819,15 @@ export const KeuanganPage: React.FC = () => {
       {/* ==================================================================== */}
       {/* 5. RIWAYAT TRANSAKSI                                                 */}
       {/* ==================================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div
+        ref={ledgerSectionRef}
+        id="riwayat-pengeluaran"
+        className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden scroll-mt-4"
+      >
         {/* Baris Kontrol Riwayat */}
         <div className="p-3.5 sm:p-4 border-b border-slate-100 space-y-2.5">
           <h2 className="text-sm sm:text-base font-bold text-[#1C1635]">
-            Riwayat Transaksi
+            {typeFilter === 'pengeluaran' ? 'Riwayat Pengeluaran' : 'Riwayat Transaksi'}
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
@@ -799,9 +904,9 @@ export const KeuanganPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Tabel Desktop */}
+        {/* Tabel Desktop & Tablet */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table className="w-full min-w-[760px] text-left text-xs">
             <thead className="bg-slate-50/70 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider">
               <tr>
                 <th className="py-2.5 px-3.5">Tanggal</th>

@@ -214,14 +214,9 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
 
           {/* Nominal Pengeluaran */}
           <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-slate-700 font-jakarta">
-                Nominal Pengeluaran <span className="text-rose-500">*</span>
-              </label>
-              <span className="text-xs font-medium text-purple-700 font-jakarta">
-                Rp {numericAmount.toLocaleString('id-ID')}
-              </span>
-            </div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-jakarta">
+              Nominal Pengeluaran <span className="text-rose-500">*</span>
+            </label>
 
             <div className="relative">
               <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 font-bold text-sm">

@@ -237,8 +237,8 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
               </span>
               <p className="text-amber-700 text-[11px]">
                 {isPending
-                  ? 'Konfirmasi pembayaran pelanggan untuk mencatat penjualan lunas ke pembukuan.'
-                  : 'Pesanan sedang disiapkan, selesaikan jika pesanan telah diserahkan/dibayar.'}
+                  ? 'Konfirmasi pembayaran untuk menyelesaikan pesanan.'
+                  : 'Tandai selesai setelah pesanan diserahkan dan dibayar.'}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -516,18 +516,14 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
           {/* Struk Footer Note */}
           <div className="text-center pt-2 text-[10px] text-slate-400 border-t border-dashed border-[#DECDF6]">
             <p>Terima kasih telah jajan di Jajanan Kiyaku!</p>
-            <p>Simpan struk ini sebagai bukti transaksi yang sah ✨</p>
           </div>
         </div>
 
-        {/* Catatan Finansial Internal Toko (Hanya Kasir / Pemilik Toko, Tersembunyi saat Cetak Struk) */}
+        {/* Ringkasan Laba Internal */}
         <div className="p-3 bg-purple-50/70 border border-purple-200/60 rounded-xl text-xs space-y-1">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-bold text-[#3C21B7] uppercase tracking-wider">
-              🔒 Catatan Finansial Internal Toko
-            </span>
-            <span className="text-[9.5px] text-slate-400">Tidak dicetak di nota pelanggan</span>
-          </div>
+          <span className="text-[10px] font-bold text-[#3C21B7] uppercase tracking-wider block">
+            Ringkasan Internal (Tidak Dicetak)
+          </span>
           <div className="flex justify-between text-slate-600">
             <span>Snapshot HPP Bahan:</span>
             <span className="font-medium text-slate-800">
@@ -560,8 +556,7 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
                   Konfirmasi Pembatalan Transaksi {transaction.code}
                 </span>
                 <p className="text-slate-600 text-[11.5px]">
-                  Pembatalan transaksi lunas akan otomatis mencatat pengeluaran penyesuaian (reversal)
-                  pada akun kas terkait dan mengembalikan saldo.
+                  Pembatalan transaksi lunas akan mengembalikan saldo kas terkait.
                 </p>
                 <input
                   type="text"

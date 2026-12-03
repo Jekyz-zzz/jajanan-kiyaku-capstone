@@ -130,7 +130,7 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
           }`}>
             <div>
               <span className="text-xs font-semibold text-slate-500 font-jakarta">
-                Total Nominal Pengeluaran
+                Nominal Pengeluaran
               </span>
               <div className={`text-2xl font-extrabold font-jakarta tracking-tight ${
                 isCancelled ? 'text-slate-500 line-through' : 'text-rose-600'
@@ -183,7 +183,7 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
 
             <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
               <span className="text-slate-400 block mb-1 font-jakarta font-medium flex items-center gap-1">
-                <User className="w-3.5 h-3.5" /> PIC / Pembuat
+                <User className="w-3.5 h-3.5" /> PIC
               </span>
               <span className="font-semibold text-slate-700 font-jakarta">
                 {expense.pic}
@@ -204,7 +204,7 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
           {expense.notes && (
             <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-100 text-xs">
               <span className="text-slate-400 block mb-1 font-jakarta font-medium flex items-center gap-1">
-                <FileText className="w-3.5 h-3.5" /> Catatan Tambahan
+                <FileText className="w-3.5 h-3.5" /> Catatan
               </span>
               <p className="text-slate-700 whitespace-pre-wrap font-jakarta">
                 {expense.notes}
@@ -218,9 +218,9 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
               <div className="flex items-start gap-2 text-xs text-amber-900">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold">Konfirmasi Pembatalan Pengeluaran:</span>
+                  <span className="font-bold">Konfirmasi Pembatalan</span>
                   <p className="text-amber-800 text-[11px] mt-0.5">
-                    Saldo sebesar <b>Rp {expense.amount.toLocaleString('id-ID')}</b> akan dikembalikan secara otomatis ke akun <b>{accountName}</b>, dan transaksi reversal akan tercatat pada buku besar.
+                    Saldo <b>Rp {expense.amount.toLocaleString('id-ID')}</b> akan dikembalikan ke akun <b>{accountName}</b>.
                   </p>
                 </div>
               </div>

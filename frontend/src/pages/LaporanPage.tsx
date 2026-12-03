@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   FileBarChart,
   Download,
@@ -40,37 +41,121 @@ import {
 import { ExportReportModal, ExportReportScope } from '../components/modals/ExportReportModal';
 import { OUTLETS } from '../data/mockData';
 import { useOutletStore } from '../hooks/useOutletStore';
-import { INITIAL_OUTLETS } from '../data/outletStore';
 import {
   FinanceControlBar,
   FinancePeriodMode,
   calculateDateRange,
   isOutletMatch,
+  toLocalDateString,
 } from '../components/keuangan/FinanceControlBar';
+import {
+  computeRupiahAxisScale,
+  formatIndonesianDateFull,
+  formatRupiahFull,
+  ID_MONTH_NAMES,
+  ID_MONTH_NAMES_SHORT,
+} from '../utils/chartUtils';
+
+const PerformanceChartTooltip = ({ active, payload, label }: any) => {
+  if (active && payload && payload.length) {
+    const point = payload[0]?.payload;
+    const omzet = point?.omzet ?? 0;
+    const pengeluaran = point?.pengeluaran ?? 0;
+    const net = point?.net ?? 0;
+    const orders = point?.orders ?? 0;
+
+    return (
+      <div className="bg-white text-[#1C1635] p-3 rounded-2xl shadow-xl border border-slate-200/80 text-xs font-jakarta min-w-[220px] pointer-events-none z-50">
+        <div className="pb-1.5 border-b border-slate-100 mb-2 font-bold text-[#1C1635]">
+          {point?.tooltipDate || label}
+        </div>
+        <div className="space-y-1.5 text-[11px]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500">Omzet Penjualan:</span>
+            <span className="font-bold text-[#6C47FF] tabular-nums">
+              {formatRupiahFull(omzet)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500">Total Pengeluaran:</span>
+            <span className="font-bold text-rose-500 tabular-nums">
+              {formatRupiahFull(pengeluaran)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500">Jumlah Transaksi:</span>
+            <span className="font-semibold text-slate-800 tabular-nums">
+              {orders.toLocaleString('id-ID')} transaksi
+            </span>
+          </div>
+          <div className="pt-1 mt-0.5 border-t border-slate-100 flex items-center justify-between gap-3 font-bold">
+            <span className="text-slate-700">Laba Bersih:</span>
+            <span className={`tabular-nums ${net >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+              {net > 0 ? `+${formatRupiahFull(net)}` : formatRupiahFull(net)}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return null;
+};
+
+const CashflowChartTooltip = ({ active, payload, label }: any) => {
+  if (active && payload && payload.length) {
+    const point = payload[0]?.payload;
+    const kasMasuk = point?.omzet ?? 0;
+    const kasKeluar = point?.pengeluaran ?? 0;
+    const arusKasBersih = kasMasuk - kasKeluar;
+
+    return (
+      <div className="bg-white text-[#1C1635] p-3 rounded-2xl shadow-xl border border-slate-200/80 text-xs font-jakarta min-w-[215px] pointer-events-none z-50">
+        <div className="pb-1.5 border-b border-slate-100 mb-2 font-bold text-[#1C1635]">
+          {point?.tooltipDate || label}
+        </div>
+        <div className="space-y-1.5 text-[11px]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500">Kas Masuk:</span>
+            <span className="font-bold text-emerald-600 tabular-nums">
+              {formatRupiahFull(kasMasuk)}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-500">Kas Keluar:</span>
+            <span className="font-bold text-rose-500 tabular-nums">
+              {formatRupiahFull(kasKeluar)}
+            </span>
+          </div>
+          <div className="pt-1 mt-0.5 border-t border-slate-100 flex items-center justify-between gap-3 font-bold">
+            <span className="text-slate-700">Arus Kas Bersih:</span>
+            <span
+              className={`tabular-nums ${
+                arusKasBersih >= 0 ? 'text-emerald-600' : 'text-rose-600'
+              }`}
+            >
+              {arusKasBersih > 0
+                ? `+${formatRupiahFull(arusKasBersih)}`
+                : formatRupiahFull(arusKasBersih)}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return null;
+};
 
 type ReportTab = 'ringkasan' | 'penjualan' | 'keuangan';
 
 export const LaporanPage: React.FC = () => {
   const { transactions, expenses } = useTransactionStore();
   const {
-    activeOutletId,
     activeOutletName,
-    setActiveOutlet,
-    outletOptions,
-    activeOutlets,
-    outlets,
-    isAllOutlets,
   } = useOutletStore();
+  const [searchParams] = useSearchParams();
 
   // Active Report Tab
   const [activeTab, setActiveTab] = useState<ReportTab>('ringkasan');
-
-  // Multi-Outlet List
-  const outletList = useMemo(() => {
-    const current = activeOutlets.length > 0 ? activeOutlets : outlets;
-    if (current && current.length > 0) return current;
-    return INITIAL_OUTLETS;
-  }, [activeOutlets, outlets]);
 
   // 2. Filter Periode Mode (Default: 'bulan' = Bulan Ini)
   const [periodMode, setPeriodMode] = useState<FinancePeriodMode>('bulan');
@@ -93,6 +178,35 @@ export const LaporanPage: React.FC = () => {
     const d = String(curr.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
   });
+
+  // Sync initial period filter when navigated from Dashboard query parameters
+  useEffect(() => {
+    const paramMode = searchParams.get('periodMode') as FinancePeriodMode | null;
+    const paramMonth = searchParams.get('month');
+    const paramYear = searchParams.get('year');
+    const paramStart = searchParams.get('startDate');
+    const paramEnd = searchParams.get('endDate');
+
+    if (!paramMode && !paramStart && !paramEnd) return;
+
+    const validModes: FinancePeriodMode[] = ['hari_ini', 'kemarin', 'bulan', 'tahun', 'custom'];
+    if (paramMode && validModes.includes(paramMode)) {
+      setPeriodMode(paramMode);
+    } else if (paramStart || paramEnd) {
+      setPeriodMode('custom');
+    }
+
+    if (paramMonth !== null) {
+      const m = Number(paramMonth);
+      if (!Number.isNaN(m) && m >= 0 && m <= 11) setSelectedMonth(m);
+    }
+    if (paramYear !== null) {
+      const y = Number(paramYear);
+      if (!Number.isNaN(y) && y >= 2024 && y <= 2040) setSelectedYear(y);
+    }
+    if (paramStart) setCustomStartDate(paramStart);
+    if (paramEnd) setCustomEndDate(paramEnd);
+  }, [searchParams]);
 
   // Export Modal State
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -285,10 +399,12 @@ export const LaporanPage: React.FC = () => {
     const points: {
       dateStr: string;
       label: string;
+      tooltipDate: string;
       omzet: number;
       pengeluaran: number;
       hpp: number;
       net: number;
+      orders: number;
     }[] = [];
 
     // Helper: compute metrics for a set of transactions and expenses
@@ -300,22 +416,23 @@ export const LaporanPage: React.FC = () => {
         .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
         .reduce((sum, e) => sum + e.amount, 0);
       const net = omzet - hpp - opExp;
-      return { omzet, pengeluaran: exp, hpp, net };
+      return { omzet, pengeluaran: exp, hpp, net, orders: slotTxs.length };
     };
 
     // A. Hari Ini atau Kemarin: Tampilkan 7 interval jam operasional
     if (periodMode === 'hari_ini' || periodMode === 'kemarin') {
       const hours = [
-        { label: '06:00', startH: 0, endH: 6 },
-        { label: '09:00', startH: 6, endH: 9 },
-        { label: '12:00', startH: 9, endH: 12 },
-        { label: '15:00', startH: 12, endH: 15 },
-        { label: '18:00', startH: 15, endH: 18 },
-        { label: '21:00', startH: 18, endH: 21 },
-        { label: '24:00', startH: 21, endH: 24 },
+        { label: '06:00', rangeText: '00:00–06:00 WIB', startH: 0, endH: 6 },
+        { label: '09:00', rangeText: '06:00–09:00 WIB', startH: 6, endH: 9 },
+        { label: '12:00', rangeText: '09:00–12:00 WIB', startH: 9, endH: 12 },
+        { label: '15:00', rangeText: '12:00–15:00 WIB', startH: 12, endH: 15 },
+        { label: '18:00', rangeText: '15:00–18:00 WIB', startH: 15, endH: 18 },
+        { label: '21:00', rangeText: '18:00–21:00 WIB', startH: 18, endH: 21 },
+        { label: '24:00', rangeText: '21:00–23:59 WIB', startH: 21, endH: 24 },
       ];
 
       const targetDay = new Date(dateRange.start);
+      const fullDayLabel = formatIndonesianDateFull(toLocalDateString(targetDay));
       hours.forEach((slot) => {
         const slotStart = new Date(
           targetDay.getFullYear(),
@@ -349,6 +466,7 @@ export const LaporanPage: React.FC = () => {
         points.push({
           dateStr: slot.label,
           label: slot.label,
+          tooltipDate: `Waktu: ${slot.rangeText} (${fullDayLabel})`,
           ...calcSlotMetrics(slotTxs, slotExps),
         });
       });
@@ -358,10 +476,6 @@ export const LaporanPage: React.FC = () => {
 
     // B. Tahun: Tampilkan 12 titik bulan (Jan - Des)
     if (periodMode === 'tahun') {
-      const monthNamesShort = [
-        'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-        'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'
-      ];
       for (let mIdx = 0; mIdx < 12; mIdx++) {
         const mStart = new Date(selectedYear, mIdx, 1, 0, 0, 0, 0);
         const mEnd = new Date(selectedYear, mIdx + 1, 0, 23, 59, 59, 999);
@@ -378,7 +492,8 @@ export const LaporanPage: React.FC = () => {
 
         points.push({
           dateStr: `${selectedYear}-${String(mIdx + 1).padStart(2, '0')}`,
-          label: monthNamesShort[mIdx],
+          label: ID_MONTH_NAMES_SHORT[mIdx],
+          tooltipDate: `Bulan: ${ID_MONTH_NAMES[mIdx]} ${selectedYear}`,
           ...calcSlotMetrics(slotTxs, slotExps),
         });
       }
@@ -403,9 +518,12 @@ export const LaporanPage: React.FC = () => {
           return ed >= dStart && ed <= dEnd;
         });
 
+        const dateStr = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
         points.push({
-          dateStr: `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-          label: `${day}`,
+          dateStr,
+          label: `${day} ${ID_MONTH_NAMES_SHORT[selectedMonth]}`,
+          tooltipDate: `Tanggal: ${formatIndonesianDateFull(dateStr)}`,
           ...calcSlotMetrics(slotTxs, slotExps),
         });
       }
@@ -435,9 +553,12 @@ export const LaporanPage: React.FC = () => {
           return ed >= dStart && ed <= dEnd;
         });
 
+        const localStr = toLocalDateString(dStart);
+
         points.push({
-          dateStr: dStart.toISOString().slice(0, 10),
-          label: dStart.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+          dateStr: localStr,
+          label: `${dStart.getDate()} ${ID_MONTH_NAMES_SHORT[dStart.getMonth()]}`,
+          tooltipDate: `Tanggal: ${formatIndonesianDateFull(localStr)}`,
           ...calcSlotMetrics(slotTxs, slotExps),
         });
       }
@@ -446,8 +567,11 @@ export const LaporanPage: React.FC = () => {
       for (let i = 0; i < diffDays; i += stepDays) {
         const dStart = new Date(start);
         dStart.setDate(dStart.getDate() + i);
-        const dEnd = new Date(start);
-        dEnd.setDate(Math.min(end.getDate(), dEnd.getDate() + i + stepDays - 1));
+        const dEnd = new Date(dStart);
+        dEnd.setDate(dEnd.getDate() + stepDays - 1);
+        if (dEnd > end) {
+          dEnd.setTime(end.getTime());
+        }
         dEnd.setHours(23, 59, 59, 999);
 
         const slotTxs = periodTransactions.filter((t) => {
@@ -460,9 +584,13 @@ export const LaporanPage: React.FC = () => {
           return ed >= dStart && ed <= dEnd;
         });
 
+        const startLocal = toLocalDateString(dStart);
+        const endLocal = toLocalDateString(dEnd);
+
         points.push({
-          dateStr: dStart.toISOString().slice(0, 10),
-          label: dStart.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }),
+          dateStr: startLocal,
+          label: `${dStart.getDate()} ${ID_MONTH_NAMES_SHORT[dStart.getMonth()]}`,
+          tooltipDate: `Periode: ${formatIndonesianDateFull(startLocal)} – ${formatIndonesianDateFull(endLocal)}`,
           ...calcSlotMetrics(slotTxs, slotExps),
         });
       }
@@ -470,6 +598,21 @@ export const LaporanPage: React.FC = () => {
 
     return points;
   }, [dateRange, periodMode, selectedMonth, selectedYear, periodTransactions, periodExpenses]);
+
+  const laporanYAxisScale = useMemo(() => {
+    const maxVal = chartData.reduce(
+      (max, d) => Math.max(max, d.omzet, d.pengeluaran),
+      0
+    );
+    return computeRupiahAxisScale(maxVal);
+  }, [chartData]);
+
+  const laporanXAxisLabel =
+    periodMode === 'hari_ini' || periodMode === 'kemarin'
+      ? 'Jam Operasional (WIB)'
+      : periodMode === 'tahun'
+      ? `Bulan (${selectedYear})`
+      : 'Tanggal';
 
   // Open Export Modal with current scope
   const handleOpenExport = (scope: ExportReportScope = 'semua') => {
@@ -496,12 +639,10 @@ export const LaporanPage: React.FC = () => {
       </div>
 
       {/* ==================================================================== */}
-      {/* 2. KONTROL FILTER OUTLET & PERIODE (COMPACT SINGLE BAR)              */}
+      {/* 2. KONTROL FILTER PERIODE (COMPACT SINGLE BAR)                       */}
       {/* ==================================================================== */}
       <FinanceControlBar
-        selectedOutlet={activeOutletId}
-        onOutletChange={setActiveOutlet}
-        outletOptions={outletList}
+        showOutletFilter={false}
         periodMode={periodMode}
         onPeriodModeChange={(mode) => setPeriodMode(mode)}
         selectedMonth={selectedMonth}
@@ -574,7 +715,7 @@ export const LaporanPage: React.FC = () => {
                   Total Omzet
                 </span>
                 <div className="mt-1">
-                  <span className="text-2xl font-extrabold text-[#1C1635]">
+                  <span className="text-xl xl:text-2xl font-extrabold text-[#1C1635] truncate block">
                     Rp {totalOmzet.toLocaleString('id-ID')}
                   </span>
                 </div>
@@ -592,7 +733,7 @@ export const LaporanPage: React.FC = () => {
                   Total Pengeluaran
                 </span>
                 <div className="mt-1">
-                  <span className="text-2xl font-extrabold text-[#1C1635]">
+                  <span className="text-xl xl:text-2xl font-extrabold text-[#1C1635] truncate block">
                     Rp {totalExpense.toLocaleString('id-ID')}
                   </span>
                 </div>
@@ -611,7 +752,7 @@ export const LaporanPage: React.FC = () => {
                 </span>
                 <div className="mt-1">
                   <span
-                    className={`text-2xl font-extrabold ${netProfit >= 0 ? 'text-[#1C1635]' : 'text-rose-600'
+                    className={`text-xl xl:text-2xl font-extrabold truncate block ${netProfit >= 0 ? 'text-[#1C1635]' : 'text-rose-600'
                       }`}
                   >
                     Rp {netProfit.toLocaleString('id-ID')}
@@ -631,7 +772,7 @@ export const LaporanPage: React.FC = () => {
                   Total Transaksi
                 </span>
                 <div className="mt-1 flex items-baseline gap-1.5">
-                  <span className="text-2xl font-extrabold text-[#1C1635]">
+                  <span className="text-xl xl:text-2xl font-extrabold text-[#1C1635]">
                     {totalOrders}
                   </span>
                   <span className="text-xs text-slate-400 font-semibold">pesanan</span>
@@ -664,7 +805,11 @@ export const LaporanPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="h-72 w-full pt-2 relative">
+            <div className="flex items-center justify-between text-[10px] font-medium text-slate-400 px-1 mb-1">
+              <span>Sumbu Y: Omzet & Pengeluaran (Rp)</span>
+              <span>Sumbu X: {laporanXAxisLabel}</span>
+            </div>
+            <div className="h-72 w-full pt-1 relative">
               {chartData.every((d) => d.omzet === 0 && d.pengeluaran === 0) && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
                   <span className="px-3.5 py-1.5 rounded-full bg-slate-50/90 text-slate-500 text-xs font-semibold backdrop-blur-xs border border-slate-200/80 shadow-xs">
@@ -673,7 +818,7 @@ export const LaporanPage: React.FC = () => {
                 </div>
               )}
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
                   <defs>
                     <linearGradient id="omzetGradient" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#6C47FF" stopOpacity={0.25} />
@@ -688,27 +833,22 @@ export const LaporanPage: React.FC = () => {
                   <XAxis
                     dataKey="label"
                     stroke="#94A3B8"
-                    fontSize={11}
+                    fontSize={10}
+                    minTickGap={22}
                     tickLine={false}
                     axisLine={false}
                   />
                   <YAxis
                     stroke="#94A3B8"
-                    fontSize={11}
+                    fontSize={10}
+                    width={laporanYAxisScale.yAxisWidth}
+                    domain={[0, laporanYAxisScale.domainMax]}
+                    ticks={laporanYAxisScale.ticks}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(val) => `${(val / 1000).toLocaleString('id-ID')}k`}
+                    tickFormatter={(val) => formatRupiahFull(Number(val))}
                   />
-                  <Tooltip
-                    formatter={(val: any) => [`Rp ${Number(val).toLocaleString('id-ID')}`]}
-                    contentStyle={{
-                      backgroundColor: '#1C1635',
-                      borderRadius: '16px',
-                      color: '#FFFFFF',
-                      fontSize: '11px',
-                      border: 'none',
-                    }}
-                  />
+                  <Tooltip content={<PerformanceChartTooltip />} />
                   <Area
                     type="monotone"
                     dataKey="omzet"
@@ -731,7 +871,7 @@ export const LaporanPage: React.FC = () => {
           </div>
 
           {/* Quick Dual Cards: Top Products & Channel Overview */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Top Products Card */}
             <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-3.5">
               <div className="flex items-center justify-between">
@@ -845,7 +985,7 @@ export const LaporanPage: React.FC = () => {
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
                 Total Penjualan
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
+              <div className="mt-1 text-xl xl:text-2xl font-extrabold text-[#1C1635] truncate">
                 Rp {totalOmzet.toLocaleString('id-ID')}
               </div>
 
@@ -855,7 +995,7 @@ export const LaporanPage: React.FC = () => {
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
                 Jumlah Transaksi
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
+              <div className="mt-1 text-xl xl:text-2xl font-extrabold text-[#1C1635]">
                 {totalOrders}{' '}
                 <span className="text-xs text-slate-400 font-semibold">pesanan</span>
               </div>
@@ -866,7 +1006,7 @@ export const LaporanPage: React.FC = () => {
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
                 Rata-rata Transaksi
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
+              <div className="mt-1 text-xl xl:text-2xl font-extrabold text-[#1C1635] truncate">
                 Rp {averageOrderValue.toLocaleString('id-ID')}
               </div>
 
@@ -892,7 +1032,7 @@ export const LaporanPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <Award className="w-4 h-4 text-emerald-600" />
                 <h3 className="text-xs font-bold text-[#1C1635] uppercase tracking-wider">
-                  Produk Terlaris (Best Sellers)
+                  Produk Terlaris
                 </h3>
               </div>
               {topProducts.length === 0 ? (
@@ -926,7 +1066,7 @@ export const LaporanPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 text-amber-600" />
                 <h3 className="text-xs font-bold text-[#1C1635] uppercase tracking-wider">
-                  Produk Penjualan Terendah (Slow Moving)
+                  Penjualan Terendah
                 </h3>
               </div>
               {lowestProducts.length === 0 ? (
@@ -976,9 +1116,9 @@ export const LaporanPage: React.FC = () => {
               </div>
             ) : (
               <>
-                {/* Desktop Table View */}
+                {/* Desktop & Tablet Table View */}
                 <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
+                  <table className="w-full min-w-[740px] text-left border-collapse text-xs">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                         <th className="py-3 px-5">Produk</th>
@@ -1058,7 +1198,7 @@ export const LaporanPage: React.FC = () => {
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
                 Total Pemasukan
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
+              <div className="mt-1 text-xl xl:text-2xl font-extrabold text-[#1C1635] truncate">
                 Rp {totalOmzet.toLocaleString('id-ID')}
               </div>
 
@@ -1068,7 +1208,7 @@ export const LaporanPage: React.FC = () => {
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
                 Harga Pokok Penjualan (HPP)
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-slate-700">
+              <div className="mt-1 text-xl xl:text-2xl font-extrabold text-slate-700 truncate">
                 Rp {totalHpp.toLocaleString('id-ID')}
               </div>
 
@@ -1076,9 +1216,9 @@ export const LaporanPage: React.FC = () => {
 
             <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-                Beban Operasional Usaha
+                Biaya Operasional
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-rose-600">
+              <div className="mt-1 text-xl xl:text-2xl font-extrabold text-rose-600 truncate">
                 Rp {totalOperationalExpense.toLocaleString('id-ID')}
               </div>
 
@@ -1088,7 +1228,7 @@ export const LaporanPage: React.FC = () => {
               <span className="text-[11px] font-semibold text-[#6C47FF] uppercase tracking-wider block">
                 Keuntungan Bersih
               </span>
-              <div className="mt-1 text-2xl font-extrabold text-[#1C1635]">
+              <div className="mt-1 text-xl xl:text-2xl font-extrabold text-[#1C1635] truncate">
                 Rp {netProfit.toLocaleString('id-ID')}
               </div>
 
@@ -1114,7 +1254,11 @@ export const LaporanPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="h-72 w-full pt-2 relative">
+            <div className="flex items-center justify-between text-[10px] font-medium text-slate-400 px-1 mb-1">
+              <span>Sumbu Y: Arus Kas (Rp)</span>
+              <span>Sumbu X: {laporanXAxisLabel}</span>
+            </div>
+            <div className="h-72 w-full pt-1 relative">
               {chartData.every((d) => d.omzet === 0 && d.pengeluaran === 0) && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
                   <span className="px-3.5 py-1.5 rounded-full bg-slate-50/90 text-slate-500 text-xs font-semibold backdrop-blur-xs border border-slate-200/80 shadow-xs">
@@ -1123,7 +1267,7 @@ export const LaporanPage: React.FC = () => {
                 </div>
               )}
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <AreaChart data={chartData} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
                   <defs>
                     <linearGradient id="inflowGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#10B981" stopOpacity={0.25} />
@@ -1138,27 +1282,22 @@ export const LaporanPage: React.FC = () => {
                   <XAxis
                     dataKey="label"
                     stroke="#94A3B8"
-                    fontSize={11}
+                    fontSize={10}
+                    minTickGap={22}
                     tickLine={false}
                     axisLine={false}
                   />
                   <YAxis
                     stroke="#94A3B8"
-                    fontSize={11}
+                    fontSize={10}
+                    width={laporanYAxisScale.yAxisWidth}
+                    domain={[0, laporanYAxisScale.domainMax]}
+                    ticks={laporanYAxisScale.ticks}
                     tickLine={false}
                     axisLine={false}
-                    tickFormatter={(val) => `${(val / 1000).toLocaleString('id-ID')}k`}
+                    tickFormatter={(val) => formatRupiahFull(Number(val))}
                   />
-                  <Tooltip
-                    formatter={(val: any) => [`Rp ${Number(val).toLocaleString('id-ID')}`]}
-                    contentStyle={{
-                      backgroundColor: '#1C1635',
-                      borderRadius: '16px',
-                      color: '#FFFFFF',
-                      fontSize: '11px',
-                      border: 'none',
-                    }}
-                  />
+                  <Tooltip content={<CashflowChartTooltip />} />
                   <Area
                     type="monotone"
                     dataKey="omzet"

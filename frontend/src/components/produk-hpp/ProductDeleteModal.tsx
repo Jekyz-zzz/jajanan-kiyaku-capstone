@@ -35,9 +35,6 @@ export const ProductDeleteModal: React.FC<ProductDeleteModalProps> = ({
             <p className="text-xs text-slate-500 mt-1">
               Apakah Anda yakin ingin menghapus produk <span className="font-semibold text-slate-800">"{product.name}"</span>?
             </p>
-            <p className="text-[11px] text-slate-400 mt-1">
-              Produk akan dihapus dari tabel produk & perhitungan HPP katalog saat ini.
-            </p>
           </div>
           <button
             onClick={onClose}

@@ -177,7 +177,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
 
           {/* Card 1: Total Produk */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
@@ -189,7 +189,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
               </div>
 
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl lg:text-[26px] font-bold text-[#1C1635] tracking-tight tabular-nums">
+                <span className="text-xl xl:text-[26px] font-bold text-[#1C1635] tracking-tight tabular-nums">
                   {totalProducts} Menu
                 </span>
               </div>
@@ -197,7 +197,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
           </div>
 
           {/* Card 2: Produk Aktif */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
@@ -212,7 +212,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
               </div>
 
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl lg:text-[26px] font-bold text-emerald-700 tracking-tight tabular-nums">
+                <span className="text-xl xl:text-[26px] font-bold text-emerald-700 tracking-tight tabular-nums">
                   {activeProducts} Menu
                 </span>
               </div>
@@ -220,7 +220,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
           </div>
 
           {/* Card 3: Kategori Menu */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
@@ -232,7 +232,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
               </div>
 
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl lg:text-[26px] font-bold text-[#1C1635] tracking-tight tabular-nums">
+                <span className="text-xl xl:text-[26px] font-bold text-[#1C1635] tracking-tight tabular-nums">
                   {totalCategories} Kategori
                 </span>
               </div>
@@ -240,7 +240,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
           </div>
 
           {/* Card 4: Margin Perlu Evaluasi */}
-          <div className="bg-white rounded-[26px] p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
+          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
             <div>
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
@@ -255,7 +255,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
               </div>
 
               <div className="flex items-baseline gap-2">
-                <span className="text-2xl lg:text-[26px] font-bold text-amber-600 tracking-tight tabular-nums">
+                <span className="text-xl xl:text-[26px] font-bold text-amber-600 tracking-tight tabular-nums">
                   {needsEvaluationCount} Menu
                 </span>
               </div>
@@ -266,11 +266,11 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
       </section>
 
       {/* 3. Catalog Controls: Search, Filters, and Layout Switcher */}
-      <div className="w-full bg-white/90 backdrop-blur-md rounded-[24px] p-3 sm:p-4 border border-white/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 text-xs">
+      <div className="w-full bg-white/90 backdrop-blur-md rounded-[24px] p-3 sm:p-4 border border-white/80 shadow-xs flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 text-xs">
 
         {/* Search input with rounded pill design */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+        <div className="relative flex-1 lg:max-w-md">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-2.5" />
           <input
             type="text"
             value={searchQuery}
@@ -281,7 +281,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
         </div>
 
         {/* Filters and View Mode Controls */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5">
+        <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 py-0.5">
           {/* Category Filter */}
           <CustomDropdown
             options={availableCategories}

@@ -612,17 +612,9 @@ export const MetricDetailModal: React.FC<MetricDetailModalProps> = ({
             {/* Kategori Pengeluaran: HPP vs Kemasan vs Operasional */}
             <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-3">
               <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#1C1635]">
-                    Kategori Pengeluaran Usaha
-                  </h4>
-                  <p className="text-[11px] text-slate-500">
-                    Pemisahan antara Biaya Pokok (HPP) dan Beban Operasional Dapur
-                  </p>
-                </div>
-                <span className="text-[10px] bg-slate-100 font-bold px-2.5 py-1 rounded-full text-slate-700">
-                  3 Kategori
-                </span>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#1C1635]">
+                  Kategori Pengeluaran
+                </h4>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

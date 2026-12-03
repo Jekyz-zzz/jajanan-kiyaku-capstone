@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Receipt,
   Plus,
@@ -25,33 +26,64 @@ import {
 } from "../data/transactionStore";
 import { ReceiptDetailModal } from "../components/modals/ReceiptDetailModal";
 import { CustomDropdown } from "../components/common/CustomDropdown";
+import { toLocalDateString } from "../components/keuangan/FinanceControlBar";
 
 interface TransaksiPageProps {
   onOpenNewTransaction: () => void;
   onOpenDraft?: (draft: TransactionRecord) => void;
 }
 
-type DateFilterOption = "hari_ini" | "kemarin" | "7_hari" | "semua" | "custom";
+type DateFilterOption = "hari_ini" | "kemarin" | "7_hari" | "semua" | "custom" | "range";
 
 export const TransaksiPage: React.FC<TransaksiPageProps> = ({
   onOpenNewTransaction,
   onOpenDraft,
 }) => {
   const { transactions, normalizePhoneNumber } = useTransactionStore();
+  const [searchParams] = useSearchParams();
+
+  // Helper date strings (local Indonesian timezone)
+  const todayStr = useMemo(() => toLocalDateString(new Date()), []);
+  const yesterdayStr = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return toLocalDateString(d);
+  }, []);
 
   // 1. Date Filter (Default: Hari Ini)
   const [dateFilter, setDateFilter] = useState<DateFilterOption>("hari_ini");
-  const [customDate, setCustomDate] = useState<string>(() => {
-    return new Date().toISOString().slice(0, 10);
-  });
+  const [customDate, setCustomDate] = useState<string>(todayStr);
+  const [customStartDate, setCustomStartDate] = useState<string>(todayStr);
+  const [customEndDate, setCustomEndDate] = useState<string>(todayStr);
+
+  // Sync initial filter if navigated from Dashboard with startDate & endDate
+  useEffect(() => {
+    const paramStart = searchParams.get("startDate");
+    const paramEnd = searchParams.get("endDate");
+    if (!paramStart && !paramEnd) return;
+
+    const effStart = paramStart || paramEnd || todayStr;
+    const effEnd = paramEnd || paramStart || todayStr;
+    const [normStart, normEnd] =
+      effStart <= effEnd ? [effStart, effEnd] : [effEnd, effStart];
+
+    if (normStart === todayStr && normEnd === todayStr) {
+      setDateFilter("hari_ini");
+    } else if (normStart === yesterdayStr && normEnd === yesterdayStr) {
+      setDateFilter("kemarin");
+    } else if (normStart === normEnd) {
+      setDateFilter("custom");
+      setCustomDate(normStart);
+    } else {
+      setDateFilter("range");
+      setCustomStartDate(normStart);
+      setCustomEndDate(normEnd);
+    }
+  }, [searchParams, todayStr, yesterdayStr]);
 
   const {
-    activeOutlets,
     activeOutletId,
-    activeOutletName,
-    setActiveOutlet,
     isOutletMatch,
-    outletOptions,
   } = useOutletStore();
 
   // 2. Search & Table Filters
@@ -63,18 +95,11 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
   const [selectedTxForReceipt, setSelectedTxForReceipt] =
     useState<TransactionRecord | null>(null);
 
-  // Helper date strings
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
-  const yesterdayStr = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return d.toISOString().slice(0, 10);
-  }, []);
-
-  // Filter transactions by the selected Date Filter
+  // Filter transactions by global active outlet & selected Date Filter
   const dateFilteredTransactions = useMemo(() => {
     return transactions.filter((t) => {
-      const txDateStr = t.createdAt.slice(0, 10);
+      if (activeOutletId !== "all" && !isOutletMatch(t.outlet)) return false;
+      const txDateStr = toLocalDateString(new Date(t.createdAt));
       if (dateFilter === "hari_ini") {
         return txDateStr === todayStr;
       }
@@ -82,26 +107,33 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         return txDateStr === yesterdayStr;
       }
       if (dateFilter === "7_hari") {
-        const diffDays = Math.floor(
-          (new Date().getTime() - new Date(t.createdAt).getTime()) /
-            (1000 * 60 * 60 * 24),
-        );
-        return diffDays >= 0 && diffDays < 7;
+        const start7 = new Date();
+        start7.setDate(start7.getDate() - 6);
+        const start7Str = toLocalDateString(start7);
+        return txDateStr >= start7Str && txDateStr <= todayStr;
       }
       if (dateFilter === "custom") {
         return txDateStr === customDate;
       }
+      if (dateFilter === "range") {
+        const [s, e] =
+          customStartDate <= customEndDate
+            ? [customStartDate, customEndDate]
+            : [customEndDate, customStartDate];
+        return txDateStr >= s && txDateStr <= e;
+      }
       return true; // 'semua'
     });
-  }, [transactions, dateFilter, todayStr, yesterdayStr, customDate]);
+  }, [transactions, dateFilter, todayStr, yesterdayStr, customDate, customStartDate, customEndDate, activeOutletId, isOutletMatch]);
 
   // Yesterday completed transactions for Day-Over-Day comparison
   const yesterdayTransactions = useMemo(() => {
     return transactions.filter((t) => {
-      const txDateStr = t.createdAt.slice(0, 10);
+      if (activeOutletId !== "all" && !isOutletMatch(t.outlet)) return false;
+      const txDateStr = toLocalDateString(new Date(t.createdAt));
       return txDateStr === yesterdayStr && isCompletedTransaction(t.status);
     });
-  }, [transactions, yesterdayStr]);
+  }, [transactions, yesterdayStr, activeOutletId, isOutletMatch]);
 
   const yesterdaySalesTotal = useMemo(() => {
     return yesterdayTransactions.reduce((sum, t) => sum + t.totalAmount, 0);
@@ -340,7 +372,6 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
   const hasActiveFilter =
     channelFilter !== "Semua" ||
     statusFilter !== "Semua" ||
-    activeOutletId !== "all" ||
     searchQuery.trim() !== "";
 
   return (
@@ -403,7 +434,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             )}
           </div>
 
-          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight truncate">
             Rp {summaryMetrics.totalSales.toLocaleString("id-ID")}
           </div>
 
@@ -432,7 +463,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             </span>
           </div>
 
-          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight truncate">
             Rp {summaryMetrics.offline.sales.toLocaleString("id-ID")}
           </div>
 
@@ -461,7 +492,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             </span>
           </div>
 
-          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight truncate">
             Rp {summaryMetrics.online.sales.toLocaleString("id-ID")}
           </div>
 
@@ -483,7 +514,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             </span>
           </div>
 
-          <div className="text-2xl font-bold text-[#1C1635] tracking-tight">
+          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight">
             {summaryMetrics.orders.total} pesanan
           </div>
 
@@ -495,48 +526,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
       </div>
 
       {/* =========================================================================
-          3. DISTRIBUSI PENJUALAN (SATU BARIS RINGKAS)
-      ========================================================================= */}
-      <div className="bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-100 shadow-xs space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#6C47FF]" />
-            <span className="text-slate-600 font-medium">Offline Store:</span>
-            <span className="font-bold text-[#1C1635]">
-              Rp {summaryMetrics.offline.sales.toLocaleString("id-ID")}
-            </span>
-            <span className="text-slate-400">
-              ({summaryMetrics.offline.pct}%)
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-            <span className="text-slate-600 font-medium">Online Store:</span>
-            <span className="font-bold text-[#1C1635]">
-              Rp {summaryMetrics.online.sales.toLocaleString("id-ID")}
-            </span>
-            <span className="text-slate-400">
-              ({summaryMetrics.online.pct}%)
-            </span>
-          </div>
-        </div>
-
-        {/* Single Segmented Bar */}
-        <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden flex">
-          <div
-            style={{ width: `${summaryMetrics.offline.pct}%` }}
-            className="h-full bg-[#6C47FF] transition-all duration-300"
-          />
-          <div
-            style={{ width: `${summaryMetrics.online.pct}%` }}
-            className="h-full bg-emerald-500 transition-all duration-300"
-          />
-        </div>
-      </div>
-
-      {/* =========================================================================
-          4. FILTER & TABEL TRANSAKSI
+          3. FILTER & TABEL TRANSAKSI
       ========================================================================= */}
       <div className="space-y-2">
         <h2 className="text-base sm:text-lg font-bold text-[#1C1635] px-1">
@@ -545,7 +535,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
 
         <div className="bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
           {/* Unified Filter Bar */}
-          <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 text-xs">
+          <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-2.5 text-xs">
             {/* Search Input */}
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -559,9 +549,9 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             </div>
 
             {/* Grouped Select Controls */}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:flex xl:items-center gap-2">
               {/* Filter Tanggal */}
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1 col-span-2 sm:col-span-1">
                 <CustomDropdown
                   value={dateFilter}
                   onChange={(val) => setDateFilter(val as DateFilterOption)}
@@ -571,10 +561,11 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                     { value: "7_hari", label: "7 Hari Terakhir" },
                     { value: "semua", label: "Semua Tanggal" },
                     { value: "custom", label: "Pilih Tanggal..." },
+                    { value: "range", label: "Rentang Tanggal" },
                   ]}
                   compact
                   icon={<Calendar className="w-3.5 h-3.5 text-slate-400" />}
-                  className="w-36"
+                  className="w-full xl:w-36"
                 />
 
                 {dateFilter === "custom" && (
@@ -582,8 +573,30 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                     type="date"
                     value={customDate}
                     onChange={(e) => setCustomDate(e.target.value)}
-                    className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#6C47FF] ml-1"
+                    className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#6C47FF] ml-1 shrink-0"
                   />
+                )}
+
+                {dateFilter === "range" && (
+                  <div className="flex items-center gap-1 ml-1 shrink-0">
+                    <input
+                      type="date"
+                      aria-label="Tanggal mulai"
+                      value={customStartDate}
+                      max={customEndDate || undefined}
+                      onChange={(e) => setCustomStartDate(e.target.value)}
+                      className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
+                    />
+                    <span className="text-slate-400">–</span>
+                    <input
+                      type="date"
+                      aria-label="Tanggal akhir"
+                      value={customEndDate}
+                      min={customStartDate || undefined}
+                      onChange={(e) => setCustomEndDate(e.target.value)}
+                      className="bg-white border border-slate-200 rounded-xl px-2 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
+                    />
+                  </div>
                 )}
               </div>
 
@@ -597,7 +610,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                   { value: "Online Store", label: "Online Store" },
                 ]}
                 compact
-                className="w-36"
+                className="w-full xl:w-36"
               />
 
               {/* Filter Status */}
@@ -613,17 +626,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                   { value: "Draft", label: "Draft" },
                 ]}
                 compact
-                className="w-32"
-              />
-
-              {/* Filter Outlet (Global Context Multi-Outlet) */}
-              <CustomDropdown
-                value={activeOutletId}
-                onChange={setActiveOutlet}
-                options={outletOptions}
-                compact
-                icon={<Store className="w-3.5 h-3.5 text-[#6C47FF]" />}
-                className="w-44"
+                className="w-full xl:w-32"
               />
 
               {/* Reset Filter Button if active */}
@@ -633,10 +636,9 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                   onClick={() => {
                     setChannelFilter("Semua");
                     setStatusFilter("Semua");
-                    setActiveOutlet("all");
                     setSearchQuery("");
                   }}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors justify-self-start"
                   title="Reset filter"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -645,9 +647,9 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             </div>
           </div>
 
-          {/* Desktop Transactions Table */}
+          {/* Desktop & Tablet Transactions Table */}
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-xs">
+            <table className="w-full min-w-[780px] text-left text-xs">
               <thead className="bg-slate-50/60 text-slate-400 font-semibold text-[11px] uppercase border-b border-slate-100">
                 <tr>
                   <th className="py-3 px-4">No. Transaksi</th>
@@ -813,10 +815,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                     >
                       <Receipt className="w-8 h-8 mx-auto mb-1.5 text-slate-300" />
                       <p className="font-medium text-slate-600">
-                        Tidak ada transaksi yang cocok
-                      </p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
-                        Ubah filter atau buat transaksi baru.
+                        Tidak ada transaksi
                       </p>
                     </td>
                   </tr>

@@ -11,15 +11,16 @@ import { TransaksiPage } from './pages/TransaksiPage';
 import { KeuanganPage } from './pages/KeuanganPage';
 import { LaporanPage } from './pages/LaporanPage';
 import { KelolaGeraiPage } from './pages/KelolaGeraiPage';
+import { LoginPage } from './pages/LoginPage';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant';
 import { FinancialLedgerModal } from './components/modals/FinancialLedgerModal';
 import { ExportReportModal } from './components/modals/ExportReportModal';
 import { NewTransactionModal } from './components/modals/NewTransactionModal';
 import { TransactionRecord } from './data/transactionStore';
-import { useOutletStore } from './hooks/useOutletStore';
+import { useAuthStore } from './hooks/useAuthStore';
 
-export default function App() {
-  const { activeOutletId, setActiveOutlet } = useOutletStore();
+const AuthenticatedApp: React.FC = () => {
+  const { isLoggedIn } = useAuthStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Modals & Assistant States
@@ -52,101 +53,99 @@ export default function App() {
     );
   };
 
+  if (!isLoggedIn) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    );
+  }
+
   return (
-    <BrowserRouter>
-      {/* Seamless Open Page Container with proportional responsive padding and max-width */}
-      <PageContainer>
-        {/* Floating Horizontal Navigation Bar */}
-        <TopNavigation
-          onOpenNewTransaction={() => {
-            setSelectedDraftToOpen(null);
-            setIsNewTxModalOpen(true);
-          }}
-          onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
-          onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-          onShowToast={showToast}
-        />
+    <PageContainer>
+      {/* Floating Horizontal Navigation Bar */}
+      <TopNavigation
+        onOpenNewTransaction={() => {
+          setSelectedDraftToOpen(null);
+          setIsNewTxModalOpen(true);
+        }}
+        onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
+        onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+        onShowToast={showToast}
+      />
 
-        {/* Mobile Navigation Drawer */}
-        <MobileNavigation
-          isOpen={isMobileMenuOpen}
-          onClose={() => setIsMobileMenuOpen(false)}
-          onOpenNewTransaction={() => {
-            setSelectedDraftToOpen(null);
-            setIsNewTxModalOpen(true);
-          }}
-          onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
-          onShowToast={showToast}
-        />
+      {/* Mobile Navigation Drawer */}
+      <MobileNavigation
+        isOpen={isMobileMenuOpen}
+        onClose={() => setIsMobileMenuOpen(false)}
+        onOpenNewTransaction={() => {
+          setSelectedDraftToOpen(null);
+          setIsNewTxModalOpen(true);
+        }}
+        onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
+        onShowToast={showToast}
+      />
 
-        {/* Mobile Bottom Thumb Navigation */}
-        <MobileBottomNav
-          onOpenNewTransaction={() => {
-            setSelectedDraftToOpen(null);
-            setIsNewTxModalOpen(true);
-          }}
-          onOpenMenuDrawer={() => setIsMobileMenuOpen(true)}
-        />
+      {/* Mobile Bottom Thumb Navigation */}
+      <MobileBottomNav
+        onOpenNewTransaction={() => {
+          setSelectedDraftToOpen(null);
+          setIsNewTxModalOpen(true);
+        }}
+        onOpenMenuDrawer={() => setIsMobileMenuOpen(true)}
+      />
 
-        {/* Main Routed Content */}
-        <Routes>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route
-            path="/dashboard"
-            element={
-              <DashboardPage
-                onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
-                onOpenExportModal={() => setIsExportModalOpen(true)}
-                onOpenNewTransaction={() => {
-                  setSelectedDraftToOpen(null);
-                  setIsNewTxModalOpen(true);
-                }}
-                onOpenAiAssistant={() => setIsFloatingAiOpen(true)}
-              />
-            }
-          />
-          <Route
-            path="/produk-hpp"
-            element={<ProdukHppPage onShowToast={showToast} />}
-          />
-          <Route
-            path="/transaksi"
-            element={
-              <TransaksiPage
-                onOpenNewTransaction={() => {
-                  setSelectedDraftToOpen(null);
-                  setIsNewTxModalOpen(true);
-                }}
-                onOpenDraft={(draft) => {
-                  setSelectedDraftToOpen(draft);
-                  setIsNewTxModalOpen(true);
-                }}
-              />
-            }
-          />
-          <Route
-            path="/keuangan"
-            element={<KeuanganPage />}
-          />
-          <Route
-            path="/inventaris"
-            element={<Navigate to="/produk-hpp" replace />}
-          />
-          <Route
-            path="/laporan"
-            element={<LaporanPage />}
-          />
-          <Route
-            path="/kelola-gerai"
-            element={<KelolaGeraiPage onShowToast={showToast} />}
-          />
-          <Route
-            path="/kelola-outlet"
-            element={<KelolaGeraiPage onShowToast={showToast} />}
-          />
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </PageContainer>
+      {/* Main Routed Content */}
+      <Routes>
+        <Route path="/login" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route
+          path="/dashboard"
+          element={
+            <DashboardPage
+              onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
+              onOpenExportModal={() => setIsExportModalOpen(true)}
+              onOpenNewTransaction={() => {
+                setSelectedDraftToOpen(null);
+                setIsNewTxModalOpen(true);
+              }}
+              onOpenAiAssistant={() => setIsFloatingAiOpen(true)}
+            />
+          }
+        />
+        <Route
+          path="/produk-hpp"
+          element={<ProdukHppPage onShowToast={showToast} />}
+        />
+        <Route
+          path="/transaksi"
+          element={
+            <TransaksiPage
+              onOpenNewTransaction={() => {
+                setSelectedDraftToOpen(null);
+                setIsNewTxModalOpen(true);
+              }}
+              onOpenDraft={(draft) => {
+                setSelectedDraftToOpen(draft);
+                setIsNewTxModalOpen(true);
+              }}
+            />
+          }
+        />
+        <Route path="/keuangan" element={<KeuanganPage />} />
+        <Route path="/inventaris" element={<Navigate to="/produk-hpp" replace />} />
+        <Route path="/laporan" element={<LaporanPage />} />
+        <Route
+          path="/kelola-gerai"
+          element={<KelolaGeraiPage onShowToast={showToast} />}
+        />
+        <Route
+          path="/kelola-outlet"
+          element={<KelolaGeraiPage onShowToast={showToast} />}
+        />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
 
       {/* Floating Action Toast Notification */}
       <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
@@ -179,6 +178,14 @@ export default function App() {
         onSuccess={handleNewTransactionAdded}
         initialDraft={selectedDraftToOpen}
       />
+    </PageContainer>
+  );
+};
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthenticatedApp />
     </BrowserRouter>
   );
 }

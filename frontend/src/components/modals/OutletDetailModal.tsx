@@ -240,10 +240,7 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
             ) : (
               <div className="p-5 rounded-2xl bg-slate-50 text-center border border-slate-200/60">
                 <p className="text-xs text-slate-500 font-medium">
-                  Belum ada catatan transaksi di outlet ini.
-                </p>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  Transaksi baru yang diarahkan ke outlet ini akan otomatis terdata di sini.
+                  Belum ada transaksi di outlet ini.
                 </p>
               </div>
             )}

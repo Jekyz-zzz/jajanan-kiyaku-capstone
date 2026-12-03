@@ -93,7 +93,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     {
       id: 'welcome',
       sender: 'ai',
-      text: `Halo ${profile.name}! Saya Asisten Usaha Jajanan Kiyaku. Siap membantu simulasi rekomendasi harga jual berbasis HPP resep, analisis omzet, dan kebutuhan stok dapur.`,
+      text: `Halo ${profile.name}! Ada yang bisa saya bantu untuk cek HPP atau rekomendasi harga jual menu?`,
       suggestions: [
         'Rekomendasi HPP Dimsum Mentai',
         'Rekomendasi HPP Udang Keju',
@@ -312,26 +312,18 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                   {/* ============================================================== */}
                   {m.recommendation && (
                     <div className="mt-2.5 p-3.5 rounded-2xl bg-white border border-[#DECDF6] shadow-xs text-xs space-y-2.5">
-                      {/* Header kecil dengan ikon AI & Prototype tag */}
+                      {/* Header kecil dengan ikon AI */}
                       <div className="flex items-center justify-between pb-1.5 border-b border-purple-100/70">
                         <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#6C47FF]">
                           <Sparkles className="w-3.5 h-3.5" />
                           <span>Rekomendasi HPP</span>
                         </div>
-                        <span className="text-[9px] font-semibold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded-md">
-                          Prototype AI
-                        </span>
                       </div>
 
                       {/* Nama Produk */}
-                      <div>
-                        <span className="text-[9px] text-slate-400 font-bold uppercase tracking-wider block">
-                          Menu
-                        </span>
-                        <h4 className="text-sm font-bold text-[#1C1635] leading-snug">
-                          {m.recommendation.productName}
-                        </h4>
-                      </div>
+                      <h4 className="text-sm font-bold text-[#1C1635] leading-snug">
+                        {m.recommendation.productName}
+                      </h4>
 
                       {/* Modal per Porsi & Rekomendasi Harga Jual (Paling Menonjol) */}
                       <div className="flex items-end justify-between pt-0.5">

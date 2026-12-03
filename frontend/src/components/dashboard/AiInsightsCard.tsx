@@ -39,17 +39,14 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
   const currentItem = BUSINESS_INSIGHTS[currentIndex];
 
   return (
-    <div className="h-full bg-white border border-slate-200/80 rounded-[30px] p-6 flex flex-col justify-between shadow-xs relative overflow-hidden group font-['Plus_Jakarta_Sans']">
+    <div className="h-full bg-white border border-slate-200/80 rounded-[30px] p-4 xl:p-6 flex flex-col justify-between shadow-xs relative overflow-hidden group font-['Plus_Jakarta_Sans']">
 
       {/* Top row: Pill badge */}
       <div className="flex items-center justify-between">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/70 text-slate-700 text-[11px] font-semibold">
           <span className="w-2 h-2 rounded-full bg-[#6C47FF]" />
-          <span>Insight Usaha</span>
+          <span>{currentItem.category}</span>
         </div>
-        <span className="text-[10px] font-bold text-[#6C47FF] uppercase tracking-wider">
-          {currentItem.category}
-        </span>
       </div>
 
       {/* Center Motif: Iconic 8-petal curved geometric fan motif */}
