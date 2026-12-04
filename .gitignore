@@ -1,0 +1,36 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Private keys, certificates & credentials
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*secret*
+*credential*
+
+# Sensitive database dumps & backups (keep source archive kiyaku_db.sql tracked)
+*.dump
+*.bak
+*.tar
+*.tar.gz
+*.sql.gz
+*backup*.sql
+*sensitive*.sql
+*prod*.sql
+!database/exports/kiyaku_db.sql
+
+# Dependencies, build artifacts & logs
+node_modules/
+dist/
+build/
+coverage/
+*.log
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
