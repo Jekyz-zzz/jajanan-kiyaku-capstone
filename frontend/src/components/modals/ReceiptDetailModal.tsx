@@ -101,19 +101,21 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
       if (it.itemNotes) msg += `   Catatan: ${it.itemNotes}\n`;
     });
 
+    const txExtraFee = tx.extraFee ?? tx.shippingInfo?.extraFee ?? 0;
+
     msg += `--------------------------------\n`;
     msg += `Subtotal       : Rp ${tx.subtotal.toLocaleString('id-ID')}\n`;
     if (tx.discountAmount > 0) {
       msg += `Diskon (${tx.discountReason || 'Promo'}): -Rp ${tx.discountAmount.toLocaleString('id-ID')}\n`;
     }
-    if (tx.extraFee && tx.extraFee > 0) {
-      msg += `Biaya Tambahan : +Rp ${tx.extraFee.toLocaleString('id-ID')}\n`;
+    if (txExtraFee > 0) {
+      msg += `Biaya Tambahan : +Rp ${txExtraFee.toLocaleString('id-ID')}\n`;
     }
     msg += `*TOTAL BAYAR   : Rp ${tx.totalAmount.toLocaleString('id-ID')}*\n`;
 
     if (isCompleted && tx.payment) {
       msg += `Metode Bayar   : ${tx.payment.method.toUpperCase()} (LUNAS)\n`;
-      if (tx.payment.method === 'tunai' && tx.payment.cashReceived) {
+      if (tx.payment.method === 'tunai' && tx.payment.cashReceived !== undefined) {
         msg += `Tunai Diterima : Rp ${tx.payment.cashReceived.toLocaleString('id-ID')}\n`;
         msg += `Kembalian      : Rp ${(tx.payment.cashChange || 0).toLocaleString('id-ID')}\n`;
       }
@@ -459,10 +461,12 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
               </div>
             )}
 
-            {transaction.extraFee && transaction.extraFee > 0 && (
+            {(transaction.extraFee ?? transaction.shippingInfo?.extraFee ?? 0) > 0 && (
               <div className="flex justify-between text-slate-700">
                 <span>Biaya Tambahan / Ongkir</span>
-                <span>+Rp {transaction.extraFee.toLocaleString('id-ID')}</span>
+                <span>
+                  +Rp {(transaction.extraFee ?? transaction.shippingInfo?.extraFee ?? 0).toLocaleString('id-ID')}
+                </span>
               </div>
             )}
 
@@ -480,7 +484,7 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
                     {transaction.payment.method} ({isCompleted ? 'LUNAS' : transaction.status.toUpperCase()})
                   </span>
                 </div>
-                {transaction.payment.method === 'tunai' && transaction.payment.cashReceived && (
+                {transaction.payment.method === 'tunai' && transaction.payment.cashReceived !== undefined && (
                   <>
                     <div className="flex justify-between">
                       <span>Tunai Diterima:</span>

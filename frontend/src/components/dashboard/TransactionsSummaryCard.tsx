@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronRight, Receipt, ShoppingBag } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
-import { TransactionRecord } from '../../data/transactionStore';
+import { TransactionRecord, getStatusBadgeInfo } from '../../data/transactionStore';
 import { DashboardPeriodFilter } from '../../types/dashboard';
 import { computeDashboardPeriodRange } from '../keuangan/FinanceControlBar';
 
@@ -137,7 +137,7 @@ export const TransactionsSummaryCard: React.FC<TransactionsSummaryCardProps> = (
                           {tx.itemsSummary.split(',')[0]} ({tx.channel})
                         </h4>
                         <p className="text-[10px] text-slate-400">
-                          {tx.outlet} · {tx.status === 'lunas' ? 'Lunas' : tx.status === 'draft' ? 'Draft' : 'Batal'}
+                          {tx.outlet} · {tx.status === 'lunas' ? 'Lunas' : getStatusBadgeInfo(tx.status).label}
                         </p>
                       </div>
                     </div>

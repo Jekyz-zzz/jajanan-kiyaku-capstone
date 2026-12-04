@@ -55,13 +55,20 @@ const ONLINE_ORIGINS = [
   'Lainnya',
 ];
 
+const formatDateTimeLocal = (iso?: string): string => {
+  const d = iso ? new Date(iso) : new Date();
+  const validDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  validDate.setMinutes(validDate.getMinutes() - validDate.getTimezoneOffset());
+  return validDate.toISOString().slice(0, 16);
+};
+
 export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
   initialDraft,
 }) => {
-  const { createTransaction, finalizeDraft, normalizePhoneNumber } = useTransactionStore();
+  const { createTransaction, updateDraft, normalizePhoneNumber } = useTransactionStore();
 
   const { products } = useProductStore();
 
@@ -86,13 +93,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [extraFeeInput, setExtraFeeInput] = useState<string>('');
 
-  const [txDate, setTxDate] = useState<string>(() => {
-    const d = new Date();
-    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-    return d.toISOString().slice(0, 16);
-  });
+  const [txDate, setTxDate] = useState<string>(() => formatDateTimeLocal());
 
-  const { activeOutlets, activeOutletId, activeOutletName, isAllOutlets } = useOutletStore();
+  const { activeOutlets, activeOutletId, activeOutletName } = useOutletStore();
   const [selectedOutlet, setSelectedOutlet] = useState<string>(() => {
     if (initialDraft?.outlet) return initialDraft.outlet;
     if (activeOutletId !== 'all') return activeOutletName;
@@ -110,9 +113,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
       }
     }
   }, [isOpen, initialDraft, activeOutletId, activeOutletName]);
-  const [orderStatus, setOrderStatus] = useState<TransactionStatus>(
-    initialDraft?.status === 'draft' ? 'draft' : 'selesai'
-  );
+  const [orderStatus, setOrderStatus] = useState<TransactionStatus>('selesai');
 
   // 2. Customer State
   const [customerName, setCustomerName] = useState<string>(initialDraft?.customerName || '');
@@ -152,22 +153,67 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Sync draft if opened
+  // Sync full draft or reset form whenever modal opens or initialDraft changes
   useEffect(() => {
+    if (!isOpen) return;
+
+    setCompletedTx(null);
+    setErrorMsg(null);
+
     if (initialDraft) {
       const isOnline =
         initialDraft.channelCategory === 'Online Store' ||
         ['GoFood', 'GrabFood', 'ShopeeFood', 'WhatsApp', 'Instagram'].includes(initialDraft.channel);
+      const draftExtraFee = initialDraft.extraFee ?? initialDraft.shippingInfo?.extraFee;
+
       setChannelCategory(isOnline ? 'Online Store' : 'Offline Store');
-      if (initialDraft.orderSource) setOnlineOrigin(initialDraft.orderSource);
-      setCartItems(initialDraft.items || []);
+      setOnlineOrigin(initialDraft.orderSource || 'WhatsApp');
+      setDeliveryMethod(initialDraft.shippingInfo?.deliveryMethod || 'pickup');
+      setDeliveryAddress(initialDraft.shippingInfo?.address || '');
+      setExtraFeeInput(draftExtraFee && draftExtraFee > 0 ? String(draftExtraFee) : '');
+      setTxDate(formatDateTimeLocal(initialDraft.createdAt));
+      setOrderStatus(initialDraft.status === 'draft' ? 'selesai' : initialDraft.status);
+      setCartItems(
+        (initialDraft.items || []).map((item) => ({
+          ...item,
+          toppings: item.toppings ? item.toppings.map((t) => ({ ...t })) : undefined,
+        }))
+      );
       setCustomerName(initialDraft.customerName || '');
       setCustomerPhone(initialDraft.customerPhone || '');
       setGeneralNotes(initialDraft.generalNotes || '');
-      if (initialDraft.discountValue) setDiscountValueInput(String(initialDraft.discountValue));
-      if (initialDraft.discountReason) setDiscountReason(initialDraft.discountReason);
+      setDiscountType(initialDraft.discountType || 'nominal');
+      setDiscountValueInput(initialDraft.discountValue ? String(initialDraft.discountValue) : '');
+      setDiscountReason(initialDraft.discountReason || '');
+      setPaymentMethod(initialDraft.payment?.method || 'tunai');
+      setCashReceivedInput(
+        initialDraft.payment?.cashReceived !== undefined
+          ? String(initialDraft.payment.cashReceived)
+          : ''
+      );
+      setBankName(initialDraft.payment?.bankName || 'BCA');
+      setBankRefInput(initialDraft.payment?.bankRef || '');
+    } else {
+      setChannelCategory('Offline Store');
+      setOnlineOrigin('WhatsApp');
+      setDeliveryMethod('pickup');
+      setDeliveryAddress('');
+      setExtraFeeInput('');
+      setTxDate(formatDateTimeLocal());
+      setOrderStatus('selesai');
+      setCartItems([]);
+      setCustomerName('');
+      setCustomerPhone('');
+      setGeneralNotes('');
+      setDiscountType('nominal');
+      setDiscountValueInput('');
+      setDiscountReason('');
+      setPaymentMethod('tunai');
+      setCashReceivedInput('');
+      setBankName('BCA');
+      setBankRefInput('');
     }
-  }, [initialDraft]);
+  }, [isOpen, initialDraft]);
 
   // Derived Financial Calculations
   const subtotal = useMemo(() => {
@@ -188,7 +234,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     return Math.min(subtotal, Math.max(0, rawVal));
   }, [subtotal, discountType, discountValueInput]);
 
-  const extraFee = parseFloat(extraFeeInput) || 0;
+  const extraFee = channelCategory === 'Online Store' ? Math.max(0, parseFloat(extraFeeInput) || 0) : 0;
   const totalAmount = Math.max(0, subtotal - discountAmount + extraFee);
   const grossProfit = totalAmount - totalHpp;
   const grossMarginPct = totalAmount > 0 ? ((grossProfit / totalAmount) * 100).toFixed(1) : '0';
@@ -425,31 +471,30 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      let finalRecord: TransactionRecord | null = null;
+      const txPayload = {
+        channel: channelVal,
+        channelCategory,
+        orderSource: orderSourceVal,
+        shippingInfo,
+        extraFee: extraFee > 0 ? extraFee : undefined,
+        outlet: selectedOutlet,
+        customerName: customerName || undefined,
+        customerPhone: customerPhone || undefined,
+        items: cartItems,
+        generalNotes: generalNotes || undefined,
+        discountType,
+        discountValue: Math.max(0, parseFloat(discountValueInput) || 0),
+        discountReason: discountReason || undefined,
+        status: statusToSave,
+        payment: paymentDetails,
+        actor: 'Kasir Utama',
+        customDate: txDate ? new Date(txDate).toISOString() : undefined,
+      };
 
-      if (initialDraft && initialDraft.status === 'draft' && !isDraftMode && paymentDetails) {
-        finalRecord = finalizeDraft(initialDraft.id, paymentDetails);
-      } else {
-        finalRecord = createTransaction({
-          channel: channelVal,
-          channelCategory,
-          orderSource: orderSourceVal,
-          shippingInfo,
-          extraFee: extraFee > 0 ? extraFee : undefined,
-          outlet: selectedOutlet,
-          customerName: customerName || undefined,
-          customerPhone: customerPhone || undefined,
-          items: cartItems,
-          generalNotes: generalNotes || undefined,
-          discountType,
-          discountValue: parseFloat(discountValueInput) || 0,
-          discountReason: discountReason || undefined,
-          status: statusToSave,
-          payment: paymentDetails,
-          actor: 'Kasir Utama',
-          customDate: txDate ? new Date(txDate).toISOString() : undefined,
-        });
-      }
+      const finalRecord =
+        initialDraft && initialDraft.status === 'draft'
+          ? updateDraft(initialDraft.id, txPayload)
+          : createTransaction(txPayload);
 
       if (finalRecord) {
         setCompletedTx(finalRecord);
@@ -460,6 +505,8 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
             window.print();
           }, 300);
         }
+      } else {
+        setErrorMsg('Draft tidak ditemukan atau gagal diperbarui.');
       }
     } catch (err: any) {
       setErrorMsg(err?.message || 'Gagal menyimpan transaksi.');
@@ -499,24 +546,30 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
       if (it.itemNotes) msg += `   Catatan: ${it.itemNotes}\n`;
     });
 
+    const txExtraFee = tx.extraFee ?? tx.shippingInfo?.extraFee ?? 0;
+
     msg += `--------------------------------\n`;
     msg += `Subtotal       : Rp ${tx.subtotal.toLocaleString('id-ID')}\n`;
     if (tx.discountAmount > 0) {
       msg += `Diskon (${tx.discountReason || 'Promo'}): -Rp ${tx.discountAmount.toLocaleString('id-ID')}\n`;
     }
-    if (tx.extraFee && tx.extraFee > 0) {
-      msg += `Biaya Tambahan : +Rp ${tx.extraFee.toLocaleString('id-ID')}\n`;
+    if (txExtraFee > 0) {
+      msg += `Biaya Tambahan : +Rp ${txExtraFee.toLocaleString('id-ID')}\n`;
     }
     msg += `*TOTAL BAYAR   : Rp ${tx.totalAmount.toLocaleString('id-ID')}*\n`;
 
     if (tx.payment) {
       msg += `Metode Bayar   : ${tx.payment.method.toUpperCase()} (LUNAS)\n`;
-      if (tx.payment.method === 'tunai' && tx.payment.cashReceived) {
+      if (tx.payment.method === 'tunai' && tx.payment.cashReceived !== undefined) {
         msg += `Tunai Diterima : Rp ${tx.payment.cashReceived.toLocaleString('id-ID')}\n`;
         msg += `Kembalian      : Rp ${(tx.payment.cashChange || 0).toLocaleString('id-ID')}\n`;
       }
     } else {
       msg += `Status Pesanan : ${tx.status.toUpperCase()}\n`;
+    }
+
+    if (tx.shippingInfo?.address) {
+      msg += `Alamat Kirim   : ${tx.shippingInfo.address}\n`;
     }
 
     msg += `--------------------------------\n`;
@@ -551,53 +604,108 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
             </p>
 
             {/* Printable Thermal Receipt Box */}
-            <div
-              id="printable-receipt"
-              className="w-full bg-[#FAF7FD] border border-[#DECDF6] rounded-xl p-4 my-3 text-left text-xs text-slate-800 space-y-2 font-['Plus_Jakarta_Sans']"
-            >
-              <div className="text-center pb-2 border-b border-dashed border-[#DECDF6]">
-                <h3 className="font-bold text-sm text-[#1C1635]">JAJANAN KIYAKU</h3>
-                <p className="text-[11px] text-slate-500">{completedTx.outlet}</p>
-                <p className="text-[10px] text-slate-400 mt-0.5">
-                  ID: {completedTx.code} · {completedTx.channelCategory || completedTx.channel}
-                </p>
-                {completedTx.customerName && (
-                  <p className="text-[11px] font-semibold text-[#3C21B7] mt-0.5">
-                    {completedTx.customerName}
-                  </p>
-                )}
-              </div>
-
-              {/* Items */}
-              <div className="space-y-1 border-b border-dashed border-[#DECDF6] pb-2">
-                {completedTx.items.map((it, idx) => (
-                  <div key={idx} className="flex justify-between items-start text-xs">
-                    <span>{it.quantity}x {it.productName}</span>
-                    <span className="font-semibold text-slate-800">
-                      Rp {it.subtotalPrice.toLocaleString('id-ID')}
-                    </span>
+            {(() => {
+              const receiptExtraFee = completedTx.extraFee ?? completedTx.shippingInfo?.extraFee ?? 0;
+              return (
+                <div
+                  id="printable-receipt"
+                  className="w-full bg-[#FAF7FD] border border-[#DECDF6] rounded-xl p-4 my-3 text-left text-xs text-slate-800 space-y-2 font-['Plus_Jakarta_Sans']"
+                >
+                  <div className="text-center pb-2 border-b border-dashed border-[#DECDF6]">
+                    <h3 className="font-bold text-sm text-[#1C1635]">JAJANAN KIYAKU</h3>
+                    <p className="text-[11px] text-slate-500">{completedTx.outlet}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">
+                      ID: {completedTx.code} · {completedTx.channelCategory || completedTx.channel}
+                      {completedTx.orderSource ? ` (${completedTx.orderSource})` : ''}
+                    </p>
+                    {completedTx.customerName && (
+                      <p className="text-[11px] font-semibold text-[#3C21B7] mt-0.5">
+                        {completedTx.customerName}
+                      </p>
+                    )}
+                    {completedTx.shippingInfo?.address && (
+                      <p className="text-[10.5px] text-slate-600 mt-0.5">
+                        Alamat: {completedTx.shippingInfo.address}
+                      </p>
+                    )}
                   </div>
-                ))}
-              </div>
 
-              {/* Total */}
-              <div className="space-y-1 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>Subtotal</span>
-                  <span>Rp {completedTx.subtotal.toLocaleString('id-ID')}</span>
-                </div>
-                {completedTx.discountAmount > 0 && (
-                  <div className="flex justify-between text-rose-600">
-                    <span>Diskon</span>
-                    <span>-Rp {completedTx.discountAmount.toLocaleString('id-ID')}</span>
+                  {/* Items */}
+                  <div className="space-y-1.5 border-b border-dashed border-[#DECDF6] pb-2">
+                    {completedTx.items.map((it, idx) => (
+                      <div key={idx} className="flex justify-between items-start text-xs gap-2">
+                        <div>
+                          <span>{it.quantity}x {it.productName}</span>
+                          {it.toppings && it.toppings.length > 0 && (
+                            <div className="text-[10px] text-slate-500 pl-2 mt-0.5">
+                              {it.toppings.map((top, ti) => (
+                                <div key={ti}>+ {top.name} ({top.quantity}x)</div>
+                              ))}
+                            </div>
+                          )}
+                          {it.itemNotes && (
+                            <div className="text-[10px] text-slate-400 italic pl-2">
+                              Catatan: {it.itemNotes}
+                            </div>
+                          )}
+                        </div>
+                        <span className="font-semibold text-slate-800 shrink-0">
+                          Rp {it.subtotalPrice.toLocaleString('id-ID')}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                )}
-                <div className="flex justify-between font-bold text-sm text-[#1C1635] pt-1 border-t border-slate-200">
-                  <span>Total</span>
-                  <span>Rp {completedTx.totalAmount.toLocaleString('id-ID')}</span>
+
+                  {/* Total */}
+                  <div className="space-y-1 text-xs">
+                    <div className="flex justify-between text-slate-600">
+                      <span>Subtotal</span>
+                      <span>Rp {completedTx.subtotal.toLocaleString('id-ID')}</span>
+                    </div>
+                    {completedTx.discountAmount > 0 && (
+                      <div className="flex justify-between text-rose-600">
+                        <span>Diskon{completedTx.discountReason ? ` (${completedTx.discountReason})` : ''}</span>
+                        <span>-Rp {completedTx.discountAmount.toLocaleString('id-ID')}</span>
+                      </div>
+                    )}
+                    {receiptExtraFee > 0 && (
+                      <div className="flex justify-between text-slate-700">
+                        <span>Biaya Tambahan / Ongkir</span>
+                        <span>+Rp {receiptExtraFee.toLocaleString('id-ID')}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-bold text-sm text-[#1C1635] pt-1 border-t border-slate-200">
+                      <span>Total</span>
+                      <span>Rp {completedTx.totalAmount.toLocaleString('id-ID')}</span>
+                    </div>
+                  </div>
+
+                  {completedTx.payment && (
+                    <div className="pt-2 border-t border-dashed border-[#DECDF6] space-y-0.5 text-[11px] text-slate-600">
+                      <div className="flex justify-between">
+                        <span>Metode Bayar</span>
+                        <span className="font-semibold uppercase text-[#3C21B7]">
+                          {completedTx.payment.method} (LUNAS)
+                        </span>
+                      </div>
+                      {completedTx.payment.method === 'tunai' &&
+                        completedTx.payment.cashReceived !== undefined && (
+                          <>
+                            <div className="flex justify-between">
+                              <span>Tunai Diterima</span>
+                              <span>Rp {completedTx.payment.cashReceived.toLocaleString('id-ID')}</span>
+                            </div>
+                            <div className="flex justify-between text-emerald-700 font-semibold">
+                              <span>Kembalian</span>
+                              <span>Rp {(completedTx.payment.cashChange || 0).toLocaleString('id-ID')}</span>
+                            </div>
+                          </>
+                        )}
+                    </div>
+                  )}
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Success Actions */}
             <div className="flex items-center justify-center gap-2 mt-2 w-full">

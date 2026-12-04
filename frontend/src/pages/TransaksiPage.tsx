@@ -331,13 +331,15 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
       if (it.itemNotes) msg += `   Catatan: ${it.itemNotes}\n`;
     });
 
+    const txExtraFee = tx.extraFee ?? tx.shippingInfo?.extraFee ?? 0;
+
     msg += `--------------------------------\n`;
     msg += `Subtotal       : Rp ${tx.subtotal.toLocaleString("id-ID")}\n`;
     if (tx.discountAmount > 0) {
       msg += `Diskon (${tx.discountReason || "Promo"}): -Rp ${tx.discountAmount.toLocaleString("id-ID")}\n`;
     }
-    if (tx.extraFee && tx.extraFee > 0) {
-      msg += `Biaya Tambahan : +Rp ${tx.extraFee.toLocaleString("id-ID")}\n`;
+    if (txExtraFee > 0) {
+      msg += `Biaya Tambahan : +Rp ${txExtraFee.toLocaleString("id-ID")}\n`;
     }
     msg += `*TOTAL BAYAR   : Rp ${tx.totalAmount.toLocaleString("id-ID")}*\n`;
     msg += `Metode Pembayaran: ${tx.payment?.method?.toUpperCase() || "LUNAS"}\n`;

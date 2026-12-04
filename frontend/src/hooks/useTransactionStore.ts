@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import {
   transactionStore,
   TransactionRecord,
+  TransactionInputParams,
   AccountBalance,
   LedgerMutation,
   ExpenseRecord,
@@ -78,32 +79,19 @@ export function useTransactionStore() {
     getChannelCategory,
     isCompletedTransaction,
     getStatusBadgeInfo,
-    createTransaction: (params: {
-      channel: ChannelType;
-      channelCategory?: ChannelCategory;
-      orderSource?: string;
-      shippingInfo?: ShippingInfo;
-      extraFee?: number;
-      outlet: string;
-      customerName?: string;
-      customerPhone?: string;
-      items: TransactionItem[];
-      generalNotes?: string;
-      discountType?: 'nominal' | 'percent';
-      discountValue?: number;
-      discountReason?: string;
-      status: TransactionStatus;
-      payment?: PaymentDetails;
-      actor?: string;
-      customDate?: string;
-    }) => transactionStore.createTransaction(params),
+    createTransaction: (params: TransactionInputParams) => transactionStore.createTransaction(params),
+    updateDraft: (draftId: string, params: TransactionInputParams) =>
+      transactionStore.updateDraft(draftId, params),
     updateTransactionStatus: (
       txId: string,
       newStatus: TransactionStatus,
       payment?: PaymentDetails
     ) => transactionStore.updateTransactionStatus(txId, newStatus, payment),
-    finalizeDraft: (draftId: string, payment: PaymentDetails) =>
-      transactionStore.finalizeDraft(draftId, payment),
+    finalizeDraft: (
+      draftId: string,
+      payment: PaymentDetails,
+      updates?: Omit<TransactionInputParams, 'status' | 'payment'>
+    ) => transactionStore.finalizeDraft(draftId, payment, updates),
     cancelTransaction: (txId: string, reason: string) =>
       transactionStore.cancelTransaction(txId, reason),
     deleteDraft: (draftId: string) => transactionStore.deleteDraft(draftId),

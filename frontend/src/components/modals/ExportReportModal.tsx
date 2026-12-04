@@ -1,21 +1,40 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Download,
   FileSpreadsheet,
   FileText,
-  CheckCircle2,
-  Calendar,
+  AlertCircle,
   Store,
-  Layers,
 } from 'lucide-react';
-import { OUTLETS } from '../../data/mockData';
 import { Modal } from '../common/Modal';
 import { PrimaryButton } from '../common/PrimaryButton';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import { useOutletStore } from '../../hooks/useOutletStore';
+import { isOutletMatch } from '../../data/outletStore';
 import {
   isCompletedTransaction,
   getChannelCategory,
+  PaymentAccountType,
 } from '../../data/transactionStore';
+
+const PAYMENT_ACCOUNT_LABELS: Record<PaymentAccountType, string> = {
+  kas_tunai: 'Kas Tunai',
+  saldo_qris: 'Saldo QRIS',
+  rekening_bank: 'Rekening Bank',
+};
+
+const getPaymentAccountLabel = (account: PaymentAccountType | string): string =>
+  PAYMENT_ACCOUNT_LABELS[account as PaymentAccountType] || account;
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const escapeCsv = (value: string): string => `"${value.replace(/"/g, '""')}"`;
 
 export type ExportReportScope = 'semua' | 'penjualan' | 'keuangan';
 
@@ -36,13 +55,28 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
   startDate,
   endDate,
 }) => {
-  const { transactions, expenses, accounts } = useTransactionStore();
+  const { transactions, expenses } = useTransactionStore();
+  const { outlets, activeOutletId } = useOutletStore();
 
   const [format, setFormat] = useState<'csv' | 'pdf'>('csv');
   const [scope, setScope] = useState<ExportReportScope>(defaultScope);
-  const [selectedOutlet, setSelectedOutlet] = useState('all');
+  const [selectedOutlet, setSelectedOutlet] = useState<string>(activeOutletId || 'all');
   const [isExporting, setIsExporting] = useState(false);
   const [exportSuccess, setExportSuccess] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setScope(defaultScope);
+      setSelectedOutlet(activeOutletId || 'all');
+      setExportSuccess(false);
+      setExportError(null);
+    }
+  }, [isOpen, defaultScope, activeOutletId]);
+
+  const selectedOutletObj = outlets.find((o) => o.id === selectedOutlet);
+  const selectedOutletTarget =
+    selectedOutlet === 'all' ? 'all' : selectedOutletObj?.name || selectedOutlet;
 
   // Compute effective date range if not passed
   const effectiveStart = startDate || new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -53,7 +87,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     if (!isCompletedTransaction(t.status)) return false;
     const d = new Date(t.createdAt);
     if (d < effectiveStart || d > effectiveEnd) return false;
-    if (selectedOutlet !== 'all' && t.outlet !== selectedOutlet) return false;
+    if (selectedOutlet !== 'all' && !isOutletMatch(t.outlet, selectedOutletTarget)) return false;
     return true;
   });
 
@@ -62,8 +96,14 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     if (e.status === 'Dibatalkan') return false;
     const d = new Date(e.date);
     if (d < effectiveStart || d > effectiveEnd) return false;
-    if (selectedOutlet !== 'all' && e.outlet !== selectedOutlet && e.outlet !== 'Semua Gerai' && e.outlet !== 'Semua Outlet')
+    if (
+      selectedOutlet !== 'all' &&
+      !isOutletMatch(e.outlet, selectedOutletTarget) &&
+      e.outlet !== 'Semua Gerai' &&
+      e.outlet !== 'Semua Outlet'
+    ) {
       return false;
+    }
     return true;
   });
 
@@ -111,171 +151,74 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
 
   const handleDownload = () => {
     setIsExporting(true);
+    setExportError(null);
 
-    setTimeout(() => {
-      const dateNowStr = new Date().toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      });
-      const outletName =
-        selectedOutlet === 'all'
-          ? 'Konsolidasi Seluruh Outlet'
-          : OUTLETS.find((o) => o.id === selectedOutlet)?.name || selectedOutlet;
+    const dateNowStr = new Date().toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const outletName =
+      selectedOutlet === 'all'
+        ? 'Konsolidasi Seluruh Outlet'
+        : selectedOutletObj?.name || selectedOutlet;
 
-      if (format === 'csv') {
-        let csv = '\uFEFF'; // UTF-8 BOM for Microsoft Excel compatibility
-        csv += 'JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA\n';
-        csv += `Periode Laporan;${periodLabel} (${effectiveStart.toLocaleDateString('id-ID')} s.d. ${effectiveEnd.toLocaleDateString('id-ID')})\n`;
-        csv += `Outlet Cabang;${outletName}\n`;
-        csv += `Tanggal Ekspor;${dateNowStr}\n\n`;
+    if (format === 'csv') {
+      let csv = '\uFEFF'; // UTF-8 BOM for Microsoft Excel compatibility
+      csv += 'JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA\n';
+      csv += `Periode Laporan;${escapeCsv(`${periodLabel} (${effectiveStart.toLocaleDateString('id-ID')} s.d. ${effectiveEnd.toLocaleDateString('id-ID')})`)}\n`;
+      csv += `Outlet Cabang;${escapeCsv(outletName)}\n`;
+      csv += `Tanggal Ekspor;${escapeCsv(dateNowStr)}\n\n`;
 
-        // Scope 1: Ringkasan Usaha / Keuangan
-        if (scope === 'semua' || scope === 'keuangan') {
-          csv += '=== RINGKASAN USAHA & KEUANGAN ===\n';
-          csv += 'Metrik;Nilai (Rp);Keterangan\n';
-          csv += `Total Omzet (Penjualan);${totalOmzet};Total pesanan selesai\n`;
-          csv += `Total HPP (Harga Pokok Penjualan);${totalHpp};Biaya bahan & kemasan terjual\n`;
-          csv += `Keuntungan Kotor;${totalGrossProfit};Omzet dikurangi HPP\n`;
-          csv += `Beban Operasional Usaha;${totalNonHppExpense};Beban gaji listrik sewa utilitas\n`;
-          csv += `Keuntungan Bersih;${netProfit};Laba bersih realisasi usaha\n`;
-          csv += `Total Pengeluaran Kas;${totalExpense};Semua transaksi kas keluar\n`;
-          csv += `Jumlah Transaksi Selesai;${totalOrders};Pesanan tercatat\n\n`;
+      // Scope 1: Ringkasan Usaha / Keuangan
+      if (scope === 'semua' || scope === 'keuangan') {
+        csv += '=== RINGKASAN USAHA & KEUANGAN ===\n';
+        csv += 'Metrik;Nilai (Rp);Keterangan\n';
+        csv += `Total Omzet (Penjualan);${totalOmzet};Total pesanan selesai\n`;
+        csv += `Total HPP (Harga Pokok Penjualan);${totalHpp};Biaya bahan & kemasan terjual\n`;
+        csv += `Keuntungan Kotor;${totalGrossProfit};Omzet dikurangi HPP\n`;
+        csv += `Beban Operasional Usaha;${totalNonHppExpense};Beban gaji listrik sewa utilitas\n`;
+        csv += `Keuntungan Bersih;${netProfit};Laba bersih realisasi usaha\n`;
+        csv += `Total Pengeluaran Kas;${totalExpense};Semua transaksi kas keluar\n`;
+        csv += `Jumlah Transaksi Selesai;${totalOrders};Pesanan tercatat\n\n`;
 
-          csv += '=== RINCIAN PENGELUARAN KAS ===\n';
-          csv += 'Tanggal;Judul Pengeluaran;Kategori;Akun Bayar;Nominal (Rp);PIC;Status\n';
-          filteredExps.forEach((e) => {
-            csv += `"${new Date(e.date).toLocaleDateString('id-ID')}";"${e.title}";"${e.category}";"${e.paymentAccount}";${e.amount};"${e.pic}";"${e.status}"\n`;
-          });
-          csv += '\n';
-        }
-
-        // Scope 2: Penjualan
-        if (scope === 'semua' || scope === 'penjualan') {
-          csv += '=== KINERJA PENJUALAN KANAL ===\n';
-          csv += 'Kanal Penjualan;Total Omzet (Rp);Persentase\n';
-          csv += `Offline Store (Dine-In & Takeaway);${offlineSales};${
-            totalOmzet > 0 ? ((offlineSales / totalOmzet) * 100).toFixed(1) : 0
-          }%\n`;
-          csv += `Online Store (GoFood GrabFood WhatsApp);${onlineSales};${
-            totalOmzet > 0 ? ((onlineSales / totalOmzet) * 100).toFixed(1) : 0
-          }%\n\n`;
-
-          csv += '=== RINCIAN PENJUALAN PRODUK ===\n';
-          csv += 'Peringkat;Nama Produk;Kategori;Jumlah Terjual;Total Penjualan (Rp);Kontribusi (%)\n';
-          productSalesList.forEach((p, idx) => {
-            const pct = totalOmzet > 0 ? ((p.revenue / totalOmzet) * 100).toFixed(1) : '0';
-            csv += `${idx + 1};"${p.name}";"${p.category}";${p.qty};${p.revenue};${pct}%\n`;
-          });
-          csv += '\n';
-        }
-
-        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `Laporan_Kiyaku_${scope}_${periodLabel.replace(/\s+/g, '_')}.csv`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-      } else {
-        // PDF Print Friendly Window
-        const printWindow = window.open('', '_blank');
-        if (printWindow) {
-          printWindow.document.write(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <title>Laporan Kiyaku - ${periodLabel}</title>
-              <style>
-                body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #1C1635; }
-                h1 { margin: 0 0 4px 0; font-size: 20px; color: #1C1635; }
-                .subtitle { color: #64748B; font-size: 12px; margin-bottom: 20px; }
-                .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
-                .card { border: 1px solid #E2E8F0; padding: 12px; border-radius: 8px; background: #F8FAFC; }
-                .card-title { font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: bold; }
-                .card-val { font-size: 16px; font-weight: bold; margin-top: 4px; color: #1C1635; }
-                table { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 11px; }
-                th, td { border: 1px solid #E2E8F0; padding: 8px 10px; text-align: left; }
-                th { background-color: #F1F5F9; font-weight: 600; }
-                .text-right { text-align: right; }
-                .section-title { font-size: 13px; font-weight: bold; margin: 18px 0 8px 0; border-bottom: 2px solid #6C47FF; padding-bottom: 4px; }
-                @media print { body { padding: 0; } }
-              </style>
-            </head>
-            <body>
-              <h1>JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA</h1>
-              <div class="subtitle">Periode: ${periodLabel} • Outlet: ${outletName} • Dicetak: ${dateNowStr}</div>
-
-              <div class="summary-grid">
-                <div class="card">
-                  <div class="card-title">Total Omzet</div>
-                  <div class="card-val">Rp ${totalOmzet.toLocaleString('id-ID')}</div>
-                </div>
-                <div class="card">
-                  <div class="card-title">Harga Pokok Penjualan (HPP)</div>
-                  <div class="card-val">Rp ${totalHpp.toLocaleString('id-ID')}</div>
-                </div>
-                <div class="card">
-                  <div class="card-title">Beban Operasional</div>
-                  <div class="card-val">Rp ${totalNonHppExpense.toLocaleString('id-ID')}</div>
-                </div>
-                <div class="card">
-                  <div class="card-title">Keuntungan Bersih</div>
-                  <div class="card-val" style="color: #6C47FF;">Rp ${netProfit.toLocaleString('id-ID')}</div>
-                </div>
-              </div>
-
-              ${
-                scope === 'semua' || scope === 'penjualan'
-                  ? `
-                <div class="section-title">Detail Penjualan Produk</div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>No</th>
-                      <th>Nama Produk</th>
-                      <th>Kategori</th>
-                      <th class="text-right">Jumlah Terjual</th>
-                      <th class="text-right">Total Penjualan</th>
-                      <th class="text-right">Kontribusi</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${productSalesList
-                      .map(
-                        (p, idx) => `
-                      <tr>
-                        <td>${idx + 1}</td>
-                        <td>${p.name}</td>
-                        <td>${p.category}</td>
-                        <td class="text-right">${p.qty} porsi</td>
-                        <td class="text-right">Rp ${p.revenue.toLocaleString('id-ID')}</td>
-                        <td class="text-right">${
-                          totalOmzet > 0 ? ((p.revenue / totalOmzet) * 100).toFixed(1) : 0
-                        }%</td>
-                      </tr>
-                    `
-                      )
-                      .join('')}
-                  </tbody>
-                </table>
-              `
-                  : ''
-              }
-
-              <script>
-                window.onload = function() { window.print(); };
-              </script>
-            </body>
-            </html>
-          `);
-          printWindow.document.close();
-        } else {
-          window.print();
-        }
+        csv += '=== RINCIAN PENGELUARAN KAS ===\n';
+        csv += 'Tanggal;Judul Pengeluaran;Kategori;Akun Bayar;Outlet;Nominal (Rp);PIC;Status\n';
+        filteredExps.forEach((e) => {
+          csv += `${escapeCsv(new Date(e.date).toLocaleDateString('id-ID'))};${escapeCsv(e.title)};${escapeCsv(e.category)};${escapeCsv(getPaymentAccountLabel(e.paymentAccount))};${escapeCsv(e.outlet || '-')};${e.amount};${escapeCsv(e.pic)};${escapeCsv(e.status)}\n`;
+        });
+        csv += '\n';
       }
+
+      // Scope 2: Penjualan
+      if (scope === 'semua' || scope === 'penjualan') {
+        csv += '=== KINERJA PENJUALAN KANAL ===\n';
+        csv += 'Kanal Penjualan;Total Omzet (Rp);Persentase\n';
+        csv += `Offline Store (Dine-In & Takeaway);${offlineSales};${
+          totalOmzet > 0 ? ((offlineSales / totalOmzet) * 100).toFixed(1) : 0
+        }%\n`;
+        csv += `Online Store (GoFood GrabFood WhatsApp);${onlineSales};${
+          totalOmzet > 0 ? ((onlineSales / totalOmzet) * 100).toFixed(1) : 0
+        }%\n\n`;
+
+        csv += '=== RINCIAN PENJUALAN PRODUK ===\n';
+        csv += 'Peringkat;Nama Produk;Kategori;Jumlah Terjual;Total Penjualan (Rp);Kontribusi (%)\n';
+        productSalesList.forEach((p, idx) => {
+          const pct = totalOmzet > 0 ? ((p.revenue / totalOmzet) * 100).toFixed(1) : '0';
+          csv += `${idx + 1};${escapeCsv(p.name)};${escapeCsv(p.category)};${p.qty};${p.revenue};${pct}%\n`;
+        });
+        csv += '\n';
+      }
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Laporan_Kiyaku_${scope}_${periodLabel.replace(/\s+/g, '_')}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
 
       setIsExporting(false);
       setExportSuccess(true);
@@ -283,7 +226,236 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
         setExportSuccess(false);
         onClose();
       }, 1000);
-    }, 600);
+      return;
+    }
+
+    // PDF Print Friendly Window (dibuka langsung dari event klik agar tidak terblokir popup blocker)
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      setIsExporting(false);
+      setExportError('Pop-up cetak diblokir browser. Izinkan pop-up untuk mencetak laporan PDF.');
+      return;
+    }
+
+    const offlinePct = totalOmzet > 0 ? ((offlineSales / totalOmzet) * 100).toFixed(1) : '0';
+    const onlinePct = totalOmzet > 0 ? ((onlineSales / totalOmzet) * 100).toFixed(1) : '0';
+
+    const financeSectionHtml =
+      scope === 'semua' || scope === 'keuangan'
+        ? `
+          <div class="section-title">Ringkasan Laporan Keuangan</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Metrik Keuangan</th>
+                <th class="text-right">Nilai (Rp)</th>
+                <th>Keterangan</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Total Omzet (Penjualan)</td>
+                <td class="text-right">Rp ${totalOmzet.toLocaleString('id-ID')}</td>
+                <td>${totalOrders} transaksi selesai</td>
+              </tr>
+              <tr>
+                <td>Total HPP (Harga Pokok Penjualan)</td>
+                <td class="text-right">Rp ${totalHpp.toLocaleString('id-ID')}</td>
+                <td>Biaya bahan & kemasan terjual</td>
+              </tr>
+              <tr>
+                <td>Keuntungan Kotor</td>
+                <td class="text-right">Rp ${totalGrossProfit.toLocaleString('id-ID')}</td>
+                <td>Omzet dikurangi HPP</td>
+              </tr>
+              <tr>
+                <td>Beban Operasional Usaha</td>
+                <td class="text-right">Rp ${totalNonHppExpense.toLocaleString('id-ID')}</td>
+                <td>Pengeluaran non-bahan baku & kemasan</td>
+              </tr>
+              <tr>
+                <td><strong>Keuntungan Bersih</strong></td>
+                <td class="text-right"><strong>Rp ${netProfit.toLocaleString('id-ID')}</strong></td>
+                <td>Laba kotor dikurangi beban operasional</td>
+              </tr>
+              <tr>
+                <td>Total Pengeluaran Kas</td>
+                <td class="text-right">Rp ${totalExpense.toLocaleString('id-ID')}</td>
+                <td>${filteredExps.length} transaksi pengeluaran aktif</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="section-title">Rincian Pengeluaran Kas</div>
+          <table>
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Tanggal</th>
+                <th>Judul Pengeluaran</th>
+                <th>Kategori</th>
+                <th>Akun Bayar</th>
+                <th>Outlet</th>
+                <th>PIC</th>
+                <th class="text-right">Nominal</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                filteredExps.length > 0
+                  ? filteredExps
+                      .map(
+                        (e, idx) => `
+                          <tr>
+                            <td>${idx + 1}</td>
+                            <td>${escapeHtml(new Date(e.date).toLocaleDateString('id-ID'))}</td>
+                            <td>${escapeHtml(e.title)}</td>
+                            <td>${escapeHtml(e.category)}</td>
+                            <td>${escapeHtml(getPaymentAccountLabel(e.paymentAccount))}</td>
+                            <td>${escapeHtml(e.outlet || '-')}</td>
+                            <td>${escapeHtml(e.pic)}</td>
+                            <td class="text-right">Rp ${e.amount.toLocaleString('id-ID')}</td>
+                          </tr>
+                        `
+                      )
+                      .join('')
+                  : `<tr><td colspan="8" style="text-align:center;color:#64748B;">Tidak ada pengeluaran aktif pada periode dan outlet ini.</td></tr>`
+              }
+            </tbody>
+          </table>
+        `
+        : '';
+
+    const salesSectionHtml =
+      scope === 'semua' || scope === 'penjualan'
+        ? `
+          <div class="section-title">Kinerja Penjualan Kanal</div>
+          <table>
+            <thead>
+              <tr>
+                <th>Kanal Penjualan</th>
+                <th class="text-right">Total Omzet</th>
+                <th class="text-right">Kontribusi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Offline Store (Dine-In & Takeaway)</td>
+                <td class="text-right">Rp ${offlineSales.toLocaleString('id-ID')}</td>
+                <td class="text-right">${offlinePct}%</td>
+              </tr>
+              <tr>
+                <td>Online Store (GoFood, GrabFood, WhatsApp)</td>
+                <td class="text-right">Rp ${onlineSales.toLocaleString('id-ID')}</td>
+                <td class="text-right">${onlinePct}%</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="section-title">Detail Penjualan Produk</div>
+          <table>
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Nama Produk</th>
+                <th>Kategori</th>
+                <th class="text-right">Jumlah Terjual</th>
+                <th class="text-right">Total Penjualan</th>
+                <th class="text-right">Kontribusi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                productSalesList.length > 0
+                  ? productSalesList
+                      .map(
+                        (p, idx) => `
+                          <tr>
+                            <td>${idx + 1}</td>
+                            <td>${escapeHtml(p.name)}</td>
+                            <td>${escapeHtml(p.category)}</td>
+                            <td class="text-right">${p.qty} porsi</td>
+                            <td class="text-right">Rp ${p.revenue.toLocaleString('id-ID')}</td>
+                            <td class="text-right">${
+                              totalOmzet > 0 ? ((p.revenue / totalOmzet) * 100).toFixed(1) : '0'
+                            }%</td>
+                          </tr>
+                        `
+                      )
+                      .join('')
+                  : `<tr><td colspan="6" style="text-align:center;color:#64748B;">Belum ada penjualan produk pada periode dan outlet ini.</td></tr>`
+              }
+            </tbody>
+          </table>
+        `
+        : '';
+
+    printWindow.document.open();
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Laporan Kiyaku - ${escapeHtml(periodLabel)}</title>
+        <style>
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #1C1635; }
+          h1 { margin: 0 0 4px 0; font-size: 20px; color: #1C1635; }
+          .subtitle { color: #64748B; font-size: 12px; margin-bottom: 20px; }
+          .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+          .card { border: 1px solid #E2E8F0; padding: 12px; border-radius: 8px; background: #F8FAFC; }
+          .card-title { font-size: 10px; color: #64748B; text-transform: uppercase; font-weight: bold; }
+          .card-val { font-size: 16px; font-weight: bold; margin-top: 4px; color: #1C1635; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 11px; }
+          th, td { border: 1px solid #E2E8F0; padding: 8px 10px; text-align: left; }
+          th { background-color: #F1F5F9; font-weight: 600; }
+          .text-right { text-align: right; }
+          .section-title { font-size: 13px; font-weight: bold; margin: 18px 0 8px 0; border-bottom: 2px solid #6C47FF; padding-bottom: 4px; }
+          @media print { body { padding: 0; } }
+        </style>
+      </head>
+      <body>
+        <h1>JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA</h1>
+        <div class="subtitle">Periode: ${escapeHtml(periodLabel)} (${escapeHtml(effectiveStart.toLocaleDateString('id-ID'))} s.d. ${escapeHtml(effectiveEnd.toLocaleDateString('id-ID'))}) • Outlet: ${escapeHtml(outletName)} • Dicetak: ${escapeHtml(dateNowStr)}</div>
+
+        <div class="summary-grid">
+          <div class="card">
+            <div class="card-title">Total Omzet</div>
+            <div class="card-val">Rp ${totalOmzet.toLocaleString('id-ID')}</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Harga Pokok Penjualan (HPP)</div>
+            <div class="card-val">Rp ${totalHpp.toLocaleString('id-ID')}</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Beban Operasional</div>
+            <div class="card-val">Rp ${totalNonHppExpense.toLocaleString('id-ID')}</div>
+          </div>
+          <div class="card">
+            <div class="card-title">Keuntungan Bersih</div>
+            <div class="card-val" style="color: #6C47FF;">Rp ${netProfit.toLocaleString('id-ID')}</div>
+          </div>
+        </div>
+
+        ${financeSectionHtml}
+        ${salesSectionHtml}
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+
+    setTimeout(() => {
+      try {
+        printWindow.focus();
+        printWindow.print();
+      } catch {
+        // Browser handled focus/print lifecycle separately
+      }
+      setIsExporting(false);
+      setExportSuccess(true);
+      setTimeout(() => {
+        setExportSuccess(false);
+        onClose();
+      }, 1000);
+    }, 250);
   };
 
   return (
@@ -381,7 +553,14 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
           </div>
         </div>
 
-        {/* Outlet Selector */}
+              {exportError && (
+                <div className="mb-3 p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{exportError}</span>
+                </div>
+              )}
+
+              {/* Outlet Selector */}
         <div>
           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
             Cakupan Outlet
@@ -393,9 +572,10 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
               onChange={(e) => setSelectedOutlet(e.target.value)}
               className="w-full pl-9 pr-3 py-2 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200/80 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#6C47FF]"
             >
-              {OUTLETS.map((o) => (
+              <option value="all">Semua Outlet ({outlets.length} Outlet)</option>
+              {outlets.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.name}
+                  {o.name}{o.status !== 'Aktif' ? ' (Nonaktif)' : ''}
                 </option>
               ))}
             </select>

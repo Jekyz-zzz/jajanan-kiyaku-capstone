@@ -192,6 +192,26 @@ export interface TransactionRecord {
   actor: string; // 'Kasir Utama' / 'Siti Rahmawati'
 }
 
+export interface TransactionInputParams {
+  channel: ChannelType;
+  channelCategory?: ChannelCategory;
+  orderSource?: string;
+  shippingInfo?: ShippingInfo;
+  extraFee?: number;
+  outlet: string;
+  customerName?: string;
+  customerPhone?: string;
+  items: TransactionItem[];
+  generalNotes?: string;
+  discountType?: 'nominal' | 'percent';
+  discountValue?: number;
+  discountReason?: string;
+  status: TransactionStatus;
+  payment?: PaymentDetails;
+  actor?: string;
+  customDate?: string;
+}
+
 export interface AccountBalance {
   id: PaymentAccountType;
   name: string;
@@ -404,28 +424,9 @@ class TransactionStore {
   }
 
   /**
-   * Create New Transaction or Draft
+   * Internal helper to compute normalized amounts and metadata from transaction input
    */
-  public createTransaction(params: {
-    channel: ChannelType;
-    channelCategory?: ChannelCategory;
-    orderSource?: string;
-    shippingInfo?: ShippingInfo;
-    extraFee?: number;
-    outlet: string;
-    customerName?: string;
-    customerPhone?: string;
-    items: TransactionItem[];
-    generalNotes?: string;
-    discountType?: 'nominal' | 'percent';
-    discountValue?: number;
-    discountReason?: string;
-    status: TransactionStatus;
-    payment?: PaymentDetails;
-    actor?: string;
-    customDate?: string;
-  }): TransactionRecord {
-    const now = params.customDate || new Date().toISOString();
+  private buildTransactionFields(params: TransactionInputParams) {
     const subtotal = params.items.reduce((s, it) => s + it.subtotalPrice, 0);
     const totalHpp = params.items.reduce((s, it) => s + it.subtotalHpp, 0);
     const extraFee = Math.max(0, params.extraFee || 0);
@@ -449,12 +450,35 @@ class TransactionStore {
       .map((it) => `${it.quantity}x ${it.productName}${it.toppings && it.toppings.length > 0 ? ` (+${it.toppings.length} top)` : ''}`)
       .join(', ');
 
+    const normalizedPhone = params.customerPhone ? this.normalizePhoneNumber(params.customerPhone) : undefined;
+    const channelCat = params.channelCategory || getChannelCategory(params.channel);
+
+    return {
+      subtotal,
+      totalHpp,
+      extraFee,
+      discType,
+      discVal,
+      calculatedDiscount,
+      totalAmount,
+      grossProfit,
+      grossMarginPct,
+      itemsSummary,
+      normalizedPhone,
+      channelCat,
+    };
+  }
+
+  /**
+   * Create New Transaction or Draft
+   */
+  public createTransaction(params: TransactionInputParams): TransactionRecord {
+    const now = params.customDate || new Date().toISOString();
+    const computed = this.buildTransactionFields(params);
+
     const code = params.status === 'draft'
       ? `JK-DRAFT-${Math.floor(100 + Math.random() * 900)}`
       : `JK-${Date.now().toString().slice(-4)}`;
-
-    const normalizedPhone = params.customerPhone ? this.normalizePhoneNumber(params.customerPhone) : undefined;
-    const channelCat = params.channelCategory || getChannelCategory(params.channel);
 
     const newRecord: TransactionRecord = {
       id: `tx-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -462,25 +486,25 @@ class TransactionStore {
       createdAt: now,
       updatedAt: now,
       channel: params.channel,
-      channelCategory: channelCat,
+      channelCategory: computed.channelCat,
       orderSource: params.orderSource || params.channel,
       shippingInfo: params.shippingInfo,
-      extraFee: extraFee > 0 ? extraFee : undefined,
+      extraFee: computed.extraFee > 0 ? computed.extraFee : undefined,
       outlet: params.outlet,
       customerName: params.customerName?.trim() || undefined,
-      customerPhone: normalizedPhone,
+      customerPhone: computed.normalizedPhone,
       items: params.items,
-      itemsSummary,
+      itemsSummary: computed.itemsSummary,
       generalNotes: params.generalNotes?.trim() || undefined,
-      subtotal,
-      discountType: discType,
-      discountValue: discVal,
+      subtotal: computed.subtotal,
+      discountType: computed.discType,
+      discountValue: computed.discVal,
       discountReason: params.discountReason?.trim() || undefined,
-      discountAmount: calculatedDiscount,
-      totalAmount,
-      totalHpp,
-      grossProfit,
-      grossMarginPct,
+      discountAmount: computed.calculatedDiscount,
+      totalAmount: computed.totalAmount,
+      totalHpp: computed.totalHpp,
+      grossProfit: computed.grossProfit,
+      grossMarginPct: computed.grossMarginPct,
       status: params.status,
       payment: params.payment,
       actor: params.actor || 'Kasir Utama',
@@ -497,6 +521,63 @@ class TransactionStore {
 
     this.persist();
     return newRecord;
+  }
+
+  /**
+   * Update an existing Draft in place (and optionally transition it to an active/completed order)
+   */
+  public updateDraft(draftId: string, params: TransactionInputParams): TransactionRecord | null {
+    const tx = this.transactions.find((t) => t.id === draftId && t.status === 'draft');
+    if (!tx) return null;
+
+    const now = new Date().toISOString();
+    const computed = this.buildTransactionFields(params);
+
+    tx.updatedAt = now;
+    if (params.customDate) {
+      tx.createdAt = params.customDate;
+    }
+    tx.channel = params.channel;
+    tx.channelCategory = computed.channelCat;
+    tx.orderSource = params.orderSource || params.channel;
+    tx.shippingInfo = params.shippingInfo;
+    tx.extraFee = computed.extraFee > 0 ? computed.extraFee : undefined;
+    tx.outlet = params.outlet;
+    tx.customerName = params.customerName?.trim() || undefined;
+    tx.customerPhone = computed.normalizedPhone;
+    tx.items = params.items;
+    tx.itemsSummary = computed.itemsSummary;
+    tx.generalNotes = params.generalNotes?.trim() || undefined;
+    tx.subtotal = computed.subtotal;
+    tx.discountType = computed.discType;
+    tx.discountValue = computed.discVal;
+    tx.discountReason = params.discountReason?.trim() || undefined;
+    tx.discountAmount = computed.calculatedDiscount;
+    tx.totalAmount = computed.totalAmount;
+    tx.totalHpp = computed.totalHpp;
+    tx.grossProfit = computed.grossProfit;
+    tx.grossMarginPct = computed.grossMarginPct;
+    tx.actor = params.actor || tx.actor || 'Kasir Utama';
+    tx.status = params.status;
+
+    if (params.status !== 'draft') {
+      tx.code = `JK-${Date.now().toString().slice(-4)}`;
+    }
+
+    if (params.payment) {
+      tx.payment = {
+        ...params.payment,
+        confirmedAt: params.payment.confirmedAt || now,
+        confirmedBy: params.payment.confirmedBy || 'Kasir Utama',
+      };
+    }
+
+    if (isCompletedTransaction(tx.status) && tx.payment) {
+      this.recordPaymentMutation(tx);
+    }
+
+    this.persist();
+    return tx;
   }
 
   /**
@@ -539,7 +620,19 @@ class TransactionStore {
   /**
    * Finalize a Draft into Selesai (Lunas) Transaction
    */
-  public finalizeDraft(draftId: string, payment: PaymentDetails): TransactionRecord | null {
+  public finalizeDraft(
+    draftId: string,
+    payment: PaymentDetails,
+    updates?: Omit<TransactionInputParams, 'status' | 'payment'>
+  ): TransactionRecord | null {
+    if (updates) {
+      return this.updateDraft(draftId, {
+        ...updates,
+        status: 'selesai',
+        payment,
+      });
+    }
+
     const tx = this.transactions.find((t) => t.id === draftId);
     if (!tx || tx.status !== 'draft') return null;
 
