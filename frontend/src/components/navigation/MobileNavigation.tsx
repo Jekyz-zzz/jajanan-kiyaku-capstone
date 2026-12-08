@@ -7,6 +7,7 @@ import {
   Receipt,
   Wallet,
   FileBarChart,
+  BarChart3,
   Plus,
   ChevronRight,
   Store,
@@ -27,7 +28,6 @@ interface MobileNavigationProps {
   selectedOutlet?: OutletOption;
   setSelectedOutlet?: (outlet: OutletOption) => void;
   onOpenNewTransaction: () => void;
-  onOpenLedgerModal: () => void;
   onShowToast?: (msg: string) => void;
 }
 
@@ -37,7 +37,6 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
   selectedOutlet,
   setSelectedOutlet,
   onOpenNewTransaction,
-  onOpenLedgerModal: _onOpenLedgerModal,
   onShowToast,
 }) => {
   const navigate = useNavigate();
@@ -75,6 +74,12 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
       label: 'Laporan',
       icon: FileBarChart,
       description: 'Laba rugi bulanan & ekspor data'
+    },
+    {
+      path: '/analitik',
+      label: 'Analitik',
+      icon: BarChart3,
+      description: 'Insight Data Science & tren usaha'
     },
     {
       path: '/kelola-gerai',

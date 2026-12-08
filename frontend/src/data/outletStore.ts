@@ -1,4 +1,4 @@
-import { TransactionRecord } from './transactionStore';
+import { TransactionRecord, transactionStore } from './transactionStore';
 
 export type OutletType =
   | 'Outlet Tetap'
@@ -26,6 +26,20 @@ export interface OutletItem {
   updatedAt?: string;
 }
 
+export interface OutletUsageInfo {
+  isUsed: boolean;
+  transactionCount: number;
+  expenseCount: number;
+}
+
+export interface OutletDeleteResult {
+  ok: boolean;
+  blockedByRelation?: boolean;
+  transactionCount?: number;
+  expenseCount?: number;
+  error?: string;
+}
+
 export interface OutletPerformanceStats {
   totalTransactions: number;
   totalSales: number;
@@ -36,21 +50,43 @@ export interface OutletPerformanceStats {
 const STORAGE_KEY = 'kiyaku_outlets_v2';
 const ACTIVE_OUTLET_STORAGE_KEY = 'kiyaku_active_outlet_id_v2';
 
-// Helper: Normalize and compare outlet name safely without leaking between Stand 1 and Stand 2
+const DEFAULT_OUTLET_ALIAS_GROUPS: ReadonlyArray<ReadonlySet<string>> = [
+  new Set([
+    'warung_pusat',
+    'warung pusat',
+    'warung pusat rumah',
+  ]),
+  new Set([
+    'cfd_kerkof_1',
+    'cfd kerkof stand 1',
+    'cfd kerkof 1',
+    'kerkof stand 1',
+    'stand 1',
+  ]),
+  new Set([
+    'cfd_kerkof_2',
+    'cfd kerkof stand 2',
+    'cfd kerkof 2',
+    'kerkof stand 2',
+    'stand 2',
+  ]),
+  new Set([
+    'cfd_ibrahim_adjie',
+    'cfd jl. ibrahim adjie',
+    'cfd jl ibrahim adjie',
+    'cfd ibrahim adjie',
+    'jl. ibrahim adjie',
+    'jl ibrahim adjie',
+    'ibrahim adjie',
+  ]),
+];
+
+// Helper: Normalize and compare outlet name safely without substring leakage across custom outlets
 export function isOutletMatch(
   recordOutlet: string | undefined,
   selectedOutletIdOrName: string | undefined
 ): boolean {
-  if (
-    !selectedOutletIdOrName ||
-    selectedOutletIdOrName === 'all' ||
-    selectedOutletIdOrName === 'semua' ||
-    selectedOutletIdOrName === 'Semua Outlet' ||
-    selectedOutletIdOrName === 'Semua'
-  ) {
-    return true;
-  }
-  if (!recordOutlet) return false;
+  if (!selectedOutletIdOrName) return true;
 
   const normalize = (s: string) =>
     s
@@ -59,38 +95,31 @@ export function isOutletMatch(
       .replace(/\s+/g, ' ')
       .trim();
 
-  const normRecord = normalize(recordOutlet);
   const normSelected = normalize(selectedOutletIdOrName);
+  if (
+    !normSelected ||
+    normSelected === 'all' ||
+    normSelected === 'semua' ||
+    normSelected === 'semua outlet' ||
+    normSelected === 'semua gerai' ||
+    normSelected.startsWith('semua outlet') ||
+    normSelected.startsWith('semua gerai')
+  ) {
+    return true;
+  }
+  if (!recordOutlet) return false;
 
+  const normRecord = normalize(recordOutlet);
   if (normRecord === normSelected) return true;
 
-  // Specific match for known outlet IDs or substrings
-  if (
-    (normSelected === 'warung pusat' || normSelected === 'warung_pusat' || normSelected.includes('warung') || normSelected.includes('pusat')) &&
-    (normRecord.includes('warung') || normRecord.includes('pusat'))
-  ) {
-    return true;
-  }
-  if (
-    (normSelected === 'cfd_kerkof_1' || (normSelected.includes('kerkof') && normSelected.includes('1'))) &&
-    (normRecord.includes('kerkof') && normRecord.includes('1'))
-  ) {
-    return true;
-  }
-  if (
-    (normSelected === 'cfd_kerkof_2' || (normSelected.includes('kerkof') && normSelected.includes('2'))) &&
-    (normRecord.includes('kerkof') && normRecord.includes('2'))
-  ) {
-    return true;
-  }
-  if (
-    (normSelected === 'cfd_ibrahim_adjie' || normSelected.includes('ibrahim') || normSelected.includes('adjie')) &&
-    (normRecord.includes('ibrahim') || normRecord.includes('adjie'))
-  ) {
-    return true;
+  // Match only exact known default outlet aliases (never substring-match custom outlets)
+  for (const aliasGroup of DEFAULT_OUTLET_ALIAS_GROUPS) {
+    if (aliasGroup.has(normSelected) || aliasGroup.has(normRecord)) {
+      return aliasGroup.has(normSelected) && aliasGroup.has(normRecord);
+    }
   }
 
-  return normRecord.includes(normSelected) || normSelected.includes(normRecord);
+  return false;
 }
 
 export const INITIAL_OUTLETS: OutletItem[] = [
@@ -321,6 +350,84 @@ class OutletStore {
     if (!target) return null;
     const newStatus: OutletStatus = target.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
     return this.update(id, { status: newStatus });
+  }
+
+  public getOutletUsageInfo(id: string): OutletUsageInfo {
+    const target = this.getById(id);
+    if (!target) {
+      return { isUsed: false, transactionCount: 0, expenseCount: 0 };
+    }
+
+    const matchOutletRecord = (outletLabel?: string): boolean => {
+      if (!outletLabel) return false;
+      const tLower = outletLabel.toLowerCase();
+      const nameLower = target.name.toLowerCase();
+      return (
+        tLower === nameLower ||
+        tLower.includes(nameLower) ||
+        nameLower.includes(tLower) ||
+        (target.id === 'warung_pusat' && (tLower.includes('warung') || tLower.includes('pusat'))) ||
+        (target.id === 'cfd_kerkof_1' && tLower.includes('kerkof') && tLower.includes('1')) ||
+        (target.id === 'cfd_kerkof_2' && tLower.includes('kerkof') && tLower.includes('2')) ||
+        (target.id === 'cfd_ibrahim_adjie' && (tLower.includes('ibrahim') || tLower.includes('adjie')))
+      );
+    };
+
+    const txCount = transactionStore
+      .getTransactions()
+      .filter((t) => matchOutletRecord(t.outlet)).length;
+    const expCount = transactionStore
+      .getExpenses()
+      .filter((e) => matchOutletRecord(e.outlet)).length;
+
+    return {
+      isUsed: txCount > 0 || expCount > 0,
+      transactionCount: txCount,
+      expenseCount: expCount,
+    };
+  }
+
+  public deleteOutlet(id: string): OutletDeleteResult {
+    const idx = this.outlets.findIndex((o) => o.id === id);
+    if (idx === -1) {
+      return { ok: false, error: 'Gerai tidak ditemukan.' };
+    }
+
+    const target = this.outlets[idx];
+    const usage = this.getOutletUsageInfo(id);
+    if (usage.isUsed) {
+      return {
+        ok: false,
+        blockedByRelation: true,
+        transactionCount: usage.transactionCount,
+        expenseCount: usage.expenseCount,
+        error: `Gerai masih memiliki ${usage.transactionCount} transaksi dan ${usage.expenseCount} catatan pengeluaran.`,
+      };
+    }
+
+    if (target.status === 'Aktif' && this.getActive().length <= 1) {
+      return {
+        ok: false,
+        error: 'Minimal harus terdapat satu gerai aktif.',
+      };
+    }
+
+    this.outlets = [
+      ...this.outlets.slice(0, idx),
+      ...this.outlets.slice(idx + 1),
+    ];
+
+    if (this.activeOutletId === id) {
+      this.activeOutletId = 'all';
+      try {
+        localStorage.setItem(ACTIVE_OUTLET_STORAGE_KEY, 'all');
+      } catch {
+        // ignore storage error
+      }
+    }
+
+    this.saveToStorage();
+    return { ok: true };
   }
 
   public getStats(outlet: OutletItem, transactions: TransactionRecord[]): OutletPerformanceStats {

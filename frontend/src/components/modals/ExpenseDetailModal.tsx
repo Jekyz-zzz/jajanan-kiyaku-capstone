@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   X,
   Receipt,
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ExpenseRecord, PaymentAccountType } from '../../data/transactionStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import { useToast } from '../../contexts/ToastContext';
 
 interface ExpenseDetailModalProps {
   expense: ExpenseRecord | null;
@@ -34,6 +35,9 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
+  const { showToast } = useToast();
 
   if (!isOpen || !expense) return null;
 
@@ -63,38 +67,58 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
   };
 
   const handleExecuteCancel = () => {
+    if (submitLockRef.current) return;
     if (!cancelReason.trim()) {
-      setErrorMsg('Harap masukkan alasan pembatalan');
+      const msg = 'Harap masukkan alasan pembatalan.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
       return;
     }
 
-    const success = cancelExpense(expense.id, cancelReason.trim());
-    if (success) {
-      if (onCancelled) {
-        onCancelled({ ...expense, status: 'Dibatalkan', cancellationReason: cancelReason });
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+
+    try {
+      const success = cancelExpense(expense.id, cancelReason.trim());
+      if (success) {
+        if (onCancelled) {
+          onCancelled({ ...expense, status: 'Dibatalkan', cancellationReason: cancelReason });
+        } else {
+          showToast(`Pengeluaran "${expense.title}" berhasil dibatalkan.`, 'success');
+        }
+        setIsConfirmingCancel(false);
+        onClose();
+      } else {
+        const msg = 'Gagal membatalkan pengeluaran.';
+        setErrorMsg(msg);
+        showToast(msg, 'error');
       }
-      setIsConfirmingCancel(false);
-      onClose();
-    } else {
-      setErrorMsg('Gagal membatalkan pengeluaran');
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
+      onClick={onClose}
+    >
       <div
-        className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col max-h-[92vh] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-lg bg-white rounded-[24px] sm:rounded-[28px] shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden text-[#1C1635]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-purple-50/40 via-white to-slate-50/60">
-          <div className="flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md ${
-              isCancelled ? 'bg-rose-500 shadow-rose-900/10' : 'bg-gradient-to-br from-[#8B63DA] to-[#3C21B7] shadow-purple-900/10'
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
+              isCancelled ? 'bg-rose-50 text-rose-600 border border-rose-200' : 'bg-[#ECEAF8] text-[#6C47FF]'
             }`}>
               <Receipt className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono font-bold text-slate-500">
                   {expense.referenceId || expense.id}
@@ -109,21 +133,23 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
                   {isCancelled ? 'Dibatalkan' : 'Lunas'}
                 </span>
               </div>
-              <h2 className="text-base font-bold text-slate-800 font-jakarta mt-0.5">
+              <h2 className="text-base sm:text-lg font-bold text-[#1C1635] leading-snug tracking-tight mt-0.5 truncate">
                 {expense.title}
               </h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition"
+            aria-label="Tutup detail pengeluaran"
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-[#1C1635] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
           {/* Nominal Display Card */}
           <div className={`p-4 rounded-2xl border flex items-center justify-between ${
             isCancelled ? 'bg-slate-50 border-slate-200 opacity-70' : 'bg-rose-50/60 border-rose-100'
@@ -251,17 +277,19 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsConfirmingCancel(false)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100"
+                  disabled={isSubmitting}
+                  className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 text-xs font-semibold hover:bg-slate-100 disabled:opacity-50"
                 >
                   Kembali
                 </button>
                 <button
                   type="button"
                   onClick={handleExecuteCancel}
-                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition flex items-center gap-1.5 shadow-sm"
+                  disabled={isSubmitting}
+                  className="px-3.5 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold hover:bg-rose-700 transition flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Konfirmasi Reversal
+                  {isSubmitting ? 'Memproses...' : 'Konfirmasi Reversal'}
                 </button>
               </div>
             </div>
@@ -269,13 +297,13 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2.5 shrink-0">
           <div>
             {!isCancelled && !isConfirmingCancel && (
               <button
                 type="button"
                 onClick={() => setIsConfirmingCancel(true)}
-                className="px-3.5 py-2 rounded-xl text-rose-600 hover:bg-rose-50 border border-rose-200 text-xs font-semibold transition flex items-center gap-1.5 font-jakarta"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl text-rose-600 bg-white hover:bg-rose-50 border border-rose-200 text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Batalkan / Reversal</span>
@@ -285,7 +313,7 @@ export const ExpenseDetailModal: React.FC<ExpenseDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition font-jakarta"
+            className="min-h-[40px] px-5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer"
           >
             Tutup
           </button>

@@ -10,6 +10,7 @@ import {
   Eye,
   Edit2,
   Power,
+  Trash2,
   ExternalLink,
   Receipt,
   DollarSign,
@@ -23,9 +24,12 @@ import { OutletItem, OutletType, OutletStatus } from '../data/outletStore';
 import { OutletFormModal } from '../components/modals/OutletFormModal';
 import { OutletDetailModal } from '../components/modals/OutletDetailModal';
 import { CustomDropdown } from '../components/common/CustomDropdown';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { ToastType } from '../components/common/Toast';
+import { useToast } from '../contexts/ToastContext';
 
 interface KelolaGeraiPageProps {
-  onShowToast?: (message: string) => void;
+  onShowToast?: (message: string, type?: ToastType) => void;
 }
 
 export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast }) => {
@@ -35,6 +39,8 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
     addOutlet,
     updateOutlet,
     toggleOutletStatus,
+    getOutletUsageInfo,
+    deleteOutlet,
     getStats,
   } = useOutletStore();
 
@@ -81,25 +87,91 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
     setIsDetailOpen(true);
   };
 
-  const handleSaveOutlet = (data: Omit<OutletItem, 'id' | 'createdAt'>) => {
+  const [outletToToggle, setOutletToToggle] = useState<OutletItem | null>(null);
+  const [outletToDelete, setOutletToDelete] = useState<OutletItem | null>(null);
+  const [isTogglingStatus, setIsTogglingStatus] = useState(false);
+  const [isDeletingOutlet, setIsDeletingOutlet] = useState(false);
+  const { showToast: contextShowToast } = useToast();
+  const notify = onShowToast ?? contextShowToast;
+
+  const handleSaveOutlet = (data: Omit<OutletItem, 'id' | 'createdAt'>): boolean => {
     if (editingOutlet) {
-      updateOutlet(editingOutlet.id, data);
-      if (onShowToast) onShowToast(`Outlet "${data.name}" berhasil diperbarui.`);
+      const updated = updateOutlet(editingOutlet.id, data);
+      if (!updated) {
+        notify('Gagal menyimpan data.', 'error');
+        return false;
+      }
+      if (detailOutlet && detailOutlet.id === updated.id) {
+        setDetailOutlet(updated);
+      }
+      notify('Perubahan berhasil disimpan.', 'success');
+      return true;
     } else {
       const added = addOutlet(data);
-      if (onShowToast) onShowToast(`Outlet "${added.name}" berhasil ditambahkan.`);
+      if (!added) {
+        notify('Gagal menyimpan data.', 'error');
+        return false;
+      }
+      notify('Outlet berhasil ditambahkan.', 'success');
+      return true;
     }
   };
 
   const handleToggleStatus = (id: string) => {
-    const res = toggleOutletStatus(id);
-    if (res && onShowToast) {
-      onShowToast(`Status outlet "${res.name}" diubah menjadi ${res.status}.`);
+    const target = outlets.find((o) => o.id === id);
+    if (!target) {
+      notify('Outlet tidak ditemukan.', 'error');
+      return;
     }
-    // Update active detail if currently viewing
-    if (detailOutlet && detailOutlet.id === id && res) {
-      setDetailOutlet(res);
+    setOutletToToggle(target);
+  };
+
+  const executeToggleStatus = (target: OutletItem, forceStatus?: OutletStatus) => {
+    if (isTogglingStatus) return;
+    setIsTogglingStatus(true);
+    const res = forceStatus
+      ? updateOutlet(target.id, { status: forceStatus })
+      : toggleOutletStatus(target.id);
+    if (res) {
+      notify(
+        res.status === 'Nonaktif'
+          ? 'Gerai berhasil dinonaktifkan.'
+          : 'Gerai berhasil diaktifkan kembali.',
+        'success'
+      );
+      if (detailOutlet && detailOutlet.id === res.id) {
+        setDetailOutlet(res);
+      }
+    } else {
+      notify('Gagal mengubah status gerai.', 'error');
     }
+    setIsTogglingStatus(false);
+    setOutletToToggle(null);
+  };
+
+  const handleConfirmToggleStatus = () => {
+    if (!outletToToggle) return;
+    executeToggleStatus(outletToToggle);
+  };
+
+  const handleConfirmDeleteOutlet = () => {
+    if (!outletToDelete || isDeletingOutlet) return;
+    setIsDeletingOutlet(true);
+    const res = deleteOutlet(outletToDelete.id);
+    if (res.ok) {
+      if (detailOutlet && detailOutlet.id === outletToDelete.id) {
+        setIsDetailOpen(false);
+        setDetailOutlet(null);
+      }
+      notify('Outlet berhasil dihapus.', 'success');
+    } else {
+      notify(
+        res.blockedByRelation ? 'Outlet tidak dapat dihapus.' : res.error || 'Gagal menghapus outlet.',
+        res.blockedByRelation ? 'warning' : 'error'
+      );
+    }
+    setIsDeletingOutlet(false);
+    setOutletToDelete(null);
   };
 
   const handleResetFilters = () => {
@@ -112,7 +184,7 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
     searchQuery.trim() !== '' || typeFilter !== 'Semua' || statusFilter !== 'Semua';
 
   return (
-    <div className="w-full flex flex-col gap-4 sm:gap-5 font-['Plus_Jakarta_Sans'] pb-12 animate-in fade-in duration-200">
+    <div className="w-full flex flex-col gap-4 sm:gap-5 font-jakarta pb-12 animate-in fade-in duration-200">
       {/* 1. Header Section */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
         <div>
@@ -132,30 +204,30 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
 
       {/* 2. Ringkasan Statistik Outlet */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-white/80 shadow-xs">
-          <span className="text-[11px] font-semibold text-slate-500 block mb-1">Total Outlet</span>
-          <div className="text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums">
+        <div className="p-4 sm:p-5 rounded-[24px] bg-white border border-slate-200/80 shadow-xs">
+          <span className="text-xs font-semibold text-slate-600 block mb-1.5">Total Outlet</span>
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums">
             {outlets.length}
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-white/80 shadow-xs">
-          <span className="text-[11px] font-semibold text-slate-500 block mb-1">Outlet Aktif</span>
-          <div className="text-2xl font-bold text-emerald-600 tracking-tight tabular-nums">
+        <div className="p-4 sm:p-5 rounded-[24px] bg-white border border-slate-200/80 shadow-xs">
+          <span className="text-xs font-semibold text-slate-600 block mb-1.5">Outlet Aktif</span>
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-emerald-600 tracking-tight tabular-nums">
             {activeOutlets.length}
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-white/80 shadow-xs">
-          <span className="text-[11px] font-semibold text-slate-500 block mb-1">Stand CFD & Event</span>
-          <div className="text-2xl font-bold text-[#6C47FF] tracking-tight tabular-nums">
+        <div className="p-4 sm:p-5 rounded-[24px] bg-white border border-slate-200/80 shadow-xs">
+          <span className="text-xs font-semibold text-slate-600 block mb-1.5">Stand CFD & Event</span>
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-[#6C47FF] tracking-tight tabular-nums">
             {outlets.filter((o) => o.type === 'Stand CFD' || o.type === 'Outlet Sementara').length}
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white/90 backdrop-blur-sm border border-white/80 shadow-xs">
-          <span className="text-[11px] font-semibold text-slate-500 block mb-1">Outlet Nonaktif</span>
-          <div className="text-2xl font-bold text-slate-400 tracking-tight tabular-nums">
+        <div className="p-4 sm:p-5 rounded-[24px] bg-white border border-slate-200/80 shadow-xs">
+          <span className="text-xs font-semibold text-slate-600 block mb-1.5">Outlet Nonaktif</span>
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-slate-400 tracking-tight tabular-nums">
             {outlets.filter((o) => o.status === 'Nonaktif').length}
           </div>
         </div>
@@ -343,12 +415,21 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
                     onClick={() => handleToggleStatus(outlet.id)}
                     className={`p-2 rounded-xl transition-colors cursor-pointer ${
                       isActive
-                        ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
-                        : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
+                        ? 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'
+                        : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'
                     }`}
                     title={isActive ? 'Nonaktifkan outlet' : 'Aktifkan outlet'}
                   >
                     <Power className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setOutletToDelete(outlet)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                    title="Hapus outlet"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -395,6 +476,98 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
         }}
         onToggleStatus={handleToggleStatus}
       />
+
+      <ConfirmDialog
+        isOpen={!!outletToToggle}
+        onCancel={() => {
+          if (!isTogglingStatus) setOutletToToggle(null);
+        }}
+        onConfirm={handleConfirmToggleStatus}
+        title={
+          outletToToggle?.status === 'Aktif'
+            ? 'Nonaktifkan outlet ini?'
+            : 'Aktifkan outlet ini?'
+        }
+        message={
+          outletToToggle?.status === 'Aktif'
+            ? 'Outlet nonaktif tidak akan dipilih sebagai outlet transaksi aktif.'
+            : 'Outlet akan diaktifkan kembali dan tersedia untuk operasional.'
+        }
+        itemName={outletToToggle?.name}
+        variant={outletToToggle?.status === 'Aktif' ? 'warning' : 'primary'}
+        confirmLabel={outletToToggle?.status === 'Aktif' ? 'Ya, nonaktifkan' : 'Ya, aktifkan'}
+        cancelLabel="Batal"
+        isLoading={isTogglingStatus}
+        zIndexClass="z-[75]"
+      />
+
+      {(() => {
+        const usage = outletToDelete ? getOutletUsageInfo(outletToDelete.id) : null;
+        const isUsed = Boolean(usage?.isUsed);
+        const isTargetActive = outletToDelete?.status === 'Aktif';
+
+        if (outletToDelete && isUsed) {
+          const parts: string[] = [];
+          if ((usage?.transactionCount || 0) > 0) parts.push(`${usage?.transactionCount} transaksi`);
+          if ((usage?.expenseCount || 0) > 0) parts.push(`${usage?.expenseCount} pengeluaran`);
+          return (
+            <ConfirmDialog
+              isOpen
+              onCancel={() => {
+                if (!isTogglingStatus) setOutletToDelete(null);
+              }}
+              onConfirm={() => {
+                const target = outletToDelete;
+                setOutletToDelete(null);
+                if (target) executeToggleStatus(target, 'Nonaktif');
+              }}
+              title="Data tidak dapat dihapus"
+              itemName={outletToDelete.name}
+              message={`Gerai masih memiliki riwayat ${parts.join(' dan ')}. Untuk menjaga histori operasional dan laporan keuangan tetap akurat, gerai ini tidak dapat dihapus.${
+                isTargetActive
+                  ? ' Gunakan fitur Nonaktifkan jika gerai sudah tidak beroperasi.'
+                  : ' Gerai ini sudah berstatus Nonaktif.'
+              }`}
+              variant="warning"
+              confirmLabel="Nonaktifkan Gerai"
+              cancelLabel="Tutup"
+              hideConfirmButton={!isTargetActive}
+              isLoading={isTogglingStatus}
+              zIndexClass="z-[75]"
+            />
+          );
+        }
+
+        return (
+          <ConfirmDialog
+            isOpen={!!outletToDelete}
+            onCancel={() => {
+              if (!isDeletingOutlet) setOutletToDelete(null);
+            }}
+            onConfirm={handleConfirmDeleteOutlet}
+            title="Hapus outlet ini?"
+            itemName={outletToDelete?.name}
+            message="Outlet belum memiliki riwayat transaksi atau pengeluaran sehingga dapat dihapus."
+            variant="danger"
+            confirmLabel="Ya, hapus"
+            cancelLabel="Batal"
+            isLoading={isDeletingOutlet}
+            secondaryAction={
+              outletToDelete && isTargetActive
+                ? {
+                    label: 'Nonaktifkan Saja',
+                    onClick: () => {
+                      const target = outletToDelete;
+                      setOutletToDelete(null);
+                      if (target) executeToggleStatus(target, 'Nonaktif');
+                    },
+                  }
+                : undefined
+            }
+            zIndexClass="z-[75]"
+          />
+        );
+      })()}
     </div>
   );
 };

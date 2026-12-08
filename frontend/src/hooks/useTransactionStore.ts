@@ -14,10 +14,12 @@ import {
   TransactionItem,
   TransactionStatus,
   PaymentAccountType,
+  RefundTransactionResult,
   getChannelCategory,
   isCompletedTransaction,
   getStatusBadgeInfo,
 } from '../data/transactionStore';
+import { getTransactionProductSales } from '../utils/operationalMetrics';
 
 export function useTransactionStore() {
   const [transactions, setTransactions] = useState<TransactionRecord[]>(() =>
@@ -54,10 +56,11 @@ export function useTransactionStore() {
   // Summary Metrics calculated dynamically from real completed transactions
   const lunasTransactions = transactions.filter((t) => isCompletedTransaction(t.status));
   const totalRevenue = lunasTransactions.reduce((acc, t) => acc + t.totalAmount, 0);
+  const totalProductSales = lunasTransactions.reduce((acc, t) => acc + getTransactionProductSales(t), 0);
   const totalOrders = lunasTransactions.length;
   const totalHpp = lunasTransactions.reduce((acc, t) => acc + t.totalHpp, 0);
-  const totalGrossProfit = totalRevenue - totalHpp;
-  const grossMarginPct = totalRevenue > 0 ? ((totalGrossProfit / totalRevenue) * 100).toFixed(1) : '0';
+  const totalGrossProfit = totalProductSales - totalHpp;
+  const grossMarginPct = totalProductSales > 0 ? ((totalGrossProfit / totalProductSales) * 100).toFixed(1) : '0';
   const totalExpenseAmount = expenses.filter((e) => e.status === 'Lunas').reduce((acc, e) => acc + e.amount, 0);
 
   return {
@@ -89,11 +92,13 @@ export function useTransactionStore() {
     ) => transactionStore.updateTransactionStatus(txId, newStatus, payment),
     finalizeDraft: (
       draftId: string,
-      payment: PaymentDetails,
+      payment?: PaymentDetails,
       updates?: Omit<TransactionInputParams, 'status' | 'payment'>
     ) => transactionStore.finalizeDraft(draftId, payment, updates),
     cancelTransaction: (txId: string, reason: string) =>
       transactionStore.cancelTransaction(txId, reason),
+    refundTransaction: (txId: string, reason: string): RefundTransactionResult =>
+      transactionStore.refundTransaction(txId, reason),
     deleteDraft: (draftId: string) => transactionStore.deleteDraft(draftId),
     recordExpense: (data: {
       category: ExpenseCategory;

@@ -18,6 +18,7 @@ export interface CustomDropdownProps {
   searchPlaceholder?: string;
   allowAdd?: boolean;
   onAddNew?: (newValue: string) => void;
+  onRequestAddModal?: (draftQuery?: string) => void;
   addLabel?: string;
   disabled?: boolean;
   compact?: boolean;
@@ -39,6 +40,7 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
   searchPlaceholder = 'Cari...',
   allowAdd = false,
   onAddNew,
+  onRequestAddModal,
   addLabel = '+ Tambah Baru',
   disabled = false,
   compact = false,
@@ -54,6 +56,7 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddingMode, setIsAddingMode] = useState(false);
   const [newOptionInput, setNewOptionInput] = useState('');
+  const [autoAlignRight, setAutoAlignRight] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -103,11 +106,17 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
     };
   }, [isOpen]);
 
-  // Focus search input or add input when opened
+  // Focus search input or add input when opened & clamp horizontal overflow
   useEffect(() => {
     if (isOpen) {
       setSearchQuery('');
       setIsAddingMode(false);
+      if (containerRef.current && typeof window !== 'undefined') {
+        const rect = containerRef.current.getBoundingClientRect();
+        const shouldFlipRight =
+          align === 'right' || (rect.left + 260 > window.innerWidth && rect.right - 260 >= 8);
+        setAutoAlignRight(shouldFlipRight);
+      }
       if (searchable) {
         const timer = setTimeout(() => {
           searchInputRef.current?.focus();
@@ -179,7 +188,7 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
         disabled={disabled}
         onClick={() => setIsOpen((prev) => !prev)}
         className={`w-full ${
-          compact ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-xs'
+          compact ? 'min-h-[34px] px-2.5 py-1.5 text-xs' : 'min-h-[38px] px-3.5 py-2 text-xs'
         } rounded-xl border ${
           isOpen
             ? 'border-[#6C47FF] ring-2 ring-[#6C47FF]/20 bg-white shadow-xs'
@@ -214,9 +223,9 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
       {isOpen && (
         <div
           className={`absolute ${
-            align === 'right' ? 'right-0' : 'left-0'
+            autoAlignRight ? 'right-0' : 'left-0'
           } top-full mt-1.5 z-50 min-w-full bg-white/95 backdrop-blur-md rounded-2xl border border-[#EAE8F5] shadow-xl shadow-[#1C1635]/10 overflow-hidden animate-in fade-in-50 duration-150 flex flex-col max-h-64 sm:max-h-72 ${
-            minWidth ? '' : 'w-max max-w-[280px] sm:max-w-sm'
+            minWidth ? '' : 'w-max max-w-[calc(100vw-2rem)] sm:max-w-sm'
           } ${dropdownClassName}`}
           role="listbox"
         >
@@ -305,11 +314,25 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
             {allowAdd && searchQuery.trim() && !exactMatchExists && (
               <button
                 type="button"
-                onClick={() => handleConfirmAdd(searchQuery)}
+                onClick={() => {
+                  const draft = searchQuery.trim();
+                  if (onRequestAddModal) {
+                    setIsOpen(false);
+                    setIsAddingMode(false);
+                    setSearchQuery('');
+                    onRequestAddModal(draft);
+                  } else {
+                    handleConfirmAdd(draft);
+                  }
+                }}
                 className="w-full text-left px-3.5 py-2.5 bg-purple-50 hover:bg-purple-100/80 text-[#6C47FF] text-xs font-bold transition-all flex items-center gap-2 cursor-pointer border-t border-purple-100"
               >
                 <Plus className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">Tambah "{searchQuery.trim()}"</span>
+                <span className="truncate">
+                  {onRequestAddModal
+                    ? `+ Tambah "${searchQuery.trim()}" ke Master Bahan`
+                    : `Tambah "${searchQuery.trim()}"`}
+                </span>
               </button>
             )}
           </div>
@@ -317,7 +340,7 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
           {/* Bottom Add New Button / Inline Form (when allowAdd is enabled and not already typing new option) */}
           {allowAdd && !searchQuery.trim() && (
             <div className="p-2 border-t border-slate-100 bg-slate-50/70 shrink-0">
-              {isAddingMode ? (
+              {isAddingMode && !onRequestAddModal ? (
                 <div className="flex items-center gap-1.5">
                   <input
                     ref={addInputRef}
@@ -357,7 +380,16 @@ export const CustomDropdown: React.FC<CustomDropdownProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => setIsAddingMode(true)}
+                  onClick={() => {
+                    if (onRequestAddModal) {
+                      setIsOpen(false);
+                      setIsAddingMode(false);
+                      setSearchQuery('');
+                      onRequestAddModal();
+                    } else {
+                      setIsAddingMode(true);
+                    }
+                  }}
                   className="w-full py-1.5 px-3 rounded-xl border border-dashed border-[#6C47FF]/40 hover:border-[#6C47FF] hover:bg-[#6C47FF]/10 text-[#6C47FF] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />

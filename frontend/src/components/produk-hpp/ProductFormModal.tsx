@@ -17,6 +17,8 @@ import {
   DollarSign,
   AlertTriangle,
   Info,
+  TrendingUp,
+  Loader2,
 } from 'lucide-react';
 import {
   ProductItem,
@@ -24,32 +26,42 @@ import {
   ProductKind,
   ProductTopping,
   RecipeIngredient,
+  IngredientItem,
   DEFAULT_PRODUCT_CATEGORIES,
-  MASTER_INGREDIENTS,
 } from '../../data/productHppData';
 import { compressImageFile } from '../../utils/imageCompressor';
-import { CustomDropdown } from '../common/CustomDropdown';
+import { CustomDropdown, DropdownOption } from '../common/CustomDropdown';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { useToast } from '../../contexts/ToastContext';
+import { IngredientFormModal } from './IngredientFormModal';
+import { IngredientPriceUpdateModal } from './IngredientPriceUpdateModal';
 import { useProductCategories } from '../../hooks/useProductCategories';
+import { useProductStore } from '../../hooks/useProductStore';
+import { useIngredientStore } from '../../hooks/useIngredientStore';
+import {
+  IngredientInput,
+  IngredientMutationResult,
+  IngredientPriceUpdateInput,
+} from '../../data/ingredientStore';
+import { calculateBatchHppSummary } from '../../data/productStore';
+import {
+  calculateIngredientUsageCost,
+  getCompatibleUnits,
+  normalizeUnit,
+} from '../../utils/unitConverter';
+import {
+  calculatePriceRecommendation,
+  TARGET_MARGIN_PRESETS,
+  validateProductForm,
+} from '../../utils/priceCalculator';
 
-const COMMON_UNITS = [
-  'gram',
-  'kg',
-  'ml',
-  'liter',
-  'pcs',
-  'lembar',
-  'butir',
-  'porsi',
-  'bungkus',
-  'sachet',
-  'pack',
-];
+const YIELD_UNITS = ['pcs', 'porsi', 'cup', 'pack', 'box'];
 
 interface ProductFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   productToEdit: ProductItem | null;
-  onSave: (product: ProductItem) => void;
+  onSave: (product: ProductItem) => boolean | void;
   initialDraft?: Partial<ProductItem> | null;
 }
 
@@ -63,6 +75,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   initialDraft,
 }) => {
   const isEditing = !!productToEdit;
+  const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Active section tab
@@ -81,35 +94,124 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const [isProcessingImage, setIsProcessingImage] = useState(false);
 
   // ==========================================================================
-  // 2. BAHAN BAKU & KOMPOSISI
+  // 2. BAHAN BAKU & KOMPOSISI PER BATCH
   // ==========================================================================
+  const { products: storeProducts } = useProductStore();
+  const { ingredients, addIngredient, updateIngredientPrice } = useIngredientStore({
+    includeInactive: true,
+  });
+  const activeIngredients = useMemo(
+    () => ingredients.filter((ing) => ing.isActive !== false),
+    [ingredients]
+  );
+  const ingredientsMap = useMemo(() => {
+    const map = new Map<string, IngredientItem>();
+    ingredients.forEach((ing) => map.set(ing.id, ing));
+    return map;
+  }, [ingredients]);
+
+  // Refs used during modal open initialization so adding a new ingredient mid-edit
+  // does not reset the user's in-progress recipe form state.
+  const ingredientsRef = useRef<IngredientItem[]>(ingredients);
+  const activeIngredientsRef = useRef<IngredientItem[]>(activeIngredients);
+  ingredientsRef.current = ingredients;
+  activeIngredientsRef.current = activeIngredients;
+
   const [recipe, setRecipe] = useState<RecipeIngredient[]>([]);
   const [toppings, setToppings] = useState<ProductTopping[]>([]);
+  const [yieldQuantityStr, setYieldQuantityStr] = useState('1');
+  const [yieldNegative, setYieldNegative] = useState(false);
+  const [yieldUnit, setYieldUnit] = useState('pcs');
+
+  // Inline quick-add & edit-price modals for Master Bahan Baku
+  const [isQuickAddIngOpen, setIsQuickAddIngOpen] = useState(false);
+  const [quickAddRowIndex, setQuickAddRowIndex] = useState<number | null>(null);
+  const [quickAddInitialName, setQuickAddInitialName] = useState('');
+  const [ingredientForPriceEdit, setIngredientForPriceEdit] = useState<IngredientItem | null>(null);
+  const [isEditConfirmOpen, setIsEditConfirmOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
 
   // ==========================================================================
-  // 3. PERHITUNGAN HPP
+  // 3. PERHITUNGAN HPP BATCH
   // ==========================================================================
   const [packagingCostStr, setPackagingCostStr] = useState('0');
   const [operationalCostStr, setOperationalCostStr] = useState('0');
+  const [packagingNegative, setPackagingNegative] = useState(false);
+  const [operationalNegative, setOperationalNegative] = useState(false);
 
   // ==========================================================================
-  // 4. HARGA JUAL
+  // 4. HARGA JUAL & KALKULATOR REKOMENDASI HARGA (DETERMINISTIK)
   // ==========================================================================
   const [sellingPriceOfflineStr, setSellingPriceOfflineStr] = useState('0');
-  const [sellingPriceOnlineStr, setSellingPriceOnlineStr] = useState('0');
+  const [sellingPriceOnlineStr, setSellingPriceOnlineStr] = useState('');
+  const [offlineNegative, setOfflineNegative] = useState(false);
+  const [onlineNegative, setOnlineNegative] = useState(false);
 
-  // Helper numeric parser
+  const [calcTargetMarginInput, setCalcTargetMarginInput] = useState('50');
+  const [calcOnlineCommissionInput, setCalcOnlineCommissionInput] = useState('20');
+  const [calcIncludeOnline, setCalcIncludeOnline] = useState(true);
+  const [calcAppliedNotice, setCalcAppliedNotice] = useState<string | null>(null);
+
+  // Helper numeric parser (supports signed values so negative input is rejected, not silently inverted)
   const parseNum = (val: string): number => {
     if (!val || val.trim() === '') return 0;
+    const isNeg = val.includes('-');
     const clean = val.replace(/\D/g, '');
     const num = parseInt(clean, 10);
-    return isNaN(num) ? 0 : num;
+    if (isNaN(num)) return 0;
+    return isNeg ? -num : num;
   };
 
-  // Helper format currency
+  const handleCurrencyInputChange = (
+    rawVal: string,
+    setStr: React.Dispatch<React.SetStateAction<string>>,
+    setNeg: React.Dispatch<React.SetStateAction<boolean>>,
+    allowEmpty = false
+  ) => {
+    if (rawVal.trim() === '') {
+      setStr(allowEmpty ? '' : '0');
+      setNeg(false);
+      return;
+    }
+    const hasMinus = rawVal.includes('-');
+    const clean = rawVal.replace(/\D/g, '');
+    if (hasMinus) {
+      setStr(clean === '' ? '0' : String(parseInt(clean, 10)));
+      setNeg(true);
+      return;
+    }
+    setNeg(false);
+    if (clean === '') {
+      setStr(allowEmpty ? '' : '0');
+    } else {
+      setStr(String(parseInt(clean, 10)));
+    }
+  };
+
+  // Helper format currency (integer IDR & flexible sub-rupiah unit cost)
   const formatRupiah = (val: number): string => {
     return new Intl.NumberFormat('id-ID').format(val || 0);
   };
+
+  const formatUnitCost = (val: number): string => {
+    if (!Number.isFinite(val)) return '0';
+    return val.toLocaleString('id-ID', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 4,
+    });
+  };
+
+  const ingredientDropdownOptions: DropdownOption[] = useMemo(() => {
+    return activeIngredients.map((ing) => {
+      const base = normalizeUnit(ing.baseUnit || ing.unit) || ing.unit;
+      return {
+        value: ing.id,
+        label: ing.name,
+        sublabel: `Rp ${formatUnitCost(ing.unitPrice)} / ${base}${ing.category ? ` · ${ing.category}` : ''}`,
+      };
+    });
+  }, [activeIngredients]);
 
   // ==========================================================================
   // RESET / INITIALIZE FORM WHEN MODAL OPENS
@@ -117,39 +219,113 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setActiveTab(1);
+      setYieldNegative(false);
+      setPackagingNegative(false);
+      setOperationalNegative(false);
+      setOfflineNegative(false);
+      setOnlineNegative(false);
+      setCalcAppliedNotice(null);
+      setIsQuickAddIngOpen(false);
+      setQuickAddRowIndex(null);
+      setQuickAddInitialName('');
+      setIngredientForPriceEdit(null);
+      setIsEditConfirmOpen(false);
+      setIsSubmitting(false);
+      submitLockRef.current = false;
+
+      const latestIngredients = ingredientsRef.current;
+      const latestActiveIngredients = activeIngredientsRef.current;
 
       if (productToEdit) {
+        const existingYield =
+          productToEdit.yieldQuantity !== undefined && productToEdit.yieldQuantity > 0
+            ? productToEdit.yieldQuantity
+            : 1;
         setName(productToEdit.name);
         setCategory((productToEdit.category as ProductCategory) || 'Makanan');
         setProductKind(productToEdit.productKind || 'fixed');
         setSalesUnit(productToEdit.salesUnit || 'porsi');
+        setYieldQuantityStr(String(existingYield));
+        setYieldUnit(productToEdit.yieldUnit || productToEdit.salesUnit || 'pcs');
         setStatus(productToEdit.status || 'Tersedia');
         setPhotoDataUrl(productToEdit.imageUrl || '');
-        setRecipe(productToEdit.recipe || []);
+
+        // Bind existing recipe rows to Master Bahan Baku where available and re-validate units
+        const normalizedRecipe: RecipeIngredient[] = (productToEdit.recipe || []).map((rec) => {
+          const master =
+            latestIngredients.find((ing) => ing.id === rec.ingredientId) ||
+            latestIngredients.find(
+              (ing) => ing.name.trim().toLowerCase() === (rec.name || '').trim().toLowerCase()
+            );
+
+          if (!master) {
+            return { ...rec };
+          }
+
+          const baseUnit = normalizeUnit(master.baseUnit || master.unit) || master.unit;
+          const usage = calculateIngredientUsageCost(
+            master.unitPrice,
+            baseUnit,
+            rec.quantity,
+            rec.unit
+          );
+
+          return {
+            ...rec,
+            ingredientId: master.id,
+            name: master.name,
+            baseUnit,
+            costPerUnit: master.unitPrice,
+            normalizedQuantity: usage.ok ? (usage.normalizedUsageQuantity ?? undefined) : undefined,
+            subtotal: usage.ok ? Math.round(usage.cost) : 0,
+            unitMismatchError: usage.ok ? undefined : usage.error,
+          };
+        });
+
+        setRecipe(normalizedRecipe);
         setToppings(productToEdit.toppings || []);
 
-        setPackagingCostStr(String(productToEdit.packagingCost || 0));
-        setOperationalCostStr(String(productToEdit.operationalCost || 0));
+        setPackagingCostStr(
+          String(
+            productToEdit.batchPackagingCost ??
+              Math.round((productToEdit.packagingCost || 0) * existingYield)
+          )
+        );
+        setOperationalCostStr(
+          String(
+            productToEdit.batchOperationalCost ??
+              Math.round((productToEdit.operationalCost || 0) * existingYield)
+          )
+        );
         setSellingPriceOfflineStr(String(productToEdit.sellingPriceOffline || 0));
-        setSellingPriceOnlineStr(String(productToEdit.sellingPriceOnline || 0));
+        // Keep optional online field blank for old Rp0 products so admin isn't blocked when leaving online blank
+        setSellingPriceOnlineStr(
+          productToEdit.sellingPriceOnline > 0 ? String(productToEdit.sellingPriceOnline) : ''
+        );
       } else if (initialDraft) {
-        // Pre-fill from AI Recommendation draft
+        // Pre-fill from AI Recommendation draft using Master Bahan Baku
         setName(initialDraft.name || '');
         setCategory((initialDraft.category as ProductCategory) || 'Makanan');
         setProductKind(initialDraft.productKind || 'fixed');
-        setSalesUnit(initialDraft.salesUnit || 'porsi');
+        const draftUnit = initialDraft.salesUnit || 'porsi';
+        setSalesUnit(draftUnit);
+        setYieldQuantityStr('1');
+        setYieldUnit(draftUnit);
         setStatus('Tersedia');
         setPhotoDataUrl('');
         setPackagingCostStr(String(initialDraft.packagingCost || 500));
         setOperationalCostStr(String(initialDraft.operationalCost || 500));
         setSellingPriceOfflineStr(String(initialDraft.sellingPriceOffline || 0));
-        setSellingPriceOnlineStr(String(initialDraft.sellingPriceOnline || 0));
+        setSellingPriceOnlineStr(
+          initialDraft.sellingPriceOnline && initialDraft.sellingPriceOnline > 0
+            ? String(initialDraft.sellingPriceOnline)
+            : ''
+        );
 
-        // Auto-match ingredients from MASTER_INGREDIENTS based on product name
         const autoRecipe: RecipeIngredient[] = [];
         const lowerName = (initialDraft.name || '').toLowerCase();
 
-        MASTER_INGREDIENTS.forEach((ing) => {
+        latestActiveIngredients.forEach((ing) => {
           const ingLower = ing.name.toLowerCase();
           if (
             (lowerName.includes('dimsum') && (ingLower.includes('dimsum') || ingLower.includes('keju') || ingLower.includes('ayam'))) ||
@@ -159,16 +335,20 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             (lowerName.includes('cokelat') && ingLower.includes('cokelat')) ||
             (lowerName.includes('seblak') && (ingLower.includes('kerupuk') || ingLower.includes('makaroni') || ingLower.includes('sosis')))
           ) {
-            const costPerUnit = ing.unit === 'kg' ? Math.round(ing.unitPrice / 1000) : ing.unitPrice;
-            const unit = ing.unit === 'kg' ? 'gram' : ing.unit;
-            const qty = unit === 'gram' ? 50 : 1;
+            const baseUnit = normalizeUnit(ing.baseUnit || ing.unit) || ing.unit;
+            const usageUnit = baseUnit === 'kg' ? 'gram' : baseUnit === 'liter' ? 'ml' : baseUnit;
+            const qty = usageUnit === 'gram' || usageUnit === 'ml' ? 50 : 1;
+            const usage = calculateIngredientUsageCost(ing.unitPrice, baseUnit, qty, usageUnit);
             autoRecipe.push({
-              ingredientId: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              ingredientId: ing.id,
               name: ing.name,
               quantity: qty,
-              unit,
-              costPerUnit,
-              subtotal: Math.round(qty * costPerUnit),
+              unit: usageUnit,
+              baseUnit,
+              normalizedQuantity: usage.normalizedUsageQuantity ?? undefined,
+              costPerUnit: ing.unitPrice,
+              subtotal: usage.ok ? Math.round(usage.cost) : 0,
+              unitMismatchError: usage.ok ? undefined : usage.error,
             });
           }
         });
@@ -181,6 +361,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setCategory('Makanan');
         setProductKind('fixed');
         setSalesUnit('porsi');
+        setYieldQuantityStr('1');
+        setYieldUnit('pcs');
         setStatus('Tersedia');
         setPhotoDataUrl('');
         setRecipe([]);
@@ -188,7 +370,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         setPackagingCostStr('0');
         setOperationalCostStr('0');
         setSellingPriceOfflineStr('0');
-        setSellingPriceOnlineStr('0');
+        setSellingPriceOnlineStr('');
       }
     }
   }, [isOpen, productToEdit, initialDraft]);
@@ -197,64 +379,215 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   const handleCategorySelect = (newCat: ProductCategory) => {
     setCategory(newCat);
     if (!productToEdit) {
-      setSalesUnit(newCat === 'Minuman' ? 'cup' : 'porsi');
+      const nextUnit = newCat === 'Minuman' ? 'cup' : 'porsi';
+      setSalesUnit(nextUnit);
+      setYieldUnit(nextUnit);
     }
   };
 
   // ==========================================================================
-  // RECIPE INGREDIENT ACTIONS (SELF-CONTAINED COMPOSITION)
+  // RECIPE INGREDIENT ACTIONS (LINKED TO MASTER BAHAN BAKU)
   // ==========================================================================
   const handleAddRecipeRow = (initialData?: Partial<RecipeIngredient>) => {
-    const newId = `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newRow: RecipeIngredient = {
-      ingredientId: newId,
+      ingredientId: initialData?.ingredientId || '',
       name: initialData?.name || '',
-      quantity: initialData?.quantity || 1,
-      unit: initialData?.unit || 'gram',
+      quantity: initialData?.quantity ?? 1,
+      unit: initialData?.unit || '',
+      baseUnit: initialData?.baseUnit,
+      normalizedQuantity: initialData?.normalizedQuantity,
       costPerUnit: initialData?.costPerUnit || 0,
       subtotal: initialData?.subtotal || 0,
     };
     setRecipe((prev) => [...prev, newRow]);
   };
 
+  const handleSelectMasterIngredient = (
+    index: number,
+    ingredientId: string,
+    masterOverride?: IngredientItem
+  ) => {
+    const master = masterOverride || ingredientsMap.get(ingredientId);
+    if (!master) return;
+
+    setRecipe((prev) => {
+      const updated = [...prev];
+      const current = { ...updated[index] };
+      const baseUnit = normalizeUnit(master.baseUnit || master.unit) || master.unit;
+      const compatible = getCompatibleUnits(baseUnit);
+      const nextUnit =
+        current.unit && compatible.includes(normalizeUnit(current.unit))
+          ? normalizeUnit(current.unit)
+          : baseUnit === 'kg'
+            ? 'gram'
+            : baseUnit === 'liter'
+              ? 'ml'
+              : baseUnit;
+
+      const nextQty = current.quantity > 0 ? current.quantity : 1;
+      const usage = calculateIngredientUsageCost(master.unitPrice, baseUnit, nextQty, nextUnit);
+
+      updated[index] = {
+        ...current,
+        ingredientId: master.id,
+        name: master.name,
+        quantity: nextQty,
+        unit: nextUnit,
+        baseUnit,
+        costPerUnit: master.unitPrice,
+        normalizedQuantity: usage.ok ? (usage.normalizedUsageQuantity ?? undefined) : undefined,
+        subtotal: usage.ok ? Math.round(usage.cost) : 0,
+        unitMismatchError: usage.ok ? undefined : usage.error,
+      };
+      return updated;
+    });
+  };
+
+  const handleOpenQuickAddIngredient = (rowIndex: number | null, draftName = '') => {
+    setQuickAddRowIndex(rowIndex);
+    setQuickAddInitialName(draftName);
+    setIsQuickAddIngOpen(true);
+  };
+
+  const handleSaveQuickIngredient = (input: IngredientInput): IngredientMutationResult => {
+    const res = addIngredient(input);
+    if (res.ok && res.ingredient) {
+      const created = res.ingredient;
+      const baseUnit = normalizeUnit(created.baseUnit || created.unit) || created.unit;
+
+      if (quickAddRowIndex !== null && quickAddRowIndex >= 0 && quickAddRowIndex < recipe.length) {
+        handleSelectMasterIngredient(quickAddRowIndex, created.id, created);
+      } else {
+        const usageUnit = baseUnit;
+        const usage = calculateIngredientUsageCost(created.unitPrice, baseUnit, 1, usageUnit);
+        handleAddRecipeRow({
+          ingredientId: created.id,
+          name: created.name,
+          quantity: 1,
+          unit: usageUnit,
+          baseUnit,
+          normalizedQuantity: usage.ok ? (usage.normalizedUsageQuantity ?? undefined) : undefined,
+          costPerUnit: created.unitPrice,
+          subtotal: usage.ok ? Math.round(usage.cost) : 0,
+        });
+      }
+      setQuickAddRowIndex(null);
+      setQuickAddInitialName('');
+      showToast(`Bahan baku "${created.name}" berhasil ditambahkan.`, 'success');
+    }
+    return res;
+  };
+
+  // Sync in-progress recipe rows whenever Master Bahan Baku updates reactively
+  useEffect(() => {
+    if (!isOpen) return;
+    setRecipe((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((row) => {
+        const master = ingredientsMap.get(row.ingredientId);
+        if (!master) return row;
+
+        const baseUnit = normalizeUnit(master.baseUnit || master.unit) || master.unit;
+        const usage = calculateIngredientUsageCost(
+          master.unitPrice,
+          baseUnit,
+          row.quantity,
+          row.unit
+        );
+        const nextSubtotal = usage.ok ? Math.round(usage.cost) : 0;
+        const nextNorm = usage.ok ? (usage.normalizedUsageQuantity ?? undefined) : undefined;
+        const nextErr = usage.ok ? undefined : usage.error;
+
+        if (
+          row.name !== master.name ||
+          row.baseUnit !== baseUnit ||
+          row.costPerUnit !== master.unitPrice ||
+          row.subtotal !== nextSubtotal ||
+          row.normalizedQuantity !== nextNorm ||
+          row.unitMismatchError !== nextErr
+        ) {
+          changed = true;
+          return {
+            ...row,
+            name: master.name,
+            baseUnit,
+            costPerUnit: master.unitPrice,
+            normalizedQuantity: nextNorm,
+            subtotal: nextSubtotal,
+            unitMismatchError: nextErr,
+          };
+        }
+        return row;
+      });
+      return changed ? next : prev;
+    });
+  }, [isOpen, ingredientsMap]);
+
+  const handleSaveIngredientPriceFromForm = (
+    id: string,
+    priceInput: IngredientPriceUpdateInput
+  ): IngredientMutationResult => {
+    const res = updateIngredientPrice(id, priceInput);
+    if (res.ok && res.ingredient) {
+      const updated = res.ingredient;
+      const baseUnit = normalizeUnit(updated.baseUnit || updated.unit) || updated.unit;
+      setRecipe((prev) =>
+        prev.map((row) => {
+          if (row.ingredientId !== updated.id) return row;
+          const usage = calculateIngredientUsageCost(
+            updated.unitPrice,
+            baseUnit,
+            row.quantity,
+            row.unit
+          );
+          return {
+            ...row,
+            name: updated.name,
+            baseUnit,
+            costPerUnit: updated.unitPrice,
+            normalizedQuantity: usage.ok ? (usage.normalizedUsageQuantity ?? undefined) : undefined,
+            subtotal: usage.ok ? Math.round(usage.cost) : 0,
+            unitMismatchError: usage.ok ? undefined : usage.error,
+          };
+        })
+      );
+      if (res.priceChanged) {
+        showToast('Harga bahan berhasil diperbarui.', 'success');
+      }
+    }
+    return res;
+  };
+
   const handleUpdateRecipeRow = (
     index: number,
-    field: keyof RecipeIngredient,
-    val: any
+    field: 'quantity' | 'unit',
+    val: number | string
   ) => {
     setRecipe((prev) => {
       const updated = [...prev];
       const current = { ...updated[index] };
 
-      if (field === 'name') {
-        current.name = String(val);
-        // If matched with master preset and cost is 0, auto-fill unit & costPerUnit
-        const found = MASTER_INGREDIENTS.find(
-          (m) => m.name.toLowerCase() === String(val).toLowerCase().trim()
-        );
-        if (found && current.costPerUnit === 0) {
-          if (found.unit === 'kg') {
-            current.unit = 'gram';
-            current.costPerUnit = Math.round(found.unitPrice / 1000);
-          } else if (found.unit === 'liter' || found.unit === 'l') {
-            current.unit = 'ml';
-            current.costPerUnit = Math.round(found.unitPrice / 1000);
-          } else {
-            current.unit = found.unit;
-            current.costPerUnit = found.unitPrice;
-          }
-        }
-      } else if (field === 'quantity') {
-        current.quantity = typeof val === 'number' ? Math.max(0, val) : parseFloat(val) || 0;
+      if (field === 'quantity') {
+        current.quantity = typeof val === 'number' ? Math.max(0, val) : parseFloat(String(val)) || 0;
       } else if (field === 'unit') {
-        current.unit = String(val);
-      } else if (field === 'costPerUnit') {
-        current.costPerUnit = typeof val === 'number' ? Math.max(0, val) : parseFloat(val) || 0;
-      } else if (field === 'subtotal') {
-        current.subtotal = typeof val === 'number' ? Math.max(0, val) : parseFloat(val) || 0;
+        current.unit = normalizeUnit(String(val)) || String(val);
       }
 
-      if (field !== 'subtotal') {
+      const master = ingredientsMap.get(current.ingredientId);
+      const baseUnit = normalizeUnit(master?.baseUnit || master?.unit || current.baseUnit || current.unit);
+      const unitPrice = master ? master.unitPrice : current.costPerUnit;
+
+      if (master || current.baseUnit) {
+        const usage = calculateIngredientUsageCost(unitPrice, baseUnit, current.quantity, current.unit);
+        current.baseUnit = baseUnit;
+        current.costPerUnit = unitPrice;
+        current.normalizedQuantity = usage.ok
+          ? (usage.normalizedUsageQuantity ?? undefined)
+          : undefined;
+        current.subtotal = usage.ok ? Math.round(usage.cost) : 0;
+        current.unitMismatchError = usage.ok ? undefined : usage.error;
+      } else {
         current.subtotal = Math.round(current.quantity * current.costPerUnit);
       }
 
@@ -296,11 +629,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   };
 
   // ==========================================================================
-  // HPP & MARGIN CALCULATIONS
+  // HPP & MARGIN CALCULATIONS (RECIPE-BASED BATCH COSTING)
   // ==========================================================================
-  const rawIngredientsCost = useMemo(() => {
-    return recipe.reduce((sum, item) => sum + (item.subtotal || 0), 0);
-  }, [recipe]);
+  const yieldQuantity = useMemo(() => {
+    const trimmed = yieldQuantityStr.trim();
+    if (!trimmed) return 0;
+    const parsed = parseFloat(trimmed);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }, [yieldQuantityStr]);
 
   const unpricedIngredients = useMemo(() => {
     return recipe
@@ -308,92 +644,196 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       .map((row) => row.name);
   }, [recipe]);
 
-  const packagingCost = parseNum(packagingCostStr);
-  const operationalCost = parseNum(operationalCostStr);
-
-  const totalHpp = rawIngredientsCost + packagingCost + operationalCost;
-
+  const batchPackagingCost = parseNum(packagingCostStr);
+  const batchOperationalCost = parseNum(operationalCostStr);
   const sellingPriceOffline = parseNum(sellingPriceOfflineStr);
   const sellingPriceOnline = parseNum(sellingPriceOnlineStr);
+  const isOnlineFilled = sellingPriceOnlineStr.trim() !== '' || onlineNegative;
 
-  const grossProfit = sellingPriceOffline - totalHpp;
-  const grossMarginPct =
-    sellingPriceOffline > 0
-      ? Math.round(((grossProfit / sellingPriceOffline) * 100) * 10) / 10
-      : 0;
+  const batchSummary = useMemo(() => {
+    return calculateBatchHppSummary(
+      {
+        recipe,
+        yieldQuantity: yieldQuantity > 0 ? yieldQuantity : 1,
+        yieldUnit,
+        batchPackagingCost: batchPackagingCost >= 0 ? batchPackagingCost : 0,
+        batchOperationalCost: batchOperationalCost >= 0 ? batchOperationalCost : 0,
+        sellingPriceOffline,
+        salesUnit,
+      },
+      ingredientsMap
+    );
+  }, [
+    recipe,
+    yieldQuantity,
+    yieldUnit,
+    batchPackagingCost,
+    batchOperationalCost,
+    sellingPriceOffline,
+    salesUnit,
+    ingredientsMap,
+  ]);
+
+  const rawIngredientsCost = batchSummary.batchIngredientsCost;
+  const totalBatchCost = batchSummary.totalBatchCost;
+  const totalHpp = batchSummary.hppPerUnit;
+
+  const priceRecommendation = useMemo(() => {
+    const targetMarginPct = parseFloat(calcTargetMarginInput) || 0;
+    const onlineCommissionPct = parseFloat(calcOnlineCommissionInput) || 0;
+    return calculatePriceRecommendation({
+      hpp: totalHpp,
+      targetMarginPct,
+      onlineCommissionPct,
+      roundingStep: 500,
+      yieldQuantity: batchSummary.yieldQuantity,
+      totalBatchCost,
+    });
+  }, [
+    totalHpp,
+    calcTargetMarginInput,
+    calcOnlineCommissionInput,
+    batchSummary.yieldQuantity,
+    totalBatchCost,
+  ]);
+
+  const handleApplyRecommendedPrice = () => {
+    if (!priceRecommendation.isValid) return;
+    setOfflineNegative(false);
+    setSellingPriceOfflineStr(String(priceRecommendation.recommendedOfflinePrice));
+    if (calcIncludeOnline) {
+      setOnlineNegative(false);
+      setSellingPriceOnlineStr(String(priceRecommendation.recommendedOnlinePrice));
+    }
+    setCalcAppliedNotice(
+      calcIncludeOnline
+        ? `Harga rekomendasi diterapkan ke Offline (Rp ${formatRupiah(priceRecommendation.recommendedOfflinePrice)}) & Online (Rp ${formatRupiah(priceRecommendation.recommendedOnlinePrice)}).`
+        : `Harga rekomendasi diterapkan ke Harga Jual Offline (Rp ${formatRupiah(priceRecommendation.recommendedOfflinePrice)}).`
+    );
+  };
+
+  const grossProfit = batchSummary.grossProfitPerUnit;
+  const grossMarginPct = batchSummary.grossMarginPct;
+  const estimatedBatchProfitOffline = Math.round(
+    sellingPriceOffline * batchSummary.yieldQuantity - totalBatchCost
+  );
 
   // Overall Form Validation
   const validationErrors = useMemo(() => {
-    const errs: Record<string, string> = {};
-
-    if (!name.trim()) {
-      errs.name = 'Nama produk wajib diisi';
-    }
-
-    if (productKind === 'fixed') {
-      if (recipe.length === 0) {
-        errs.recipe = 'Wajib menambahkan minimal 1 bahan komposisi';
-      } else {
-        const hasEmptyName = recipe.some((r) => !r.name.trim());
-        const hasZeroQty = recipe.some((r) => r.quantity <= 0);
-        if (hasEmptyName) {
-          errs.recipe = 'Nama bahan baku tidak boleh kosong';
-        } else if (hasZeroQty) {
-          errs.recipeQty = 'Jumlah pemakaian bahan harus lebih dari 0';
-        }
-      }
-
-      if (sellingPriceOffline <= 0) {
-        errs.price = 'Harga jual wajib diisi lebih dari Rp0';
-      }
-    }
-
-    if (productKind === 'topping') {
-      if (toppings.length === 0) {
-        errs.toppings = 'Wajib menambahkan minimal 1 pilihan topping';
-      } else {
-        const invalidTopping = toppings.some(
-          (t) => t.isActive && (!t.name.trim() || t.sellingPrice <= 0)
-        );
-        if (invalidTopping) {
-          errs.toppingsDetail = 'Setiap pilihan topping aktif wajib memiliki nama dan harga jual > Rp0';
-        }
-      }
-    }
-
-    return errs;
-  }, [name, recipe, toppings, productKind, sellingPriceOffline]);
+    return validateProductForm({
+      name,
+      productKind,
+      recipe,
+      toppings,
+      yieldQuantity,
+      yieldNegative,
+      packagingCost: batchPackagingCost,
+      operationalCost: batchOperationalCost,
+      packagingNegative,
+      operationalNegative,
+      sellingPriceOffline,
+      sellingPriceOnline,
+      offlineNegative,
+      onlineNegative,
+      isOnlineFilled,
+      requireMasterIngredient: true,
+    });
+  }, [
+    name,
+    recipe,
+    toppings,
+    productKind,
+    yieldQuantity,
+    yieldNegative,
+    batchPackagingCost,
+    batchOperationalCost,
+    packagingNegative,
+    operationalNegative,
+    sellingPriceOffline,
+    sellingPriceOnline,
+    offlineNegative,
+    onlineNegative,
+    isOnlineFilled,
+  ]);
 
   const isValid = Object.keys(validationErrors).length === 0;
 
   // ==========================================================================
   // SAVE HANDLER
   // ==========================================================================
+  const executeSaveProduct = () => {
+    if (!isValid || submitLockRef.current || isSubmitting) return;
+
+    submitLockRef.current = true;
+    setIsSubmitting(true);
+
+    try {
+      const cleanYieldUnit =
+        yieldUnit.trim().toLowerCase() ||
+        salesUnit.trim().toLowerCase() ||
+        (category === 'Minuman' ? 'cup' : 'pcs');
+
+      const finalRecipe: RecipeIngredient[] = recipe.map((row) => {
+        const master = ingredientsMap.get(row.ingredientId);
+        const baseUnit = normalizeUnit(master?.baseUnit || master?.unit || row.baseUnit || row.unit);
+        const unitPrice = master ? master.unitPrice : row.costPerUnit;
+        const usage = calculateIngredientUsageCost(unitPrice, baseUnit, row.quantity, row.unit);
+        return {
+          ...row,
+          baseUnit,
+          costPerUnit: unitPrice,
+          normalizedQuantity: usage.ok ? (usage.normalizedUsageQuantity ?? undefined) : row.normalizedQuantity,
+          subtotal: usage.ok ? Math.round(usage.cost) : row.subtotal,
+          unitMismatchError: undefined,
+        };
+      });
+
+      const finalProduct: ProductItem = {
+        id: productToEdit?.id || `prod-${Date.now()}`,
+        name: name.trim(),
+        category,
+        status,
+        productKind,
+        salesUnit: salesUnit.trim().toLowerCase() || (category === 'Minuman' ? 'cup' : 'porsi'),
+        sellingPriceOffline,
+        sellingPriceOnline: sellingPriceOnline > 0 ? sellingPriceOnline : sellingPriceOffline,
+        hpp: batchSummary.hppPerUnit,
+        grossMargin: batchSummary.grossMarginPct,
+        portionVolume: productToEdit?.portionVolume || 0,
+        imageUrl: photoDataUrl || productToEdit?.imageUrl || '',
+        yieldQuantity: batchSummary.yieldQuantity,
+        yieldUnit: cleanYieldUnit,
+        batchIngredientsCost: batchSummary.batchIngredientsCost,
+        batchPackagingCost: batchSummary.batchPackagingCost,
+        batchOperationalCost: batchSummary.batchOperationalCost,
+        totalBatchCost: batchSummary.totalBatchCost,
+        ingredientsCost: batchSummary.ingredientsCostPerUnit,
+        packagingCost: batchSummary.packagingCostPerUnit,
+        operationalCost: batchSummary.operationalCostPerUnit,
+        recipe: finalRecipe,
+        toppings: productKind === 'topping' ? toppings : [],
+      };
+
+      const saved = onSave(finalProduct);
+      if (saved !== false) {
+        setIsEditConfirmOpen(false);
+        onClose();
+      } else {
+        setIsEditConfirmOpen(false);
+      }
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSave = () => {
-    if (!isValid) return;
-
-    const finalProduct: ProductItem = {
-      id: productToEdit?.id || `prod-${Date.now()}`,
-      name: name.trim(),
-      category,
-      status,
-      productKind,
-      salesUnit: salesUnit.trim().toLowerCase() || (category === 'Minuman' ? 'cup' : 'porsi'),
-      sellingPriceOffline,
-      sellingPriceOnline: sellingPriceOnline > 0 ? sellingPriceOnline : sellingPriceOffline,
-      hpp: totalHpp,
-      grossMargin: grossMarginPct,
-      portionVolume: productToEdit?.portionVolume || 0,
-      imageUrl: photoDataUrl || productToEdit?.imageUrl || '',
-      ingredientsCost: rawIngredientsCost,
-      packagingCost,
-      operationalCost,
-      recipe,
-      toppings: productKind === 'topping' ? toppings : [],
-    };
-
-    onSave(finalProduct);
-    onClose();
+    if (!isValid || submitLockRef.current || isSubmitting) return;
+    if (isEditing) {
+      setIsEditConfirmOpen(true);
+      return;
+    }
+    executeSaveProduct();
   };
 
   // Image upload & compression
@@ -417,11 +857,13 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   return (
     <>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
         onClick={onClose}
       >
         <div
-          className="bg-white w-full max-w-3xl rounded-[28px] shadow-2xl border border-slate-200/90 max-h-[92vh] flex flex-col overflow-hidden text-[#1C1635]"
+          role="dialog"
+          aria-modal="true"
+          className="bg-white w-full max-w-3xl rounded-[24px] sm:rounded-[28px] shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col overflow-hidden text-[#1C1635]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* ================================================================ */}
@@ -693,7 +1135,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                         )}
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        Format JPG atau PNG. Otomatis dikompresi agar ringan.
+                        JPG atau PNG.
                       </p>
                       <input
                         ref={fileInputRef}
@@ -721,83 +1163,205 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             )}
 
             {/* -------------------------------------------------------------- */}
-            {/* TAB 2: BAHAN BAKU & KOMPOSISI                                  */}
+            {/* TAB 2: BAHAN BAKU & KOMPOSISI BATCH                            */}
             {/* -------------------------------------------------------------- */}
             {activeTab === 2 && (
-              <div className="space-y-5 animate-in fade-in duration-150">
-                {/* Header Section Bahan Baku */}
-                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-extrabold text-[#1C1635] flex items-center gap-1.5">
-                      <span>Komposisi Bahan Baku</span>
-                      {productKind === 'fixed' && <span className="text-red-500">*</span>}
-                      {productKind === 'topping' && (
-                        <span className="text-[11px] font-semibold text-slate-500">(Bahan Dasar Kuah/Porsi)</span>
-                      )}
-                    </h3>
+              <div className="space-y-4 animate-in fade-in duration-150">
+                {/* Batch Yield Section */}
+                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#1C1635]">
+                      Hasil Produksi per Batch <span className="text-red-500">*</span>
+                    </span>
+                    <span className="text-[11px] text-slate-400">Contoh: 50 pcs</span>
                   </div>
 
-                  {/* Tambah Komposisi Bahan Button */}
-                  <button
-                    type="button"
-                    onClick={() => handleAddRecipeRow()}
-                    className="px-4 py-2.5 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shrink-0 shadow-xs cursor-pointer w-full sm:w-auto"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Tambah Bahan</span>
-                  </button>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label
+                        htmlFor="batch-yield-qty-input"
+                        className="block text-[11px] font-semibold text-slate-500 mb-1"
+                      >
+                        Jumlah Hasil
+                      </label>
+                      <input
+                        id="batch-yield-qty-input"
+                        type="number"
+                        min="1"
+                        step="any"
+                        value={yieldQuantityStr}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setYieldNegative(val.includes('-'));
+                          setYieldQuantityStr(val);
+                        }}
+                        placeholder="50"
+                        className={`w-full px-3.5 py-2 rounded-xl border text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 ${
+                          validationErrors.yieldQuantity
+                            ? 'border-red-400 bg-red-50/20'
+                            : 'border-slate-200 bg-slate-50/60 focus:bg-white'
+                        }`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                        Satuan Hasil
+                      </label>
+                      <CustomDropdown
+                        options={Array.from(new Set([...YIELD_UNITS, yieldUnit].filter(Boolean)))}
+                        value={yieldUnit}
+                        onChange={setYieldUnit}
+                        allowAdd
+                        onAddNew={(u) => {
+                          const trimmed = u.trim().toLowerCase();
+                          if (trimmed) setYieldUnit(trimmed);
+                        }}
+                        addLabel="+ Satuan"
+                        className="w-full"
+                        triggerClassName="w-full justify-between py-2.5 px-3.5 rounded-xl bg-slate-50/60 border-slate-200 text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+
+                  {validationErrors.yieldQuantity && (
+                    <p className="text-[11px] font-semibold text-red-500 flex items-center gap-1">
+                      <AlertCircle className="w-3.5 h-3.5" />
+                      {validationErrors.yieldQuantity}
+                    </p>
+                  )}
                 </div>
 
-                {/* Validation alert if error */}
+                {/* Header Section Bahan Baku */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                  <div className="text-xs font-bold text-[#1C1635]">
+                    Komposisi Bahan Baku ({recipe.length})
+                    {productKind === 'fixed' && <span className="text-red-500 ml-0.5">*</span>}
+                    {recipe.length > 0 && (
+                      <span className="ml-2 text-[#6C47FF] font-extrabold tabular-nums">
+                        · Rp {formatRupiah(rawIngredientsCost)}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenQuickAddIngredient(null)}
+                      className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-[#ECEAF8] hover:bg-[#DFDAF6] text-[#3C21B7] text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Bahan Baku</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleAddRecipeRow()}
+                      className="flex-1 sm:flex-initial px-3.5 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Baris</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Validation alerts */}
                 {validationErrors.recipe && (
-                  <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
                     <span>{validationErrors.recipe}</span>
                   </div>
                 )}
                 {validationErrors.recipeQty && (
-                  <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
                     <span>{validationErrors.recipeQty}</span>
                   </div>
                 )}
+                {validationErrors.recipeUnit && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
+                    <span>{validationErrors.recipeUnit}</span>
+                  </div>
+                )}
 
-                {/* Table / List of Recipe Ingredients */}
+                {/* Scannable List of Recipe Ingredients */}
                 {recipe.length > 0 ? (
-                  <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-                    <div className="px-4 py-3 bg-slate-50/80 border-b border-slate-200/60 flex items-center justify-between text-xs font-bold text-slate-600">
-                      <span>Daftar Bahan Digunakan ({recipe.length})</span>
-                      <span>Subtotal: Rp {formatRupiah(rawIngredientsCost)}</span>
-                    </div>
+                  <div className="space-y-2.5">
+                    {recipe.map((row, idx) => {
+                      const master = ingredientsMap.get(row.ingredientId);
+                      const baseUnit = master
+                        ? normalizeUnit(master.baseUnit || master.unit) || master.unit
+                        : normalizeUnit(row.baseUnit || row.unit);
+                      const compatibleUnits = baseUnit ? getCompatibleUnits(baseUnit) : [];
+                      const unitOptions =
+                        row.unit && !compatibleUnits.includes(normalizeUnit(row.unit))
+                          ? [row.unit, ...compatibleUnits]
+                          : compatibleUnits;
 
-                    <div className="divide-y divide-slate-100">
-                      {recipe.map((row, idx) => (
+                      const purchasePriceDisplay = master
+                        ? formatUnitCost(master.purchasePrice ?? master.unitPrice)
+                        : '';
+                      const purchaseQtyDisplay = master ? (master.purchaseQuantity ?? 1) : 1;
+                      const purchaseUnitDisplay = master
+                        ? normalizeUnit(master.purchaseUnit || master.unit) || baseUnit
+                        : '';
+
+                      return (
                         <div
-                          key={row.ingredientId || idx}
-                          className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/50"
+                          key={`${row.ingredientId || 'new'}-${idx}`}
+                          className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs space-y-2.5"
                         >
-                          {/* Nama Bahan */}
-                          <div className="flex-1 min-w-0">
-                            <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                              Nama Bahan
-                            </label>
-                            <input
-                              type="text"
-                              list="common-ingredients-list"
-                              value={row.name}
-                              onChange={(e) => handleUpdateRecipeRow(idx, 'name', e.target.value)}
-                              placeholder="Ketik nama bahan (cth: Daging Ayam, Keju)..."
-                              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
-                            />
+                          {/* Row 1: Ingredient Selector + Edit Harga + Hapus */}
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1 min-w-0">
+                              <CustomDropdown
+                                options={ingredientDropdownOptions}
+                                value={master ? master.id : ''}
+                                onChange={(ingId) => handleSelectMasterIngredient(idx, ingId)}
+                                placeholder={
+                                  row.name
+                                    ? `${row.name} (pilih dari Master)`
+                                    : 'Pilih bahan baku...'
+                                }
+                                searchable
+                                searchPlaceholder="Cari bahan baku..."
+                                allowAdd
+                                addLabel="Tambah Bahan Baku"
+                                onRequestAddModal={(draft) => handleOpenQuickAddIngredient(idx, draft)}
+                                className="w-full"
+                                triggerClassName="w-full justify-between py-2 px-3 rounded-xl border-slate-200 text-xs font-bold"
+                              />
+                            </div>
+
+                            {master && (
+                              <button
+                                type="button"
+                                onClick={() => setIngredientForPriceEdit(master)}
+                                className="px-2.5 py-2 rounded-xl bg-[#ECEAF8] hover:bg-[#DFDAF6] text-[#3C21B7] text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                                title={`Perbarui harga ${master.name}`}
+                              >
+                                <TrendingUp className="w-3.5 h-3.5" />
+                                <span>Edit Harga</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveRecipeRow(idx)}
+                              className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all cursor-pointer shrink-0"
+                              title="Hapus bahan"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
 
-                          {/* Controls: Takaran, Satuan, Harga per Satuan, Subtotal, Hapus */}
-                          <div className="flex items-center gap-2 justify-between sm:justify-end flex-wrap sm:flex-nowrap">
-                            {/* Takaran / Jumlah */}
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                Jumlah
-                              </label>
+                          {/* Row 2: Quantity + Unit | Master Reference Price | Usage Cost */}
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2 border-t border-slate-100">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-semibold text-slate-500 shrink-0">
+                                Jumlah:
+                              </span>
                               <input
                                 type="number"
                                 min="0.001"
@@ -807,94 +1371,62 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                                   handleUpdateRecipeRow(idx, 'quantity', parseFloat(e.target.value) || 0)
                                 }
                                 placeholder="0"
-                                className="w-20 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-center text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
+                                className="w-20 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-center text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
                               />
-                            </div>
-
-                            {/* Satuan */}
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                Satuan
-                              </label>
                               <div className="w-24">
                                 <CustomDropdown
-                                  options={COMMON_UNITS}
+                                  options={unitOptions}
                                   value={row.unit}
                                   onChange={(val) => handleUpdateRecipeRow(idx, 'unit', val)}
+                                  disabled={!master && unitOptions.length === 0}
                                   compact
                                   className="w-full"
                                 />
                               </div>
                             </div>
 
-                            {/* Harga Satuan */}
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                Biaya Satuan (Rp)
-                              </label>
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                value={row.costPerUnit || ''}
-                                onChange={(e) =>
-                                  handleUpdateRecipeRow(idx, 'costPerUnit', parseFloat(e.target.value) || 0)
-                                }
-                                placeholder="0"
-                                className="w-28 px-2.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-right text-[#1C1635] focus:outline-none focus:ring-1 focus:ring-[#6C47FF]"
-                              />
-                            </div>
+                            <div className="flex items-center justify-between sm:justify-end gap-4 text-xs">
+                              <div className="text-slate-500 tabular-nums">
+                                <span className="text-[11px]">Acuan: </span>
+                                <span className="font-semibold text-slate-700">
+                                  {master
+                                    ? `Rp ${purchasePriceDisplay}/${
+                                        purchaseQtyDisplay !== 1 ? `${formatUnitCost(purchaseQtyDisplay)} ` : ''
+                                      }${purchaseUnitDisplay}`
+                                    : '-'}
+                                </span>
+                              </div>
 
-                            {/* Subtotal */}
-                            <div className="min-w-[85px] sm:w-28 text-right">
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">
-                                Subtotal
-                              </label>
-                              <span className="block py-2 text-xs font-extrabold text-[#1C1635]">
-                                Rp {formatRupiah(row.subtotal)}
-                              </span>
-                            </div>
-
-                            {/* Delete button */}
-                            <div className="pt-4">
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveRecipeRow(idx)}
-                                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-400 hover:text-red-500 flex items-center justify-center transition-all cursor-pointer shrink-0"
-                                title="Hapus bahan dari komposisi"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <div className="text-right tabular-nums">
+                                <span className="text-[11px] text-slate-500">Biaya: </span>
+                                <span className="font-extrabold text-[#1C1635]">
+                                  Rp {formatRupiah(row.subtotal)}
+                                </span>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
-                    </div>
 
-                    <div className="p-3 bg-slate-50/50 border-t border-slate-100 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => handleAddRecipeRow()}
-                        className="text-xs font-bold text-[#6C47FF] hover:text-[#5835E5] flex items-center gap-1 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Tambah Komposisi Bahan Lain</span>
-                      </button>
-                    </div>
+                          {row.unitMismatchError && (
+                            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{row.unitMismatchError}</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
-                  <div className="bg-white rounded-2xl p-8 border border-slate-200/80 text-center space-y-3">
-                    <UtensilsCrossed className="w-8 h-8 text-slate-300 mx-auto" />
-                    <div>
-                      <p className="text-xs font-bold text-slate-700">Belum ada bahan komposisi</p>
-                    </div>
+                  <div className="bg-white rounded-2xl p-7 border border-slate-200/80 text-center space-y-2.5">
+                    <UtensilsCrossed className="w-7 h-7 text-slate-300 mx-auto" />
+                    <p className="text-xs font-semibold text-slate-600">Belum ada bahan komposisi</p>
                     <button
                       type="button"
                       onClick={() => handleAddRecipeRow()}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Tambah Bahan</span>
+                      <span>Tambah Baris</span>
                     </button>
                   </div>
                 )}
@@ -1078,81 +1610,104 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   </div>
                 )}
 
-                {/* HPP Breakdown Cards */}
+                {/* HPP Breakdown Cards (Per 1 Batch Produksi) */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {/* Biaya Bahan Baku */}
-                  <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
-                    <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block">
-                      Biaya Bahan Baku
+                  <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+                    <span className="text-[11px] font-semibold text-slate-500 block">
+                      Bahan Baku ({recipe.length} bahan)
                     </span>
-                    <div className="mt-1 flex items-baseline gap-1">
-                      <span className="text-lg font-extrabold text-[#1C1635]">
-                        Rp {formatRupiah(rawIngredientsCost)}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      {recipe.length} bahan baku komposisi resep
-                    </p>
+                    <span className="text-base font-bold text-slate-800 mt-1 block tabular-nums">
+                      Rp {formatRupiah(rawIngredientsCost)}
+                    </span>
                   </div>
 
-                  {/* Biaya Kemasan Input */}
-                  <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
-                    <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                      Biaya Kemasan (Rp)
+                  <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs">
+                    <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                      Kemasan Batch (Rp)
                     </label>
                     <input
                       type="text"
-                      value={formatRupiah(packagingCost)}
-                      onChange={(e) => setPackagingCostStr(e.target.value)}
+                      value={
+                        packagingNegative
+                          ? `-${formatRupiah(Math.abs(batchPackagingCost))}`
+                          : formatRupiah(batchPackagingCost)
+                      }
+                      onChange={(e) =>
+                        handleCurrencyInputChange(e.target.value, setPackagingCostStr, setPackagingNegative)
+                      }
                       placeholder="0"
-                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
+                      className={`w-full px-3 py-1.5 rounded-xl border text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 ${
+                        packagingNegative || batchPackagingCost < 0 ? 'border-red-400 bg-red-50/20' : 'border-slate-200'
+                      }`}
                     />
-                    <p className="text-[10px] text-slate-400 mt-1">Mika, box kiyaku, plastik</p>
                   </div>
 
-                  {/* Biaya Operasional Input */}
-                  <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
-                    <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">
-                      Biaya Operasional (Rp)
+                  <div className="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-xs">
+                    <label className="text-[11px] font-bold text-slate-600 block mb-1">
+                      Operasional Batch (Rp)
                     </label>
                     <input
                       type="text"
-                      value={formatRupiah(operationalCost)}
-                      onChange={(e) => setOperationalCostStr(e.target.value)}
+                      value={
+                        operationalNegative
+                          ? `-${formatRupiah(Math.abs(batchOperationalCost))}`
+                          : formatRupiah(batchOperationalCost)
+                      }
+                      onChange={(e) =>
+                        handleCurrencyInputChange(e.target.value, setOperationalCostStr, setOperationalNegative)
+                      }
                       placeholder="0"
-                      className="w-full px-3 py-1.5 rounded-xl border border-slate-200 text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
+                      className={`w-full px-3 py-1.5 rounded-xl border text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 ${
+                        operationalNegative || batchOperationalCost < 0 ? 'border-red-400 bg-red-50/20' : 'border-slate-200'
+                      }`}
                     />
-                    <p className="text-[10px] text-slate-400 mt-1">Gas, listrik, tenaga kerja per porsi</p>
                   </div>
                 </div>
 
-                {/* Total HPP Hero Card (Non-editable manual override) */}
-                <div className="bg-gradient-to-br from-[#3C21B7] to-[#1C1635] text-white rounded-2xl p-5 shadow-md flex items-center justify-between">
-                  <div>
-                    <span className="text-xs font-semibold text-white/70 uppercase tracking-wider block">
-                      Total HPP {productKind === 'topping' ? 'Porsi Dasar' : 'per ' + salesUnit}
-                    </span>
-                    <div className="mt-1 flex items-baseline gap-2">
-                      <span className="text-3xl font-extrabold text-white">
-                        Rp {formatRupiah(totalHpp)}
+                {validationErrors.hppCost && (
+                  <p className="text-xs font-semibold text-red-500 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {validationErrors.hppCost}
+                  </p>
+                )}
+
+                {/* Total HPP Hero Card (Clear Hierarchy: HPP per unit primary, Batch secondary) */}
+                <div className="bg-gradient-to-br from-[#3C21B7] to-[#1C1635] text-white rounded-2xl p-5 shadow-md space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-semibold text-white/75 block">
+                        HPP {productKind === 'topping' ? 'Porsi Dasar' : `per ${batchSummary.yieldUnit}`}
                       </span>
-                      {unpricedIngredients.length === 0 ? (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/30 text-emerald-200 border border-emerald-400/40">
-                          HPP Valid
+                      <div className="mt-0.5 flex items-baseline gap-2.5 flex-wrap">
+                        <span className="text-3xl font-extrabold text-white tabular-nums">
+                          Rp {formatRupiah(totalHpp)}
                         </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/30 text-amber-200 border border-amber-400/40">
-                          Perlu Lengkapi Harga
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            unpricedIngredients.length === 0 && !validationErrors.recipeUnit
+                              ? 'bg-emerald-500/25 text-emerald-200'
+                              : 'bg-amber-500/25 text-amber-200'
+                          }`}
+                        >
+                          {unpricedIngredients.length === 0 && !validationErrors.recipeUnit
+                            ? 'Valid'
+                            : 'Periksa Bahan'}
                         </span>
-                      )}
+                      </div>
                     </div>
-                    <p className="text-xs text-white/60 mt-1">
-                      Dihitung otomatis: Biaya Bahan (Rp {formatRupiah(rawIngredientsCost)}) + Kemasan (Rp {formatRupiah(packagingCost)}) + Operasional (Rp {formatRupiah(operationalCost)}).
-                    </p>
+
+                    <div className="w-11 h-11 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
+                      <Calculator className="w-5 h-5 text-white" />
+                    </div>
                   </div>
 
-                  <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center shrink-0 border border-white/20">
-                    <Calculator className="w-6 h-6 text-white" />
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-2.5 border-t border-white/15 text-xs text-white/80 tabular-nums">
+                    <span>
+                      Total Batch: <strong className="text-white">Rp {formatRupiah(totalBatchCost)}</strong>
+                    </span>
+                    <span>
+                      Hasil: <strong className="text-white">{batchSummary.yieldQuantity} {batchSummary.yieldUnit}</strong>
+                    </span>
                   </div>
                 </div>
 
@@ -1183,11 +1738,177 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             {/* -------------------------------------------------------------- */}
             {activeTab === 4 && (
               <div className="space-y-4 animate-in fade-in duration-150">
+                {/* Calculator Recommendation Card */}
+                <div className="bg-[#F7F4FF] rounded-2xl p-4 border border-[#6C47FF]/20 space-y-3">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#6C47FF]/10">
+                    <div className="flex items-center gap-2">
+                      <Calculator className="w-4 h-4 text-[#6C47FF]" />
+                      <h4 className="text-xs sm:text-sm font-extrabold text-[#1C1635]">
+                        Rekomendasi Harga Jual
+                      </h4>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#3C21B7] tabular-nums">
+                      HPP: Rp {formatRupiah(totalHpp)}/{batchSummary.yieldUnit}
+                    </span>
+                  </div>
+
+                  {/* Inputs: Target Margin (%) & Komisi Online (%) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Target Margin (%)
+                      </label>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <input
+                          type="number"
+                          min="1"
+                          max="99"
+                          step="1"
+                          value={calcTargetMarginInput}
+                          onChange={(e) => {
+                            setCalcTargetMarginInput(e.target.value);
+                            setCalcAppliedNotice(null);
+                          }}
+                          className="w-20 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
+                        />
+                        {TARGET_MARGIN_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => {
+                              setCalcTargetMarginInput(String(preset));
+                              setCalcAppliedNotice(null);
+                            }}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                              calcTargetMarginInput === String(preset)
+                                ? 'bg-[#6C47FF] text-white border-[#6C47FF]'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-[#6C47FF]/40'
+                            }`}
+                          >
+                            {preset}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Komisi Online (%)
+                      </label>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <input
+                          type="number"
+                          min="0"
+                          max="99"
+                          step="1"
+                          value={calcOnlineCommissionInput}
+                          onChange={(e) => {
+                            setCalcOnlineCommissionInput(e.target.value);
+                            setCalcAppliedNotice(null);
+                          }}
+                          className="w-20 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20"
+                        />
+                        {[0, 15, 20, 25].map((comm) => (
+                          <button
+                            key={comm}
+                            type="button"
+                            onClick={() => {
+                              setCalcOnlineCommissionInput(String(comm));
+                              setCalcAppliedNotice(null);
+                            }}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                              calcOnlineCommissionInput === String(comm)
+                                ? 'bg-[#3C21B7] text-white border-[#3C21B7]'
+                                : 'bg-white text-slate-600 border-slate-200 hover:border-[#3C21B7]/40'
+                            }`}
+                          >
+                            {comm}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {priceRecommendation.isValid ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="bg-white rounded-xl p-3 border border-slate-200/80 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-600">Offline</span>
+                            <span className="font-semibold text-emerald-700">
+                              Margin {priceRecommendation.actualOfflineMarginPct}%
+                            </span>
+                          </div>
+                          <div className="text-base font-extrabold text-[#1C1635] tabular-nums">
+                            Rp {formatRupiah(priceRecommendation.recommendedOfflinePrice)} / {batchSummary.yieldUnit}
+                          </div>
+                          <div className="text-[11px] text-slate-500 tabular-nums">
+                            Laba: <strong className="text-emerald-700">Rp {formatRupiah(priceRecommendation.offlineProfit)}</strong>/{batchSummary.yieldUnit} · <strong className="text-emerald-700">Rp {formatRupiah(priceRecommendation.estimatedBatchProfitOffline)}</strong>/batch
+                          </div>
+                        </div>
+
+                        <div className="bg-white rounded-xl p-3 border border-slate-200/80 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-600">Online</span>
+                            <span className="font-semibold text-indigo-700">
+                              Margin {priceRecommendation.actualOnlineNetMarginPct}%
+                            </span>
+                          </div>
+                          <div className="text-base font-extrabold text-[#3C21B7] tabular-nums">
+                            Rp {formatRupiah(priceRecommendation.recommendedOnlinePrice)} / {batchSummary.yieldUnit}
+                          </div>
+                          <div className="text-[11px] text-slate-500 tabular-nums">
+                            Laba: <strong className="text-[#3C21B7]">Rp {formatRupiah(priceRecommendation.onlineNetProfit)}</strong>/{batchSummary.yieldUnit} · <strong className="text-[#3C21B7]">Rp {formatRupiah(priceRecommendation.estimatedBatchNetProfitOnline)}</strong>/batch
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={calcIncludeOnline}
+                            onChange={(e) => setCalcIncludeOnline(e.target.checked)}
+                            className="rounded text-[#6C47FF] focus:ring-0"
+                          />
+                          <span>Sertakan harga online</span>
+                        </label>
+
+                        <button
+                          type="button"
+                          onClick={handleApplyRecommendedPrice}
+                          className="px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold shadow-xs transition cursor-pointer shrink-0"
+                        >
+                          Terapkan Harga
+                        </button>
+                      </div>
+
+                      {calcAppliedNotice && (
+                        <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-700 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>{calcAppliedNotice}</span>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-semibold text-amber-800 flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>{priceRecommendation.error}</span>
+                    </div>
+                  )}
+                </div>
+
+                {productKind === 'topping' && (
+                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-[11px] text-amber-900">
+                    Untuk produk bertipe <strong>Topping</strong>, harga jual per pilihan topping diatur pada <strong>Tab 2 (Daftar Pilihan Topping)</strong>.
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Harga Jual Offline (Dine-in / Kasir Utama) */}
                   <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Harga Jual Kasir / Dine-in <span className="text-red-500">*</span>
+                      Harga Jual Kasir / Dine-in {productKind === 'fixed' && <span className="text-red-500">*</span>}
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
@@ -1195,8 +1916,18 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       </span>
                       <input
                         type="text"
-                        value={formatRupiah(sellingPriceOffline)}
-                        onChange={(e) => setSellingPriceOfflineStr(e.target.value)}
+                        value={
+                          offlineNegative
+                            ? `-${formatRupiah(Math.abs(sellingPriceOffline))}`
+                            : formatRupiah(sellingPriceOffline)
+                        }
+                        onChange={(e) =>
+                          handleCurrencyInputChange(
+                            e.target.value,
+                            setSellingPriceOfflineStr,
+                            setOfflineNegative
+                          )
+                        }
                         placeholder="0"
                         className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] ${validationErrors.price ? 'border-red-400 bg-red-50/20' : 'border-slate-200 bg-white'
                           }`}
@@ -1221,12 +1952,33 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       </span>
                       <input
                         type="text"
-                        value={formatRupiah(sellingPriceOnline)}
-                        onChange={(e) => setSellingPriceOnlineStr(e.target.value)}
-                        placeholder="0"
-                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF]"
+                        value={
+                          onlineNegative
+                            ? `-${formatRupiah(Math.abs(sellingPriceOnline))}`
+                            : sellingPriceOnlineStr.trim() === ''
+                              ? ''
+                              : formatRupiah(sellingPriceOnline)
+                        }
+                        onChange={(e) =>
+                          handleCurrencyInputChange(
+                            e.target.value,
+                            setSellingPriceOnlineStr,
+                            setOnlineNegative,
+                            true
+                          )
+                        }
+                        placeholder="Samakan dgn offline jika kosong"
+                        className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm font-extrabold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] ${
+                          validationErrors.onlinePrice ? 'border-red-400 bg-red-50/20' : 'border-slate-200 bg-white'
+                        }`}
                       />
                     </div>
+                    {validationErrors.onlinePrice && (
+                      <p className="text-[11px] font-semibold text-red-500 mt-1 flex items-center gap-1">
+                        <AlertCircle className="w-3 h-3" />
+                        {validationErrors.onlinePrice}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -1267,13 +2019,18 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                     </div>
 
                     <div>
-                      <span className="text-[11px] text-slate-400 font-medium block">Laba Kotor</span>
+                      <span className="text-[11px] text-slate-400 font-medium block">Laba Kotor / {batchSummary.yieldUnit}</span>
                       <span
                         className={`text-sm font-extrabold ${grossProfit >= 0 ? 'text-emerald-600' : 'text-red-600'
                           }`}
                       >
                         {grossProfit >= 0 ? '+' : ''}Rp {formatRupiah(grossProfit)}
                       </span>
+                      {batchSummary.yieldQuantity > 1 && (
+                        <span className="block text-[10px] text-slate-500 font-semibold">
+                          Batch ({batchSummary.yieldQuantity}): {estimatedBatchProfitOffline >= 0 ? '+' : ''}Rp {formatRupiah(estimatedBatchProfitOffline)}
+                        </span>
+                      )}
                     </div>
 
                     <div>
@@ -1326,10 +2083,14 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                   <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
                   <span className="truncate">
                     {validationErrors.name ||
+                      validationErrors.yieldQuantity ||
                       validationErrors.recipe ||
                       validationErrors.recipeQty ||
+                      validationErrors.recipeUnit ||
                       validationErrors.unpriced ||
+                      validationErrors.hppCost ||
                       validationErrors.price ||
+                      validationErrors.onlinePrice ||
                       validationErrors.toppings ||
                       validationErrors.toppingsDetail ||
                       'Data belum lengkap'}
@@ -1355,29 +2116,73 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
 
               <button
                 type="button"
-                disabled={!isValid}
+                disabled={!isValid || isSubmitting}
                 onClick={handleSave}
-                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 ${isValid
-                  ? 'bg-[#6C47FF] hover:bg-[#5835E5] text-white shadow-[#6C47FF]/25 cursor-pointer'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                  }`}
+                className={`w-full sm:w-auto px-6 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-2 ${
+                  isValid && !isSubmitting
+                    ? 'bg-[#6C47FF] hover:bg-[#5835E5] text-white shadow-[#6C47FF]/25 cursor-pointer'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
               >
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span className="truncate">Simpan Produk</span>
+                {isSubmitting ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span className="truncate">
+                  {isSubmitting
+                    ? 'Menyimpan...'
+                    : isEditing
+                      ? 'Simpan Perubahan'
+                      : 'Simpan Produk'}
+                </span>
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Suggestions datalist for ingredient names */}
-      <datalist id="common-ingredients-list">
-        {MASTER_INGREDIENTS.map((item) => (
-          <option key={item.name} value={item.name}>
-            {item.unit ? `(${item.unit})` : ''}
-          </option>
-        ))}
-      </datalist>
+      {/* Inline Quick-Add Master Bahan Baku Modal */}
+      <IngredientFormModal
+        isOpen={isQuickAddIngOpen}
+        onClose={() => {
+          setIsQuickAddIngOpen(false);
+          setQuickAddRowIndex(null);
+          setQuickAddInitialName('');
+        }}
+        ingredientToEdit={null}
+        existingCategories={Array.from(
+          new Set(ingredients.map((i) => i.category || 'Bahan Baku').filter(Boolean))
+        )}
+        initialName={quickAddInitialName}
+        zIndexClass="z-[60]"
+        onSave={handleSaveQuickIngredient}
+      />
+
+      {/* Inline Master Bahan Baku Price Update Modal */}
+      <IngredientPriceUpdateModal
+        isOpen={!!ingredientForPriceEdit}
+        onClose={() => setIngredientForPriceEdit(null)}
+        ingredient={ingredientForPriceEdit}
+        products={storeProducts}
+        zIndexClass="z-[60]"
+        onSavePrice={handleSaveIngredientPriceFromForm}
+      />
+
+      {/* Edit Product Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={isEditConfirmOpen}
+        variant="primary"
+        title="Simpan perubahan?"
+        itemName={name.trim()}
+        message="Pastikan perubahan data produk sudah sesuai."
+        confirmLabel="Ya, simpan"
+        cancelLabel="Tidak, kembali"
+        isLoading={isSubmitting}
+        zIndexClass="z-[70]"
+        onCancel={() => setIsEditConfirmOpen(false)}
+        onConfirm={executeSaveProduct}
+      />
     </>
   );
 };

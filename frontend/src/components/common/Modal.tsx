@@ -9,7 +9,7 @@ export interface ModalProps {
   subtitle?: ReactNode;
   icon?: ReactNode;
   children: ReactNode;
-  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '4xl';
+  maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl';
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -37,6 +37,7 @@ export const Modal: React.FC<ModalProps> = ({
     lg: 'max-w-lg',
     xl: 'max-w-xl',
     '2xl': 'max-w-2xl',
+    '3xl': 'max-w-3xl',
     '4xl': 'max-w-4xl',
   };
 
@@ -50,36 +51,40 @@ export const Modal: React.FC<ModalProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#1C1635]/65 backdrop-blur-sm"
+            className="fixed inset-0 bg-[#1C1635]/60 backdrop-blur-xs"
           />
 
           {/* Modal Panel */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className={`bg-white w-full ${maxWidthStyles[maxWidth]} rounded-3xl sm:rounded-[32px] p-4 sm:p-6 lg:p-7 shadow-2xl border border-slate-100 relative z-10 max-h-[92vh] overflow-y-auto font-['Plus_Jakarta_Sans']`}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            role="dialog"
+            aria-modal="true"
+            className={`bg-white w-full ${maxWidthStyles[maxWidth]} rounded-[24px] sm:rounded-[28px] shadow-2xl border border-slate-100 relative z-10 max-h-[90vh] flex flex-col overflow-hidden font-['Plus_Jakarta_Sans'] text-[#1C1635]`}
           >
             {/* Header */}
             {(title || icon) && (
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-4">
-                <div className="flex items-center gap-2.5">
+              <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   {icon}
-                  <div>
+                  <div className="min-w-0">
                     {title && (
-                      <h2 className="text-base sm:text-lg font-bold text-[#1C1635] tracking-tight">
+                      <h2 className="text-base sm:text-lg font-bold text-[#1C1635] leading-snug tracking-tight truncate">
                         {title}
                       </h2>
                     )}
                     {subtitle && (
-                      <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">{subtitle}</p>
                     )}
                   </div>
                 </div>
                 <button
+                  type="button"
                   onClick={onClose}
-                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-[#1C1635] transition-colors cursor-pointer shrink-0"
+                  aria-label="Tutup Modal"
                   title="Tutup Modal"
                 >
                   <X className="w-4 h-4" />
@@ -87,7 +92,10 @@ export const Modal: React.FC<ModalProps> = ({
               </div>
             )}
 
-            {children}
+            {/* Scrollable Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+              {children}
+            </div>
           </motion.div>
         </div>
       )}

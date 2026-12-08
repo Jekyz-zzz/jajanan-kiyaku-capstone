@@ -4,17 +4,16 @@ import { PageContainer } from './components/common/PageContainer';
 import { TopNavigation } from './components/navigation/TopNavigation';
 import { MobileNavigation } from './components/navigation/MobileNavigation';
 import { MobileBottomNav } from './components/navigation/MobileBottomNav';
-import { Toast } from './components/common/Toast';
+import { ToastProvider, useToast } from './contexts/ToastContext';
 import { DashboardPage } from './pages/DashboardPage';
 import { ProdukHppPage } from './pages/ProdukHppPage';
 import { TransaksiPage } from './pages/TransaksiPage';
 import { KeuanganPage } from './pages/KeuanganPage';
 import { LaporanPage } from './pages/LaporanPage';
+import { AnalitikPage } from './pages/AnalitikPage';
 import { KelolaGeraiPage } from './pages/KelolaGeraiPage';
 import { LoginPage } from './pages/LoginPage';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant';
-import { FinancialLedgerModal } from './components/modals/FinancialLedgerModal';
-import { ExportReportModal } from './components/modals/ExportReportModal';
 import { NewTransactionModal } from './components/modals/NewTransactionModal';
 import { TransactionRecord } from './data/transactionStore';
 import { useAuthStore } from './hooks/useAuthStore';
@@ -24,33 +23,16 @@ const AuthenticatedApp: React.FC = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Modals & Assistant States
-  const [isLedgerModalOpen, setIsLedgerModalOpen] = useState(false);
-  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isNewTxModalOpen, setIsNewTxModalOpen] = useState(false);
   const [selectedDraftToOpen, setSelectedDraftToOpen] = useState<TransactionRecord | null>(null);
   const [isFloatingAiOpen, setIsFloatingAiOpen] = useState(false);
+  const [pendingAiPrompt, setPendingAiPrompt] = useState<string | null>(null);
 
-  // Quick feedback toast
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const { showToast } = useToast();
 
   const handleNewTransactionAdded = (tx: TransactionRecord) => {
-    const channelName = tx.channelCategory || tx.channel;
-    const statusText =
-      tx.status === 'draft'
-        ? 'disimpan sebagai draft'
-        : tx.status === 'menunggu_pembayaran'
-        ? 'disimpan (menunggu bayar)'
-        : tx.status === 'diproses'
-        ? 'sedang diproses'
-        : 'dicatat selesai';
-    showToast(
-      `Pesanan ${tx.code} (${channelName}) senilai Rp ${tx.totalAmount.toLocaleString('id-ID')} berhasil ${statusText}!`
-    );
+    const label = tx.status === 'draft' ? 'Draft pesanan disimpan.' : `Pesanan ${tx.code} berhasil disimpan.`;
+    showToast(label, 'success');
   };
 
   if (!isLoggedIn) {
@@ -70,7 +52,6 @@ const AuthenticatedApp: React.FC = () => {
           setSelectedDraftToOpen(null);
           setIsNewTxModalOpen(true);
         }}
-        onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         onShowToast={showToast}
       />
@@ -83,7 +64,6 @@ const AuthenticatedApp: React.FC = () => {
           setSelectedDraftToOpen(null);
           setIsNewTxModalOpen(true);
         }}
-        onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
         onShowToast={showToast}
       />
 
@@ -104,13 +84,12 @@ const AuthenticatedApp: React.FC = () => {
           path="/dashboard"
           element={
             <DashboardPage
-              onOpenLedgerModal={() => setIsLedgerModalOpen(true)}
-              onOpenExportModal={() => setIsExportModalOpen(true)}
-              onOpenNewTransaction={() => {
-                setSelectedDraftToOpen(null);
-                setIsNewTxModalOpen(true);
+              onOpenAiAssistant={(prompt) => {
+                if (prompt) {
+                  setPendingAiPrompt(prompt);
+                }
+                setIsFloatingAiOpen(true);
               }}
-              onOpenAiAssistant={() => setIsFloatingAiOpen(true)}
             />
           }
         />
@@ -136,6 +115,7 @@ const AuthenticatedApp: React.FC = () => {
         <Route path="/keuangan" element={<KeuanganPage />} />
         <Route path="/inventaris" element={<Navigate to="/produk-hpp" replace />} />
         <Route path="/laporan" element={<LaporanPage />} />
+        <Route path="/analitik" element={<AnalitikPage />} />
         <Route
           path="/kelola-gerai"
           element={<KelolaGeraiPage onShowToast={showToast} />}
@@ -147,25 +127,14 @@ const AuthenticatedApp: React.FC = () => {
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
 
-      {/* Floating Action Toast Notification */}
-      <Toast message={toastMessage} onClose={() => setToastMessage(null)} />
+      {/* Floating Action Toast Notification rendered by ToastProvider */}
 
       {/* Floating AI Assistant Chat Bubble fixed at bottom-right */}
       <FloatingAiAssistant
         isOpen={isFloatingAiOpen}
         setIsOpen={setIsFloatingAiOpen}
-      />
-
-      {/* Financial Ledger Explanation Modal */}
-      <FinancialLedgerModal
-        isOpen={isLedgerModalOpen}
-        onClose={() => setIsLedgerModalOpen(false)}
-      />
-
-      {/* Export Report Modal (CSV / PDF) */}
-      <ExportReportModal
-        isOpen={isExportModalOpen}
-        onClose={() => setIsExportModalOpen(false)}
+        initialPrompt={pendingAiPrompt}
+        onConsumeInitialPrompt={() => setPendingAiPrompt(null)}
       />
 
       {/* Quick New Transaction / POS Modal */}
@@ -184,8 +153,10 @@ const AuthenticatedApp: React.FC = () => {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthenticatedApp />
-    </BrowserRouter>
+    <ToastProvider>
+      <BrowserRouter>
+        <AuthenticatedApp />
+      </BrowserRouter>
+    </ToastProvider>
   );
 }

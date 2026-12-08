@@ -1,4 +1,5 @@
 import { ProductItem, INITIAL_PRODUCTS } from './productHppData';
+import { calculateTransactionSummary } from '../utils/transactionCalculations';
 
 // ============================================================================
 // 1. TYPE DEFINITIONS
@@ -88,12 +89,18 @@ export function getStatusBadgeInfo(status: TransactionStatus): {
         dotColor: '#94A3B8',
       };
     case 'dibatalkan':
-    case 'refund':
       return {
         label: 'Dibatalkan',
         badgeClass: 'bg-rose-50 text-rose-700 border border-rose-200/80',
         bgClass: 'bg-rose-500',
         dotColor: '#F43F5E',
+      };
+    case 'refund':
+      return {
+        label: 'Refund',
+        badgeClass: 'bg-orange-50 text-orange-700 border border-orange-200/80',
+        bgClass: 'bg-orange-500',
+        dotColor: '#F97316',
       };
     default:
       return {
@@ -317,6 +324,25 @@ export const INITIAL_EXPENSES: ExpenseRecord[] = [];
 // 3. STORAGE & SINGLETON SERVICE WITH LOCALSTORAGE PERSISTENCE
 // ============================================================================
 
+export interface RefundTransactionResult {
+  ok: boolean;
+  error?: string;
+  transaction?: TransactionRecord;
+  mutation?: LedgerMutation;
+  refundAmount?: number;
+  qrisAdminFeeNote?: number;
+}
+
+const ALLOWED_STATUS_TRANSITIONS: Record<TransactionStatus, ReadonlySet<TransactionStatus>> = {
+  draft: new Set(['draft', 'menunggu_pembayaran', 'diproses', 'selesai', 'lunas', 'dibatalkan']),
+  menunggu_pembayaran: new Set(['diproses', 'selesai', 'lunas', 'dibatalkan']),
+  diproses: new Set(['selesai', 'lunas', 'dibatalkan']),
+  selesai: new Set([]),
+  lunas: new Set([]),
+  dibatalkan: new Set([]),
+  refund: new Set([]),
+};
+
 const STORAGE_KEY_TX = 'kiyaku_transactions_v7';
 const STORAGE_KEY_ACCOUNTS = 'kiyaku_accounts_v7';
 const STORAGE_KEY_MUTATIONS = 'kiyaku_mutations_v7';
@@ -427,24 +453,30 @@ class TransactionStore {
    * Internal helper to compute normalized amounts and metadata from transaction input
    */
   private buildTransactionFields(params: TransactionInputParams) {
-    const subtotal = params.items.reduce((s, it) => s + it.subtotalPrice, 0);
-    const totalHpp = params.items.reduce((s, it) => s + it.subtotalHpp, 0);
-    const extraFee = Math.max(0, params.extraFee || 0);
-
+    const subtotalRaw = params.items.reduce((s, it) => s + (it.subtotalPrice || 0), 0);
+    const rawExtraFee = params.extraFee ?? 0;
     const discType = params.discountType || 'nominal';
-    const discVal = Math.max(0, params.discountValue || 0);
-    let calculatedDiscount = 0;
+    const rawDiscVal = params.discountValue ?? 0;
 
-    if (discType === 'percent') {
-      const pct = Math.min(100, discVal);
-      calculatedDiscount = Math.round((subtotal * pct) / 100);
-    } else {
-      calculatedDiscount = Math.min(subtotal, discVal);
+    if (rawExtraFee < 0) {
+      throw new Error('Biaya tambahan / ongkir tidak boleh bernilai negatif.');
+    }
+    if (rawDiscVal < 0) {
+      throw new Error('Diskon tidak boleh bernilai negatif.');
+    }
+    if (discType === 'percent' && rawDiscVal > 100) {
+      throw new Error('Diskon persentase tidak boleh melebihi 100%.');
+    }
+    if (discType === 'nominal' && rawDiscVal > subtotalRaw) {
+      throw new Error('Diskon nominal tidak boleh melebihi subtotal pesanan.');
     }
 
-    const totalAmount = Math.max(0, subtotal - calculatedDiscount + extraFee);
-    const grossProfit = totalAmount - totalHpp;
-    const grossMarginPct = totalAmount > 0 ? Number(((grossProfit / totalAmount) * 100).toFixed(1)) : 0;
+    const summary = calculateTransactionSummary({
+      items: params.items,
+      discountType: discType,
+      discountValue: rawDiscVal,
+      extraFee: rawExtraFee,
+    });
 
     const itemsSummary = params.items
       .map((it) => `${it.quantity}x ${it.productName}${it.toppings && it.toppings.length > 0 ? ` (+${it.toppings.length} top)` : ''}`)
@@ -454,15 +486,15 @@ class TransactionStore {
     const channelCat = params.channelCategory || getChannelCategory(params.channel);
 
     return {
-      subtotal,
-      totalHpp,
-      extraFee,
-      discType,
-      discVal,
-      calculatedDiscount,
-      totalAmount,
-      grossProfit,
-      grossMarginPct,
+      subtotal: summary.subtotal,
+      totalHpp: summary.totalHpp,
+      extraFee: summary.extraFee,
+      discType: summary.discountType,
+      discVal: summary.discountValue,
+      calculatedDiscount: summary.discountAmount,
+      totalAmount: summary.totalAmount,
+      grossProfit: summary.grossProfit,
+      grossMarginPct: summary.grossMarginPct,
       itemsSummary,
       normalizedPhone,
       channelCat,
@@ -479,6 +511,8 @@ class TransactionStore {
     const code = params.status === 'draft'
       ? `JK-DRAFT-${Math.floor(100 + Math.random() * 900)}`
       : `JK-${Date.now().toString().slice(-4)}`;
+
+    const effectivePayment = computed.totalAmount > 0 ? params.payment : undefined;
 
     const newRecord: TransactionRecord = {
       id: `tx-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -506,17 +540,15 @@ class TransactionStore {
       grossProfit: computed.grossProfit,
       grossMarginPct: computed.grossMarginPct,
       status: params.status,
-      payment: params.payment,
+      payment: effectivePayment,
       actor: params.actor || 'Kasir Utama',
     };
 
     this.transactions.unshift(newRecord);
 
-    // If transaction is completed right away, record account mutation!
-    if (isCompletedTransaction(newRecord.status)) {
-      if (newRecord.payment) {
-        this.recordPaymentMutation(newRecord);
-      }
+    // Only create account ledger mutation when transaction is completed and net amount > Rp0
+    if (isCompletedTransaction(newRecord.status) && newRecord.totalAmount > 0 && newRecord.payment) {
+      this.recordPaymentMutation(newRecord);
     }
 
     this.persist();
@@ -564,7 +596,9 @@ class TransactionStore {
       tx.code = `JK-${Date.now().toString().slice(-4)}`;
     }
 
-    if (params.payment) {
+    if (computed.totalAmount <= 0) {
+      tx.payment = undefined;
+    } else if (params.payment) {
       tx.payment = {
         ...params.payment,
         confirmedAt: params.payment.confirmedAt || now,
@@ -572,7 +606,7 @@ class TransactionStore {
       };
     }
 
-    if (isCompletedTransaction(tx.status) && tx.payment) {
+    if (isCompletedTransaction(tx.status) && tx.totalAmount > 0 && tx.payment) {
       this.recordPaymentMutation(tx);
     }
 
@@ -581,7 +615,10 @@ class TransactionStore {
   }
 
   /**
-   * Update transaction status (e.g. from menunggu_pembayaran -> selesai)
+   * Update transaction status (e.g. from menunggu_pembayaran -> diproses -> selesai)
+   * Enforces valid lifecycle transitions:
+   * - Final states ('dibatalkan', 'refund', 'selesai', 'lunas') cannot transition via this method.
+   * - Cancellations must go through cancelTransaction(); refunds through refundTransaction().
    */
   public updateTransactionStatus(
     txId: string,
@@ -591,26 +628,40 @@ class TransactionStore {
     const tx = this.transactions.find((t) => t.id === txId);
     if (!tx) return false;
 
-    const wasCompleted = isCompletedTransaction(tx.status);
-    const willBeCompleted = isCompletedTransaction(newStatus);
-    const now = new Date().toISOString();
-
-    tx.status = newStatus;
-    tx.updatedAt = now;
-
-    if (payment) {
-      tx.payment = {
-        ...payment,
-        confirmedAt: payment.confirmedAt || now,
-        confirmedBy: payment.confirmedBy || 'Kasir Utama',
-      };
+    const allowed = ALLOWED_STATUS_TRANSITIONS[tx.status];
+    if (!allowed || !allowed.has(newStatus)) {
+      return false;
     }
 
-    // If transitioned into completed, record financial ledger mutation!
-    if (!wasCompleted && willBeCompleted) {
-      if (tx.payment) {
-        this.recordPaymentMutation(tx);
-      }
+    const wasCompleted = isCompletedTransaction(tx.status);
+    const willBeCompleted = isCompletedTransaction(newStatus);
+    if (wasCompleted) {
+      return false;
+    }
+
+    const effectivePayment =
+      tx.totalAmount <= 0
+        ? undefined
+        : payment
+        ? {
+            ...payment,
+            confirmedAt: payment.confirmedAt || new Date().toISOString(),
+            confirmedBy: payment.confirmedBy || 'Kasir Utama',
+          }
+        : tx.payment;
+
+    if (willBeCompleted && tx.totalAmount > 0 && !effectivePayment) {
+      return false;
+    }
+
+    const now = new Date().toISOString();
+    tx.status = newStatus;
+    tx.updatedAt = now;
+    tx.payment = effectivePayment;
+
+    // Record incoming payment mutation once when transitioning to completed with totalAmount > Rp0
+    if (willBeCompleted && tx.totalAmount > 0 && tx.payment) {
+      this.recordPaymentMutation(tx);
     }
 
     this.persist();
@@ -622,7 +673,7 @@ class TransactionStore {
    */
   public finalizeDraft(
     draftId: string,
-    payment: PaymentDetails,
+    payment?: PaymentDetails,
     updates?: Omit<TransactionInputParams, 'status' | 'payment'>
   ): TransactionRecord | null {
     if (updates) {
@@ -640,60 +691,165 @@ class TransactionStore {
     tx.status = 'selesai';
     tx.updatedAt = now;
     tx.code = `JK-${Date.now().toString().slice(-4)}`;
-    tx.payment = {
-      ...payment,
-      confirmedAt: now,
-      confirmedBy: payment.confirmedBy || 'Kasir Utama',
-    };
-
-    this.recordPaymentMutation(tx);
+    if (tx.totalAmount <= 0) {
+      tx.payment = undefined;
+    } else if (payment) {
+      tx.payment = {
+        ...payment,
+        confirmedAt: now,
+        confirmedBy: payment.confirmedBy || 'Kasir Utama',
+      };
+      this.recordPaymentMutation(tx);
+    }
 
     this.persist();
     return tx;
   }
 
   /**
-   * Cancel an order (Draft, Menunggu, or Selesai)
+   * Cancel an order (Draft, Menunggu, Diproses, or Selesai)
    */
   public cancelTransaction(txId: string, reason: string): boolean {
     const tx = this.transactions.find((t) => t.id === txId);
-    if (!tx || tx.status === 'dibatalkan') return false;
+    if (!tx || tx.status === 'dibatalkan' || tx.status === 'refund') return false;
+
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) return false;
 
     const wasCompleted = isCompletedTransaction(tx.status);
+    const now = new Date().toISOString();
     tx.status = 'dibatalkan';
-    tx.cancellationReason = reason;
-    tx.cancelledAt = new Date().toISOString();
+    tx.updatedAt = now;
+    tx.cancellationReason = trimmedReason;
+    tx.cancelledAt = now;
 
-    // If it was already completed (lunas/selesai), we MUST reverse the balance mutation!
-    if (wasCompleted && tx.payment) {
+    // Reverse account mutation only if completed transaction actually had > Rp0 cash movement
+    if (wasCompleted && tx.payment && tx.totalAmount > 0) {
       const account = this.accounts.find((a) => a.id === tx.payment!.account);
       if (account) {
         let reverseAmount = tx.totalAmount;
-        if (tx.payment.method === 'qris' && tx.payment.qrisNet) {
-          reverseAmount = tx.payment.qrisNet;
+        if (tx.payment.method === 'qris') {
+          reverseAmount =
+            tx.payment.qrisNet ??
+            Math.max(0, tx.totalAmount - Math.max(0, tx.payment.qrisAdminFee || 0));
         }
 
-        account.currentBalance -= reverseAmount;
+        if (reverseAmount > 0) {
+          account.currentBalance -= reverseAmount;
 
-        const revMutation: LedgerMutation = {
-          id: `MUT-${Date.now()}-REV`,
-          date: new Date().toISOString(),
-          accountId: account.id,
-          accountName: account.name,
-          type: 'keluar',
-          category: 'penyesuaian',
-          amount: reverseAmount,
-          referenceId: tx.code,
-          description: `Pembatalan Transaksi ${tx.code}: ${reason}`,
-          balanceAfter: account.currentBalance,
-          actor: 'Kasir Utama / Supervisor',
-        };
-        this.mutations.unshift(revMutation);
+          const revMutation: LedgerMutation = {
+            id: `MUT-${Date.now()}-REV`,
+            date: now,
+            accountId: account.id,
+            accountName: account.name,
+            type: 'keluar',
+            category: 'penyesuaian',
+            amount: reverseAmount,
+            referenceId: tx.code,
+            description: `Pembatalan Transaksi ${tx.code}: ${trimmedReason}`,
+            balanceAfter: account.currentBalance,
+            actor: 'Kasir Utama / Supervisor',
+          };
+          this.mutations.unshift(revMutation);
+        }
       }
     }
 
     this.persist();
     return true;
+  }
+
+  /**
+   * Full refund of a completed paid transaction through its original payment method & account.
+   * Preserves historical transaction items/amounts and prevents duplicate refund mutations.
+   */
+  public refundTransaction(txId: string, reason: string): RefundTransactionResult {
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      return { ok: false, error: 'Alasan refund wajib diisi.' };
+    }
+
+    const tx = this.transactions.find((t) => t.id === txId);
+    if (!tx) {
+      return { ok: false, error: 'Transaksi tidak ditemukan.' };
+    }
+
+    if (tx.status === 'refund') {
+      return { ok: false, error: 'Transaksi sudah pernah direfund dan bersifat final.' };
+    }
+
+    if (!isCompletedTransaction(tx.status)) {
+      return {
+        ok: false,
+        error: 'Refund hanya dapat dilakukan untuk transaksi yang sudah selesai dibayar.',
+      };
+    }
+
+    if (!tx.payment || tx.totalAmount <= 0) {
+      return {
+        ok: false,
+        error: 'Transaksi tidak memiliki pembayaran dana berhasil yang dapat direfund.',
+      };
+    }
+
+    const account = this.accounts.find((a) => a.id === tx.payment!.account);
+    if (!account) {
+      return {
+        ok: false,
+        error: 'Akun pembayaran asal transaksi tidak ditemukan.',
+      };
+    }
+
+    const now = new Date().toISOString();
+    const refundAmount = tx.totalAmount;
+    const qrisAdminFee =
+      tx.payment.method === 'qris' ? Math.max(0, tx.payment.qrisAdminFee || 0) : 0;
+
+    account.currentBalance -= refundAmount;
+
+    const methodLabel =
+      tx.payment.method === 'tunai'
+        ? 'Tunai'
+        : tx.payment.method === 'qris'
+        ? 'QRIS'
+        : `Transfer (${tx.payment.bankName || 'Bank'})`;
+
+    const description =
+      tx.payment.method === 'qris' && qrisAdminFee > 0
+        ? `Refund Penuh QRIS - ${tx.code} (Dana kembali penuh: Rp ${refundAmount.toLocaleString('id-ID')}; Biaya Admin QRIS awal: Rp ${qrisAdminFee.toLocaleString('id-ID')}) | Alasan: ${trimmedReason}`
+        : `Refund Penuh ${methodLabel} - ${tx.code}: ${trimmedReason}`;
+
+    const refundMutation: LedgerMutation = {
+      id: `MUT-${Date.now()}-${Math.floor(100 + Math.random() * 900)}-REFUND`,
+      date: now,
+      accountId: account.id,
+      accountName: account.name,
+      type: 'keluar',
+      category: 'refund',
+      amount: refundAmount,
+      adminFee: qrisAdminFee > 0 ? qrisAdminFee : undefined,
+      referenceId: tx.code,
+      description,
+      balanceAfter: account.currentBalance,
+      actor: 'Kasir Utama / Supervisor',
+    };
+
+    this.mutations.unshift(refundMutation);
+
+    tx.status = 'refund';
+    tx.refundReason = trimmedReason;
+    tx.refundAt = now;
+    tx.updatedAt = now;
+
+    this.persist();
+
+    return {
+      ok: true,
+      transaction: tx,
+      mutation: refundMutation,
+      refundAmount,
+      qrisAdminFeeNote: qrisAdminFee > 0 ? qrisAdminFee : undefined,
+    };
   }
 
   /**
@@ -711,7 +867,7 @@ class TransactionStore {
    * Internal helper: Record incoming payment mutation into the proper account
    */
   private recordPaymentMutation(tx: TransactionRecord) {
-    if (!tx.payment) return;
+    if (!tx.payment || tx.totalAmount <= 0) return;
 
     const account = this.accounts.find((a) => a.id === tx.payment!.account);
     if (!account) return;
@@ -722,17 +878,18 @@ class TransactionStore {
 
     if (tx.payment.method === 'tunai') {
       desc = `Penerimaan Penjualan Tunai - ${tx.code}`;
-      account.currentBalance += mutationAmount;
     } else if (tx.payment.method === 'qris') {
       adminFee = tx.payment.qrisAdminFee || 0;
       const net = tx.payment.qrisNet ?? Math.max(0, tx.totalAmount - adminFee);
       mutationAmount = net;
       desc = `Penerimaan QRIS - ${tx.code} (Bruto: Rp ${tx.totalAmount.toLocaleString('id-ID')}, Admin: Rp ${adminFee.toLocaleString('id-ID')})`;
-      account.currentBalance += net;
     } else if (tx.payment.method === 'transfer') {
       desc = `Penerimaan Transfer Bank (${tx.payment.bankName || 'BCA'}) - ${tx.code}`;
-      account.currentBalance += mutationAmount;
     }
+
+    if (mutationAmount <= 0) return;
+
+    account.currentBalance += mutationAmount;
 
     const mutation: LedgerMutation = {
       id: `MUT-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
@@ -843,6 +1000,47 @@ class TransactionStore {
 
     this.persist();
     return true;
+  }
+
+  public getAccountUsageInfo(accountId: PaymentAccountType | string): {
+    isUsed: boolean;
+    mutationCount: number;
+    expenseCount: number;
+    isSystemAccount: boolean;
+  } {
+    const isSystemAccount = this.accounts.some((a) => a.id === accountId);
+    const mutationCount = this.mutations.filter((m) => m.accountId === accountId).length;
+    const expenseCount = this.expenses.filter((e) => e.paymentAccount === accountId).length;
+    return {
+      isUsed: mutationCount > 0 || expenseCount > 0,
+      mutationCount,
+      expenseCount,
+      isSystemAccount,
+    };
+  }
+
+  public deleteAccountSafe(accountId: PaymentAccountType | string): {
+    ok: boolean;
+    blockedByRelation?: boolean;
+    mutationCount?: number;
+    error?: string;
+  } {
+    const account = this.accounts.find((a) => a.id === accountId);
+    if (!account) {
+      return { ok: false, error: 'Akun keuangan tidak ditemukan.' };
+    }
+    const usage = this.getAccountUsageInfo(accountId);
+    if (usage.isUsed || usage.isSystemAccount) {
+      return {
+        ok: false,
+        blockedByRelation: true,
+        mutationCount: usage.mutationCount,
+        error: usage.isUsed
+          ? `Akun ${account.name} masih memiliki ${usage.mutationCount} riwayat mutasi dan tidak dapat dihapus.`
+          : `Akun ${account.name} adalah akun keuangan utama sistem dan tidak dapat dihapus.`,
+      };
+    }
+    return { ok: false, blockedByRelation: true, error: 'Akun sistem tidak dapat dihapus.' };
   }
 }
 

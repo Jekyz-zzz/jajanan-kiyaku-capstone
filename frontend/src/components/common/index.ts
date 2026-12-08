@@ -7,4 +7,5 @@ export * from './IconButton';
 export * from './StatusBadge';
 export * from './Modal';
 export * from './Toast';
+export * from './ConfirmDialog';
 export * from './FeedbackStates';

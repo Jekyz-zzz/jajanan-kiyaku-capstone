@@ -1,5 +1,10 @@
 import { useState, useEffect } from 'react';
-import { productStore } from '../data/productStore';
+import {
+  productStore,
+  ProductDeleteResult,
+  ProductToggleResult,
+  ProductUsageInfo,
+} from '../data/productStore';
 import { ProductItem } from '../data/productHppData';
 
 export function useProductStore() {
@@ -20,6 +25,18 @@ export function useProductStore() {
     return productStore.updateProduct(id, updates);
   };
 
+  const toggleProductActive = (id: string, forceActive?: boolean): ProductToggleResult => {
+    return productStore.toggleProductActive(id, forceActive);
+  };
+
+  const getProductUsageInfo = (id: string): ProductUsageInfo => {
+    return productStore.getProductUsageInfo(id);
+  };
+
+  const deleteProductSafe = (id: string): ProductDeleteResult => {
+    return productStore.deleteProductSafe(id);
+  };
+
   const deleteProduct = (id: string) => {
     return productStore.deleteProduct(id);
   };
@@ -32,8 +49,10 @@ export function useProductStore() {
     products,
     addProduct,
     updateProduct,
+    toggleProductActive,
+    getProductUsageInfo,
+    deleteProductSafe,
     deleteProduct,
     getProductById,
   };
 }
-

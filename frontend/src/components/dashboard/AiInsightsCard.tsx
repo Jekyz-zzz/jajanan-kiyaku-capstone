@@ -1,58 +1,52 @@
 import React, { useState } from 'react';
-import { Sparkles, ArrowRight } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 
-export interface BusinessInsightItem {
-  id: string;
-  category: string;
-  title: string;
-  note: string;
-}
-
-const BUSINESS_INSIGHTS: BusinessInsightItem[] = [
+const QUICK_PROMPTS = [
   {
-    id: 'ins-1',
-    category: 'Sistem Siap Digunakan',
-    title: 'Sistem Jajanan Kiyaku siap mencatat transaksi operasional perdana.',
-    note: 'Katalog 7 menu Kiyaku dan 4 outlet telah terkonfigurasi. Mulai catat pesanan melalui kasir POS.',
+    shortLabel: 'Penjualan hari ini?',
+    prompt: 'Bagaimana penjualan hari ini?',
   },
   {
-    id: 'ins-2',
-    category: 'Pengaturan HPP & Harga',
-    title: 'Atur harga jual dan resep HPP untuk memantau margin keuntungan.',
-    note: 'Buka modul Produk & HPP untuk menentukan harga porsi dan takaran bahan baku secara akurat.',
+    shortLabel: 'Produk terlaris?',
+    prompt: 'Produk apa yang paling banyak terjual?',
   },
   {
-    id: 'ins-3',
-    category: 'Monitoring Multi-Outlet',
-    title: 'Kelola 4 outlet usaha dari Warung Pusat hingga stand CFD.',
-    note: 'Pantau omzet dan arus kas terpisah untuk Warung Pusat Rumah, CFD Kerkof, dan CFD Ibrahim Adjie.',
+    shortLabel: 'Pengeluaran bulan ini?',
+    prompt: 'Bagaimana pengeluaran bulan ini?',
   },
-];
+  {
+    shortLabel: 'Outlet tertinggi?',
+    prompt: 'Outlet mana yang memiliki penjualan tertinggi?',
+  },
+] as const;
 
 export interface AiInsightsCardProps {
-  onOpenAiAssistant: () => void;
+  onOpenAiAssistant: (initialPrompt?: string) => void;
 }
 
-export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistant }) => {
-  const [currentIndex, setCurrentIndex] = useState(0);
-
-  const currentItem = BUSINESS_INSIGHTS[currentIndex];
+export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({
+  onOpenAiAssistant,
+}) => {
+  const [activeDot, setActiveDot] = useState(0);
 
   return (
-    <div className="h-full bg-white border border-slate-200/80 rounded-[30px] p-4 xl:p-6 flex flex-col justify-between shadow-xs relative overflow-hidden group font-['Plus_Jakarta_Sans']">
-
-      {/* Top row: Pill badge */}
+    <div className="h-full bg-white border border-slate-200/80 rounded-[26px] p-4 sm:p-5 xl:p-6 flex flex-col justify-between shadow-xs relative overflow-hidden font-jakarta">
+      {/* Top row: Status Pill */}
       <div className="flex items-center justify-between">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/70 text-slate-700 text-[11px] font-semibold">
           <span className="w-2 h-2 rounded-full bg-[#6C47FF]" />
-          <span>{currentItem.category}</span>
+          <span>Asisten Usaha</span>
         </div>
       </div>
 
-      {/* Center Motif: Iconic 8-petal curved geometric fan motif */}
+      {/* Center: Layered Fan Illustration, Title, Description, Dots & Quick Prompts */}
       <div className="my-auto py-3 flex flex-col items-center text-center">
         <div className="relative w-36 h-22 mb-2 flex items-end justify-center">
-          <svg viewBox="0 0 160 100" className="w-full h-full overflow-visible drop-shadow-sm">
+          <svg
+            viewBox="0 0 160 100"
+            className="w-full h-full overflow-visible drop-shadow-sm"
+            aria-hidden="true"
+          >
             <path
               d="M80,95 C60,95 25,80 20,60 C15,40 35,35 48,50 C58,62 72,82 80,95 Z"
               fill="#261A4D"
@@ -82,40 +76,58 @@ export const AiInsightsCard: React.FC<AiInsightsCardProps> = ({ onOpenAiAssistan
           </svg>
         </div>
 
-        {/* Insight Prompt Title */}
-        <h3 className="text-sm sm:text-[15px] font-bold text-[#1C1635] tracking-tight leading-snug px-1 min-h-[48px] flex items-center justify-center">
-          {currentItem.title}
+        {/* Main Title */}
+        <h3 className="text-sm sm:text-[15px] font-bold text-[#1C1635] tracking-tight leading-snug px-1">
+          Ada yang ingin kamu ketahui tentang Kiyaku?
         </h3>
 
-        <p className="text-[11px] text-slate-600 mt-1 line-clamp-2 px-1">
-          {currentItem.note}
+        {/* Brief Description */}
+        <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed px-1">
+          Tanyakan seputar aktivitas operasional usaha atau cek rekomendasi HPP menu.
         </p>
 
-        {/* Carousel Pagination Dots */}
-        <div className="flex items-center justify-center gap-2 mt-3">
-          {BUSINESS_INSIGHTS.map((_, idx) => (
+        {/* Visual Accent Dots */}
+        <div className="flex items-center justify-center gap-2 mt-3" aria-hidden="true">
+          {[0, 1, 2].map((idx) => (
             <button
               key={idx}
-              onClick={() => setCurrentIndex(idx)}
-              className={`transition-all cursor-pointer ${idx === currentIndex
+              type="button"
+              tabIndex={-1}
+              onClick={() => setActiveDot(idx)}
+              className={`transition-all cursor-pointer ${
+                idx === activeDot
                   ? 'w-6 h-2 rounded-full bg-[#6C47FF]'
                   : 'w-2 h-2 rounded-full bg-slate-200 hover:bg-slate-300'
-                }`}
-              title={`Catatan Kinerja ${idx + 1}`}
+              }`}
             />
+          ))}
+        </div>
+
+        {/* Compact Quick Prompts */}
+        <div className="w-full flex flex-wrap items-center justify-center gap-1.5 mt-3.5">
+          {QUICK_PROMPTS.map((item) => (
+            <button
+              key={item.prompt}
+              type="button"
+              onClick={() => onOpenAiAssistant(item.prompt)}
+              title={item.prompt}
+              className="px-2.5 py-1 rounded-full bg-slate-50 hover:bg-[#ECEAF8] border border-slate-200/80 hover:border-[#6C47FF]/35 text-[11px] font-medium text-slate-700 hover:text-[#3C21B7] transition-colors cursor-pointer"
+            >
+              {item.shortLabel}
+            </button>
           ))}
         </div>
       </div>
 
-      {/* Bottom Button */}
+      {/* Bottom Primary CTA Button */}
       <button
-        onClick={onOpenAiAssistant}
-        className="w-full py-3 px-4 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm shadow-[#6C47FF]/20 transition-all cursor-pointer"
+        type="button"
+        onClick={() => onOpenAiAssistant()}
+        className="w-full min-h-[44px] py-3 px-4 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] active:scale-[0.98] text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 shadow-sm shadow-[#6C47FF]/20 transition-all cursor-pointer"
       >
-        <Sparkles className="w-4 h-4 text-white" />
+        <Sparkles className="w-4 h-4 text-white shrink-0" />
         <span>Konsultasi Asisten Usaha</span>
       </button>
-
     </div>
   );
 };

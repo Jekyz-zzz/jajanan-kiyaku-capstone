@@ -5,25 +5,24 @@ import { MetricCards } from '../components/dashboard/MetricCards';
 import { AiInsightsCard } from '../components/dashboard/AiInsightsCard';
 import { SalesChartCard } from '../components/dashboard/SalesChartCard';
 import { TransactionsSummaryCard } from '../components/dashboard/TransactionsSummaryCard';
-import { MetricDetailModal, MetricType } from '../components/modals/MetricDetailModal';
 import { ReceiptDetailModal } from '../components/modals/ReceiptDetailModal';
-import { TransactionRecord } from '../data/transactionStore';
-import { DashboardPeriodFilter, Period } from '../types/dashboard';
-import { toLocalDateString } from '../components/keuangan/FinanceControlBar';
+import { ExportReportModal } from '../components/modals/ExportReportModal';
+import { useTransactionStore } from '../hooks/useTransactionStore';
+import { DashboardPeriodFilter } from '../types/dashboard';
+import {
+  computeDashboardPeriodRange,
+  toLocalDateString,
+} from '../components/keuangan/FinanceControlBar';
 
 interface DashboardPageProps {
-  onOpenLedgerModal: () => void;
-  onOpenExportModal: () => void;
-  onOpenNewTransaction: () => void;
-  onOpenAiAssistant: () => void;
+  onOpenAiAssistant: (initialPrompt?: string) => void;
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
-  onOpenLedgerModal,
-  onOpenExportModal,
-  onOpenNewTransaction,
   onOpenAiAssistant,
 }) => {
+  const { transactions } = useTransactionStore();
+
   const [periodFilter, setPeriodFilter] = useState<DashboardPeriodFilter>(() => {
     const todayStr = toLocalDateString(new Date());
     return {
@@ -32,14 +31,21 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       endDate: todayStr,
     };
   });
-  const [selectedMetricDetail, setSelectedMetricDetail] = useState<MetricType | null>(null);
-  const [selectedTxForReceipt, setSelectedTxForReceipt] = useState<TransactionRecord | null>(null);
+  const [selectedReceiptTxId, setSelectedReceiptTxId] = useState<string | null>(null);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
-  // Mapped fallback Period for Rekapitulasi Kas modal compatibility
-  const modalPeriod: Period = useMemo(() => {
-    if (periodFilter.mode === 'tahun_ini') return 'YTD';
-    return '1M';
-  }, [periodFilter.mode]);
+  const periodRange = useMemo(
+    () => computeDashboardPeriodRange(periodFilter),
+    [periodFilter]
+  );
+
+  const selectedTxForReceipt = useMemo(
+    () =>
+      selectedReceiptTxId
+        ? transactions.find((t) => t.id === selectedReceiptTxId) || null
+        : null,
+    [transactions, selectedReceiptTxId]
+  );
 
   return (
     <motion.div
@@ -49,66 +55,52 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
       transition={{ duration: 0.25 }}
       className="w-full flex flex-col gap-4 sm:gap-5"
     >
-      {/* 1. Sub-Header: Title, Global Period Filter & Action Buttons */}
+      {/* 1. Sub-Header: Title, Global Period Filter & Synced Export */}
       <HeaderBar
         periodFilter={periodFilter}
         onPeriodChange={setPeriodFilter}
-        onOpenMarginAnalysis={() => setSelectedMetricDetail('cash')}
-        onOpenExportModal={onOpenExportModal}
+        onOpenExportModal={() => setIsExportModalOpen(true)}
       />
 
-      {/* 2. Four Metric Cards Row with Global Period Sync */}
+      {/* 2. Four Operational Metric Cards Row with Global Period Sync */}
       <MetricCards periodFilter={periodFilter} />
 
       {/* 3. Responsive Multi-Column Section (Tablet Portrait: Chart full + 2 cols; Desktop/Landscape: 25% : 50% : 25%) */}
       <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch min-h-[380px]">
-        {/* Column 1: AI Business Insights Card */}
+        {/* Column 1: AI Assistant Card */}
         <div className="md:col-span-1 md:order-2 lg:order-1 lg:col-span-3 h-full">
           <AiInsightsCard onOpenAiAssistant={onOpenAiAssistant} />
         </div>
 
-        {/* Column 2: Prominent Sales Performance Chart */}
+        {/* Column 2: Operational Completed Sales Chart */}
         <div className="md:col-span-2 md:order-1 lg:order-2 lg:col-span-6 h-full">
-          <SalesChartCard
-            periodFilter={periodFilter}
-            onOpenLedgerModal={onOpenLedgerModal}
-          />
+          <SalesChartCard periodFilter={periodFilter} />
         </div>
 
-        {/* Column 3: Recent Transactions & Best Sellers Summary Card */}
+        {/* Column 3: Recent Orders (max 5 non-draft) & Best Sellers Summary Card */}
         <div className="md:col-span-1 md:order-3 lg:order-3 lg:col-span-3 h-full">
           <TransactionsSummaryCard
             periodFilter={periodFilter}
-            onSelectTransaction={setSelectedTxForReceipt}
+            onSelectTransaction={(tx) => setSelectedReceiptTxId(tx.id)}
           />
         </div>
       </div>
 
-      {/* Rekapitulasi Kas Modal */}
-      <MetricDetailModal
-        isOpen={!!selectedMetricDetail}
-        onClose={() => setSelectedMetricDetail(null)}
-        metricType={selectedMetricDetail}
-        selectedPeriod={modalPeriod}
-        onPeriodChange={(p) => {
-          const curr = new Date();
-          const todayStr = toLocalDateString(curr);
-          if (p === 'YTD' || p === '1Y') {
-            setPeriodFilter({ mode: 'tahun_ini', startDate: todayStr, endDate: todayStr });
-          } else {
-            setPeriodFilter({ mode: 'bulan_ini', startDate: todayStr, endDate: todayStr });
-          }
-        }}
-        onOpenPos={onOpenNewTransaction}
-        onOpenLedgerModal={onOpenLedgerModal}
-        onOpenExportModal={onOpenExportModal}
+      {/* Synced Export Report Modal (follows active Dashboard periodFilter & global outlet) */}
+      <ExportReportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        defaultScope="semua"
+        periodLabel={periodRange.shortLabel}
+        startDate={periodRange.start}
+        endDate={periodRange.end}
       />
 
       {/* Receipt Detail Modal when clicking recent transaction directly */}
       <ReceiptDetailModal
         transaction={selectedTxForReceipt}
         isOpen={!!selectedTxForReceipt}
-        onClose={() => setSelectedTxForReceipt(null)}
+        onClose={() => setSelectedReceiptTxId(null)}
       />
     </motion.div>
   );

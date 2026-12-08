@@ -2,6 +2,9 @@ import React from 'react';
 import { Store, Calendar, ArrowRight } from 'lucide-react';
 import { CustomDropdown } from '../common/CustomDropdown';
 import { Period, DashboardPeriodFilter } from '../../types/dashboard';
+import { isOutletMatch } from '../../data/outletStore';
+
+export { isOutletMatch };
 
 export type FinancePeriodMode = 'hari_ini' | 'kemarin' | 'bulan' | 'tahun' | 'custom';
 
@@ -37,38 +40,7 @@ export function parseDateBoundary(dateStr: string, isEnd: boolean): Date {
   return new Date(y, m, d, 0, 0, 0, 0);
 }
 
-// Helper: Normalize outlet name for safe comparison without leaking between CFD Stand 1 and Stand 2
-export function isOutletMatch(
-  recordOutlet: string | undefined,
-  selectedOutlet: string
-): boolean {
-  if (!selectedOutlet || selectedOutlet === 'all' || selectedOutlet === 'Semua Outlet' || selectedOutlet === 'semua') {
-    return true;
-  }
-  if (!recordOutlet) return false;
-
-  const normalize = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/[—–-]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-
-  const normRecord = normalize(recordOutlet);
-  const normSelected = normalize(selectedOutlet);
-
-  if (normRecord === normSelected) return true;
-
-  // Strict isolation between CFD Kerkof Stand 1 and Stand 2
-  if (normSelected.includes('stand 1') && !normRecord.includes('stand 1')) {
-    return false;
-  }
-  if (normSelected.includes('stand 2') && !normRecord.includes('stand 2')) {
-    return false;
-  }
-
-  return normRecord.includes(normSelected) || normSelected.includes(normRecord);
-}
+// isOutletMatch is re-exported from ../../data/outletStore as the single canonical matcher.
 
 export interface DateRangeResult {
   start: Date;

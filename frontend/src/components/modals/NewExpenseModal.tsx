@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   X,
   PlusCircle,
@@ -14,8 +14,10 @@ import {
   Info
 } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import { useOutletStore } from '../../hooks/useOutletStore';
 import { ExpenseCategory, PaymentAccountType, ExpenseRecord } from '../../data/transactionStore';
 import { CustomDropdown } from '../common/CustomDropdown';
+import { useToast } from '../../contexts/ToastContext';
 
 interface NewExpenseModalProps {
   isOpen: boolean;
@@ -43,14 +45,6 @@ const PIC_OPTIONS = [
   'Staf Logistik',
 ];
 
-const OUTLET_OPTIONS = [
-  'Warung Pusat Rumah',
-  'CFD Kerkof — Stand 1',
-  'CFD Kerkof — Stand 2',
-  'CFD Jl. Ibrahim Adjie',
-  'Semua Outlet',
-];
-
 export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   isOpen,
   onClose,
@@ -58,6 +52,13 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   defaultOutlet,
 }) => {
   const { accounts, recordExpense } = useTransactionStore();
+  const { activeOutlets } = useOutletStore();
+
+  const outletOptions = React.useMemo(() => {
+    const names = activeOutlets.map((o) => o.name);
+    if (names.length === 0) names.push('Warung Pusat Rumah');
+    return Array.from(new Set([...names, 'Semua Outlet']));
+  }, [activeOutlets]);
 
   // Helper for local datetime string
   const getTodayDateTime = () => {
@@ -83,6 +84,9 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   }, [isOpen, defaultOutlet]);
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
+  const { showToast } = useToast();
 
   if (!isOpen) return null;
 
@@ -98,17 +102,25 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current) return;
     setErrorMsg(null);
 
     if (!title.trim()) {
-      setErrorMsg('Mohon isi judul atau keterangan pengeluaran');
+      const msg = 'Mohon isi judul atau keterangan pengeluaran.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
       return;
     }
 
     if (numericAmount <= 0) {
-      setErrorMsg('Nominal pengeluaran harus lebih besar dari Rp 0');
+      const msg = 'Nominal pengeluaran harus lebih besar dari Rp 0.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
       return;
     }
+
+    submitLockRef.current = true;
+    setIsSubmitting(true);
 
     try {
       const recorded = recordExpense({
@@ -124,42 +136,56 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
 
       if (onExpenseAdded) {
         onExpenseAdded(recorded);
+      } else {
+        showToast(`Pengeluaran "${recorded.title}" berhasil dicatat.`, 'success');
       }
 
       onClose();
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Gagal menyimpan pengeluaran');
+      const msg = err?.message || 'Gagal menyimpan pengeluaran.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
+      onClick={onClose}
+    >
       <div
-        className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-100 flex flex-col max-h-[92vh] overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        className="w-full max-w-xl bg-white rounded-[24px] sm:rounded-[28px] shadow-2xl border border-slate-100 flex flex-col max-h-[90vh] overflow-hidden text-[#1C1635]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-purple-50/50 via-white to-indigo-50/30">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8B63DA] to-[#3C21B7] flex items-center justify-center text-white shadow-md shadow-purple-900/10 shrink-0">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center shrink-0">
               <Receipt className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-800 tracking-tight font-jakarta">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-[#1C1635] leading-snug tracking-tight truncate">
                 Catat Pengeluaran Baru
               </h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+            aria-label="Tutup modal pengeluaran"
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-[#1C1635] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4">
           {errorMsg && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl text-xs flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
@@ -328,7 +354,7 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
                 Outlet
               </label>
               <CustomDropdown
-                options={OUTLET_OPTIONS}
+                options={outletOptions}
                 value={outlet}
                 onChange={setOutlet}
                 className="w-full"
@@ -352,21 +378,23 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
         </form>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5 sm:gap-3">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 sm:px-5 py-2.5 rounded-xl border border-slate-200 text-slate-600 text-xs sm:text-sm font-semibold hover:bg-slate-100 transition font-jakarta cursor-pointer"
+            disabled={isSubmitting}
+            className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
           >
             Batal
           </button>
           <button
             type="button"
             onClick={handleSubmit}
-            className="px-4 sm:px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#8B63DA] to-[#3C21B7] text-white text-xs sm:text-sm font-bold shadow-md shadow-purple-900/10 hover:opacity-95 transition font-jakarta flex items-center gap-2 cursor-pointer"
+            disabled={isSubmitting}
+            className="min-h-[40px] px-5 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50 active:scale-[0.98]"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>Simpan Pengeluaran</span>
+            <span>{isSubmitting ? 'Menyimpan...' : 'Simpan Pengeluaran'}</span>
           </button>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   X,
   Receipt,
@@ -26,6 +26,7 @@ import { ProductItem } from '../../data/productHppData';
 import { useProductStore } from '../../hooks/useProductStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { CustomDropdown } from '../common/CustomDropdown';
+import { useToast } from '../../contexts/ToastContext';
 import {
   ChannelType,
   ChannelCategory,
@@ -37,6 +38,16 @@ import {
   TransactionStatus,
   ShippingInfo
 } from '../../data/transactionStore';
+import {
+  getSellableToppingsForPos,
+  isProductSellableInPos,
+  resolvePosUnitPrice,
+} from '../../utils/priceCalculator';
+import {
+  calculateTransactionSummary,
+  validateDiscountAndExtraFee,
+  validateAndComputeQrisPayment,
+} from '../../utils/transactionCalculations';
 
 export interface NewTransactionModalProps {
   isOpen: boolean;
@@ -69,13 +80,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   initialDraft,
 }) => {
   const { createTransaction, updateDraft, normalizePhoneNumber } = useTransactionStore();
+  const { showToast } = useToast();
 
   const { products } = useProductStore();
-
-  // Active products filterable for sale from Produk & HPP
-  const availableProducts = useMemo(() => {
-    return products.filter((p) => p.status !== 'Pre-Order');
-  }, [products]);
 
   // 1. Order Info State
   const [channelCategory, setChannelCategory] = useState<ChannelCategory>(
@@ -86,6 +93,17 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         ? 'Online Store'
         : 'Offline Store')
   );
+
+  // Active & priced (> Rp0) products filterable for sale from Produk & HPP
+  const availableProducts = useMemo(() => {
+    return products.filter((p) => isProductSellableInPos(p, channelCategory));
+  }, [products, channelCategory]);
+
+  const hiddenUnpricedCount = useMemo(() => {
+    return products.filter(
+      (p) => p.status !== 'Pre-Order' && !isProductSellableInPos(p, channelCategory)
+    ).length;
+  }, [products, channelCategory]);
   const [onlineOrigin, setOnlineOrigin] = useState<string>(
     initialDraft?.orderSource || 'WhatsApp'
   );
@@ -145,13 +163,37 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   // 6. Payment State
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('tunai');
   const [cashReceivedInput, setCashReceivedInput] = useState<string>('');
+  const [qrisAdminFeeInput, setQrisAdminFeeInput] = useState<string>('');
   const [bankName, setBankName] = useState<string>('BCA');
   const [bankRefInput, setBankRefInput] = useState<string>('');
 
   // UI Flow State
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const submitLockRef = useRef<boolean>(false);
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleChannelCategoryChange = (nextCategory: ChannelCategory) => {
+    setChannelCategory(nextCategory);
+    setErrorMsg(null);
+    if (nextCategory === channelCategory) return;
+
+    // Keep cart item prices consistent with active Offline/Online channel pricing
+    setCartItems((prev) =>
+      prev.map((item) => {
+        if (item.productKind !== 'fixed') return item;
+        const sourceProduct = products.find((p) => p.id === item.productId);
+        if (!sourceProduct) return item;
+        const nextUnitPrice = resolvePosUnitPrice(sourceProduct, nextCategory);
+        if (nextUnitPrice <= 0 || nextUnitPrice === item.unitPrice) return item;
+        return {
+          ...item,
+          unitPrice: nextUnitPrice,
+          subtotalPrice: nextUnitPrice * item.quantity,
+        };
+      })
+    );
+  };
 
   // Sync full draft or reset form whenever modal opens or initialDraft changes
   useEffect(() => {
@@ -159,6 +201,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
     setCompletedTx(null);
     setErrorMsg(null);
+    submitLockRef.current = false;
 
     if (initialDraft) {
       const isOnline =
@@ -191,6 +234,11 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
           ? String(initialDraft.payment.cashReceived)
           : ''
       );
+      setQrisAdminFeeInput(
+        initialDraft.payment?.method === 'qris' && initialDraft.payment?.qrisAdminFee !== undefined
+          ? String(initialDraft.payment.qrisAdminFee)
+          : ''
+      );
       setBankName(initialDraft.payment?.bankName || 'BCA');
       setBankRefInput(initialDraft.payment?.bankRef || '');
     } else {
@@ -210,38 +258,51 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
       setDiscountReason('');
       setPaymentMethod('tunai');
       setCashReceivedInput('');
+      setQrisAdminFeeInput('');
       setBankName('BCA');
       setBankRefInput('');
     }
   }, [isOpen, initialDraft]);
 
-  // Derived Financial Calculations
-  const subtotal = useMemo(() => {
+  // Derived Financial Calculations (single source of truth)
+  const rawSubtotal = useMemo(() => {
     return cartItems.reduce((sum, it) => sum + it.subtotalPrice, 0);
   }, [cartItems]);
 
-  const totalHpp = useMemo(() => {
-    return cartItems.reduce((sum, it) => sum + it.subtotalHpp, 0);
-  }, [cartItems]);
+  const isWhatsAppOnline = channelCategory === 'Online Store' && onlineOrigin === 'WhatsApp';
 
-  const discountAmount = useMemo(() => {
-    const rawVal = parseFloat(discountValueInput) || 0;
-    if (rawVal <= 0) return 0;
-    if (discountType === 'percent') {
-      const pct = Math.min(100, Math.max(0, rawVal));
-      return Math.round((subtotal * pct) / 100);
-    }
-    return Math.min(subtotal, Math.max(0, rawVal));
-  }, [subtotal, discountType, discountValueInput]);
+  const pricingValidation = useMemo(() => {
+    return validateDiscountAndExtraFee({
+      subtotal: rawSubtotal,
+      discountType,
+      discountRawValue: discountValueInput,
+      isOnlineChannel: isWhatsAppOnline,
+      extraFeeRawValue: extraFeeInput,
+    });
+  }, [rawSubtotal, discountType, discountValueInput, isWhatsAppOnline, extraFeeInput]);
 
-  const extraFee = channelCategory === 'Online Store' ? Math.max(0, parseFloat(extraFeeInput) || 0) : 0;
-  const totalAmount = Math.max(0, subtotal - discountAmount + extraFee);
-  const grossProfit = totalAmount - totalHpp;
-  const grossMarginPct = totalAmount > 0 ? ((grossProfit / totalAmount) * 100).toFixed(1) : '0';
+  const { subtotal, totalHpp, discountAmount, extraFee, totalAmount } = useMemo(() => {
+    return calculateTransactionSummary({
+      items: cartItems,
+      discountType,
+      discountValue: pricingValidation.discountValue,
+      extraFee: isWhatsAppOnline ? pricingValidation.extraFee : 0,
+    });
+  }, [
+    cartItems,
+    discountType,
+    pricingValidation.discountValue,
+    pricingValidation.extraFee,
+    isWhatsAppOnline,
+  ]);
 
   // Cash change calculation
   const cashReceivedNum = parseFloat(cashReceivedInput) || 0;
   const cashChange = Math.max(0, cashReceivedNum - totalAmount);
+  const qrisCalc = useMemo(
+    () => validateAndComputeQrisPayment(totalAmount, qrisAdminFeeInput),
+    [totalAmount, qrisAdminFeeInput]
+  );
 
   // Categories list
   const categories = ['Semua', 'Makanan', 'Camilan', 'Minuman', 'Dessert'];
@@ -262,16 +323,24 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const handleAddProduct = (product: ProductItem) => {
     setErrorMsg(null);
 
+    if (!isProductSellableInPos(product, channelCategory)) {
+      setErrorMsg(
+        'Produk dengan harga Rp0 belum dapat dipilih di POS. Lengkapi harga pada menu Produk & HPP.'
+      );
+      return;
+    }
+
     if (product.productKind === 'topping') {
       setActiveToppingProduct(product);
       setTempToppingPicks({});
       return;
     }
 
-    const unitPrice =
-      channelCategory === 'Online Store'
-        ? product.sellingPriceOnline
-        : product.sellingPriceOffline;
+    const unitPrice = resolvePosUnitPrice(product, channelCategory);
+    if (unitPrice <= 0) {
+      setErrorMsg('Harga jual produk harus lebih dari Rp0.');
+      return;
+    }
     const unitHpp = product.hpp;
 
     const existingIdx = cartItems.findIndex(
@@ -312,7 +381,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const handleConfirmToppings = () => {
     if (!activeToppingProduct) return;
 
-    const availableToppings = activeToppingProduct.toppings || [];
+    const availableToppings = getSellableToppingsForPos(activeToppingProduct.toppings);
     const chosenToppings: TransactionToppingItem[] = [];
 
     availableToppings.forEach((top) => {
@@ -395,15 +464,29 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     setCashReceivedInput('');
     setCompletedTx(null);
     setErrorMsg(null);
+    submitLockRef.current = false;
     onClose();
   };
 
   // Common Submission Logic
   const executeSave = (mode: 'draft' | 'transaksi' | 'transaksi_cetak') => {
+    if (submitLockRef.current || isSubmitting) return;
     setErrorMsg(null);
 
     if (cartItems.length === 0) {
-      setErrorMsg('Pilih minimal 1 menu sebelum menyimpan.');
+      const msg = 'Pilih minimal 1 menu sebelum menyimpan.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!pricingValidation.isValid) {
+      const msg =
+        pricingValidation.discountError ||
+        pricingValidation.extraFeeError ||
+        'Periksa kembali nominal diskon atau biaya tambahan.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
       return;
     }
 
@@ -413,9 +496,10 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
       selectedOutlet === 'Semua Outlet' ||
       selectedOutlet.trim() === ''
     ) {
-      setErrorMsg(
-        'Pilih outlet fisik transaksi terlebih dahulu. "Semua Outlet" hanya untuk ringkasan tampilan.'
-      );
+      const msg =
+        'Pilih outlet fisik transaksi terlebih dahulu. "Semua Outlet" hanya untuk ringkasan tampilan.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
       return;
     }
 
@@ -426,9 +510,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
       ? 'selesai'
       : orderStatus;
 
-    // Payment validation if finishing as completed
+    // Payment validation only required when completing a transaction with totalAmount > Rp0
     let paymentDetails = undefined;
-    if (statusToSave === 'selesai') {
+    if (statusToSave === 'selesai' && totalAmount > 0) {
       let account: PaymentAccountType = 'kas_tunai';
       if (paymentMethod === 'tunai') {
         account = 'kas_tunai';
@@ -440,6 +524,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         }
       } else if (paymentMethod === 'qris') {
         account = 'saldo_qris';
+        if (!qrisCalc.isValid) {
+          const msg = qrisCalc.error || 'Biaya admin QRIS tidak valid.';
+          setErrorMsg(msg);
+          showToast(msg, 'error');
+          return;
+        }
       } else if (paymentMethod === 'transfer') {
         account = 'rekening_bank';
       }
@@ -449,7 +539,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         account,
         cashReceived: paymentMethod === 'tunai' ? cashReceivedNum : undefined,
         cashChange: paymentMethod === 'tunai' ? cashChange : undefined,
-        qrisGross: paymentMethod === 'qris' ? totalAmount : undefined,
+        qrisGross: paymentMethod === 'qris' ? qrisCalc.qrisGross : undefined,
+        qrisAdminFee: paymentMethod === 'qris' ? qrisCalc.qrisAdminFee : undefined,
+        qrisNet: paymentMethod === 'qris' ? qrisCalc.qrisNet : undefined,
         bankName: paymentMethod === 'transfer' ? bankName : undefined,
         bankRef: paymentMethod === 'transfer' ? bankRefInput || 'TRF-POS' : undefined,
         confirmedAt: new Date().toISOString(),
@@ -469,6 +561,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     const channelVal: ChannelType = channelCategory;
     const orderSourceVal = channelCategory === 'Online Store' ? onlineOrigin : 'Kasir Toko';
 
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
       const txPayload = {
@@ -483,7 +576,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         items: cartItems,
         generalNotes: generalNotes || undefined,
         discountType,
-        discountValue: Math.max(0, parseFloat(discountValueInput) || 0),
+        discountValue: pricingValidation.discountValue,
         discountReason: discountReason || undefined,
         status: statusToSave,
         payment: paymentDetails,
@@ -506,11 +599,16 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
           }, 300);
         }
       } else {
-        setErrorMsg('Draft tidak ditemukan atau gagal diperbarui.');
+        const msg = 'Draft tidak ditemukan atau sudah difinalisasi.';
+        setErrorMsg(msg);
+        showToast(msg, 'error');
       }
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Gagal menyimpan transaksi.');
+      const msg = err?.message || 'Gagal menyimpan transaksi.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -564,6 +662,8 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         msg += `Tunai Diterima : Rp ${tx.payment.cashReceived.toLocaleString('id-ID')}\n`;
         msg += `Kembalian      : Rp ${(tx.payment.cashChange || 0).toLocaleString('id-ID')}\n`;
       }
+    } else if ((tx.status === 'selesai' || tx.status === 'lunas') && tx.totalAmount === 0) {
+      msg += `Metode Bayar   : DISKON 100% / RP 0 (LUNAS)\n`;
     } else {
       msg += `Status Pesanan : ${tx.status.toUpperCase()}\n`;
     }
@@ -582,11 +682,13 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/65 backdrop-blur-xs animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
       onClick={handleModalClose}
     >
       <div
-        className="bg-white w-full max-w-5xl rounded-2xl p-4 sm:p-5 shadow-2xl border border-slate-100 max-h-[94vh] overflow-y-auto font-['Plus_Jakarta_Sans'] flex flex-col gap-3.5 text-slate-800"
+        role="dialog"
+        aria-modal="true"
+        className="bg-white w-full max-w-5xl rounded-[24px] sm:rounded-[28px] p-4 sm:p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto flex flex-col gap-3.5 text-[#1C1635]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* COMPLETED SUCCESS SCREEN */}
@@ -680,7 +782,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                     </div>
                   </div>
 
-                  {completedTx.payment && (
+                  {completedTx.payment ? (
                     <div className="pt-2 border-t border-dashed border-[#DECDF6] space-y-0.5 text-[11px] text-slate-600">
                       <div className="flex justify-between">
                         <span>Metode Bayar</span>
@@ -702,7 +804,13 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                           </>
                         )}
                     </div>
-                  )}
+                  ) : (completedTx.status === 'selesai' || completedTx.status === 'lunas') &&
+                    completedTx.totalAmount === 0 ? (
+                    <div className="pt-2 border-t border-dashed border-[#DECDF6] text-[11px] text-emerald-700 flex justify-between font-semibold">
+                      <span>Metode Bayar</span>
+                      <span>Diskon 100% (LUNAS · Rp 0)</span>
+                    </div>
+                  ) : null}
                 </div>
               );
             })()}
@@ -733,7 +841,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
               <button
                 type="button"
                 onClick={handleModalClose}
-                className="px-4 py-2 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] text-white text-xs font-semibold cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-semibold cursor-pointer"
               >
                 Tutup
               </button>
@@ -796,7 +904,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => setChannelCategory('Offline Store')}
+                      onClick={() => handleChannelCategoryChange('Offline Store')}
                       className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
                         channelCategory === 'Offline Store'
                           ? 'bg-[#3C21B7] text-white shadow-xs'
@@ -809,7 +917,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => setChannelCategory('Online Store')}
+                      onClick={() => handleChannelCategoryChange('Online Store')}
                       className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-semibold text-xs transition-all cursor-pointer ${
                         channelCategory === 'Online Store'
                           ? 'bg-emerald-600 text-white shadow-xs'
@@ -830,7 +938,13 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                         </label>
                         <select
                           value={onlineOrigin}
-                          onChange={(e) => setOnlineOrigin(e.target.value)}
+                          onChange={(e) => {
+                            const nextOrigin = e.target.value;
+                            setOnlineOrigin(nextOrigin);
+                            if (nextOrigin !== 'WhatsApp') {
+                              setExtraFeeInput('');
+                            }
+                          }}
                           className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
                         >
                           {ONLINE_ORIGINS.map((orig) => (
@@ -854,18 +968,28 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                         </select>
                       </div>
 
-                      <div>
-                        <label className="text-[10.5px] font-medium text-slate-500 block mb-0.5">
-                          Ongkir (Rp)
-                        </label>
-                        <input
-                          type="number"
-                          placeholder="0"
-                          value={extraFeeInput}
-                          onChange={(e) => setExtraFeeInput(e.target.value)}
-                          className="w-full bg-white border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none"
-                        />
-                      </div>
+                      {onlineOrigin === 'WhatsApp' && (
+                        <div>
+                          <label className="text-[10.5px] font-medium text-slate-500 block mb-0.5">
+                            Ongkir WhatsApp (Rp)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            placeholder="0"
+                            value={extraFeeInput}
+                            onChange={(e) => setExtraFeeInput(e.target.value)}
+                            className={`w-full bg-white border rounded-lg px-2 py-1.5 text-xs text-slate-800 focus:outline-none ${
+                              pricingValidation.extraFeeError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200'
+                            }`}
+                          />
+                          {pricingValidation.extraFeeError && (
+                            <p className="text-[10px] font-semibold text-rose-600 mt-0.5">
+                              {pricingValidation.extraFeeError}
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -937,10 +1061,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   {/* Product Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
                     {filteredProducts.map((p) => {
-                      const price =
-                        channelCategory === 'Online Store'
-                          ? p.sellingPriceOnline
-                          : p.sellingPriceOffline;
+                      const price = resolvePosUnitPrice(p, channelCategory);
                       return (
                         <div
                           key={p.id}
@@ -967,6 +1088,11 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                       );
                     })}
                   </div>
+                  {hiddenUnpricedCount > 0 && (
+                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded-lg px-2.5 py-1.5">
+                      {hiddenUnpricedCount} produk berharga Rp 0 tidak ditampilkan di POS. Lengkapi harga di halaman Produk & HPP.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1048,29 +1174,40 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   {/* Summary & Payment */}
                   <div className="pt-2 border-t border-slate-200 space-y-2 text-xs">
                     {/* Diskon */}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <select
-                        value={discountType}
-                        onChange={(e) => setDiscountType(e.target.value as 'nominal' | 'percent')}
-                        className="bg-white border border-slate-200 rounded px-1.5 py-1 text-[11px] text-slate-700"
-                      >
-                        <option value="nominal">Rp</option>
-                        <option value="percent">%</option>
-                      </select>
-                      <input
-                        type="number"
-                        placeholder="Diskon"
-                        value={discountValueInput}
-                        onChange={(e) => setDiscountValueInput(e.target.value)}
-                        className="w-20 bg-white border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Keterangan diskon..."
-                        value={discountReason}
-                        onChange={(e) => setDiscountReason(e.target.value)}
-                        className="flex-1 min-w-[120px] bg-white border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
-                      />
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <select
+                          value={discountType}
+                          onChange={(e) => setDiscountType(e.target.value as 'nominal' | 'percent')}
+                          className="bg-white border border-slate-200 rounded px-1.5 py-1 text-[11px] text-slate-700"
+                        >
+                          <option value="nominal">Rp</option>
+                          <option value="percent">%</option>
+                        </select>
+                        <input
+                          type="number"
+                          min="0"
+                          max={discountType === 'percent' ? 100 : undefined}
+                          placeholder="Diskon"
+                          value={discountValueInput}
+                          onChange={(e) => setDiscountValueInput(e.target.value)}
+                          className={`w-20 bg-white border rounded px-2 py-1 text-xs text-slate-800 focus:outline-none ${
+                            pricingValidation.discountError ? 'border-rose-400 bg-rose-50/30' : 'border-slate-200'
+                          }`}
+                        />
+                        <input
+                          type="text"
+                          placeholder="Keterangan diskon..."
+                          value={discountReason}
+                          onChange={(e) => setDiscountReason(e.target.value)}
+                          className="flex-1 min-w-[120px] bg-white border border-slate-200 rounded px-2 py-1 text-xs text-slate-800 focus:outline-none"
+                        />
+                      </div>
+                      {pricingValidation.discountError && (
+                        <p className="text-[10.5px] font-semibold text-rose-600">
+                          {pricingValidation.discountError}
+                        </p>
+                      )}
                     </div>
 
                     {/* Breakdown */}
@@ -1098,12 +1235,20 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                     </div>
 
                     {/* Payment Selector */}
-                    {(orderStatus === 'selesai' || channelCategory === 'Offline Store') && (
-                      <div className="space-y-1.5 pt-1">
+                    {(orderStatus === 'selesai' || channelCategory === 'Offline Store') &&
+                      (totalAmount === 0 && cartItems.length > 0 && pricingValidation.isValid ? (
+                        <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-800 font-medium">
+                          Total pembayaran <strong>Rp 0</strong> (Diskon 100%). Transaksi akan dicatat lunas tanpa mutasi saldo kas/bank/QRIS.
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5 pt-1">
                         <div className="grid grid-cols-3 gap-1">
                           <button
                             type="button"
-                            onClick={() => setPaymentMethod('tunai')}
+                            onClick={() => {
+                              setPaymentMethod('tunai');
+                              setQrisAdminFeeInput('');
+                            }}
                             className={`py-1 rounded-lg text-center font-semibold text-xs border ${
                               paymentMethod === 'tunai'
                                 ? 'bg-[#3C21B7] text-white border-[#3C21B7]'
@@ -1125,7 +1270,10 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                           </button>
                           <button
                             type="button"
-                            onClick={() => setPaymentMethod('transfer')}
+                            onClick={() => {
+                              setPaymentMethod('transfer');
+                              setQrisAdminFeeInput('');
+                            }}
                             className={`py-1 rounded-lg text-center font-semibold text-xs border ${
                               paymentMethod === 'transfer'
                                 ? 'bg-[#3C21B7] text-white border-[#3C21B7]'
@@ -1163,8 +1311,37 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                             )}
                           </div>
                         )}
+
+                        {/* QRIS Admin Fee helper */}
+                        {paymentMethod === 'qris' && (
+                          <div className="bg-white p-2 rounded-lg border border-slate-200 space-y-1.5">
+                            <label className="block text-[10.5px] font-semibold text-slate-600">
+                              Biaya Admin QRIS (Rp)
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="0"
+                              value={qrisAdminFeeInput}
+                              onChange={(e) => setQrisAdminFeeInput(e.target.value)}
+                              className={`w-full bg-slate-50 border rounded px-2 py-1 text-xs text-slate-800 font-bold tabular-nums focus:outline-none ${
+                                !qrisCalc.isValid ? 'border-rose-400 bg-rose-50/40' : 'border-slate-200 focus:border-[#6C47FF]'
+                              }`}
+                            />
+                            {!qrisCalc.isValid ? (
+                              <p className="text-[10.5px] font-semibold text-rose-600">
+                                {qrisCalc.error}
+                              </p>
+                            ) : (
+                              <div className="flex justify-between text-[11px] font-semibold text-emerald-700 tabular-nums">
+                                <span>Dana Bersih Diterima:</span>
+                                <span>Rp {qrisCalc.qrisNet.toLocaleString('id-ID')}</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    ))}
                   </div>
                 </div>
 
@@ -1173,7 +1350,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
-                      disabled={isSubmitting || cartItems.length === 0}
+                      disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
                       onClick={() => executeSave('draft')}
                       className="py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
@@ -1182,7 +1359,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                     <button
                       type="button"
-                      disabled={isSubmitting || cartItems.length === 0}
+                      disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
                       onClick={() => executeSave('transaksi')}
                       className="py-2 px-3 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] text-white text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer"
                     >
@@ -1192,7 +1369,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                   <button
                     type="button"
-                    disabled={isSubmitting || cartItems.length === 0}
+                    disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
                     onClick={() => executeSave('transaksi_cetak')}
                     className="w-full py-2 px-3 rounded-xl bg-[#EDE7F6] hover:bg-[#E3D8F4] text-[#3C21B7] text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
@@ -1206,11 +1383,13 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
             {/* Topping Modal */}
             {activeToppingProduct && (
               <div
-                className="fixed inset-0 z-60 flex items-center justify-center p-3 bg-[#1C1635]/65 backdrop-blur-xs animate-in fade-in duration-100"
+                className="fixed inset-0 z-[60] flex items-center justify-center p-3 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
                 onClick={() => setActiveToppingProduct(null)}
               >
                 <div
-                  className="bg-white rounded-2xl p-4 w-full max-w-sm shadow-xl border border-slate-100 space-y-3 font-['Plus_Jakarta_Sans']"
+                  role="dialog"
+                  aria-modal="true"
+                  className="bg-white rounded-[24px] p-4 sm:p-5 w-full max-w-sm shadow-2xl border border-slate-100 space-y-3"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
@@ -1227,7 +1406,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   </div>
 
                   <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                    {(activeToppingProduct.toppings || []).map((top) => {
+                    {getSellableToppingsForPos(activeToppingProduct.toppings).map((top) => {
                       const qty = tempToppingPicks[top.id] || 0;
                       return (
                         <div
@@ -1273,18 +1452,18 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                     })}
                   </div>
 
-                  <div className="flex justify-end gap-1.5 pt-1.5 border-t border-slate-100">
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                     <button
                       type="button"
                       onClick={() => setActiveToppingProduct(null)}
-                      className="px-3 py-1.5 rounded-lg text-slate-600 text-xs"
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
                     >
                       Batal
                     </button>
                     <button
                       type="button"
                       onClick={handleConfirmToppings}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#3C21B7] text-white text-xs font-semibold"
+                      className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-semibold cursor-pointer shadow-xs"
                     >
                       Tambahkan
                     </button>

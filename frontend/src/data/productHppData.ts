@@ -1,9 +1,27 @@
+export type IngredientCategory =
+  | 'Bahan Baku'
+  | 'Protein'
+  | 'Tepung & Kering'
+  | 'Bumbu & Saus'
+  | 'Dairy & Keju'
+  | 'Minuman'
+  | 'Kemasan'
+  | string;
+
 export interface IngredientItem {
   id: string;
+  code?: string;
   name: string;
-  category: 'Bahan Baku';
+  category: IngredientCategory;
+  /** Calculation base unit (aligned with PostgreSQL `ingredients.unit`). */
   unit: string;
-  unitPrice: number; // in IDR
+  /** Cost per 1 base unit in IDR (aligned with `ingredients.latest_unit_cost`). */
+  unitPrice: number;
+  baseUnit?: string;
+  purchasePrice?: number;
+  purchaseQuantity?: number;
+  purchaseUnit?: string;
+  isActive?: boolean;
   stockQuantity: number;
   minStock: number;
   supplier: string;
@@ -17,6 +35,12 @@ export interface RecipeIngredient {
   unit: string;
   costPerUnit: number;
   subtotal: number;
+  /** Base unit of the referenced master ingredient. */
+  baseUnit?: string;
+  /** Usage quantity normalized into `baseUnit` for PostgreSQL `fn_get_product_base_hpp`. */
+  normalizedQuantity?: number;
+  /** Explicit unit-compatibility validation error when units are incompatible. */
+  unitMismatchError?: string;
 }
 
 export type ProductCategory = 'Makanan' | 'Minuman' | string;
@@ -46,6 +70,8 @@ export interface ProductItem {
   name: string;
   category: ProductCategory | string;
   status: 'Tersedia' | 'Stok Kritis' | 'Pre-Order';
+  /** Active visibility in POS cashier; inactive products remain intact for historical reports. */
+  isActive?: boolean;
   productKind: ProductKind;
   salesUnit: string; // 'porsi', 'cup', dll.
   sellingPriceOffline: number; // POS Dine-in / Offline
@@ -54,9 +80,21 @@ export interface ProductItem {
   grossMargin: number; // percentage
   portionVolume: number; // daily average portions
   imageUrl: string;
-  ingredientsCost: number; // recipe cost
-  packagingCost: number;
-  operationalCost: number; // gas, listrik, dll.
+  ingredientsCost: number; // per-unit recipe cost (backward-compatible)
+  packagingCost: number; // per-unit packaging cost (backward-compatible)
+  operationalCost: number; // per-unit operational cost (backward-compatible)
+  /** Batch production yield (defaults to 1 for legacy products). */
+  yieldQuantity?: number;
+  /** Yield unit label, e.g. 'pcs', 'porsi', 'cup'. */
+  yieldUnit?: string;
+  /** Total ingredient cost for 1 production batch. */
+  batchIngredientsCost?: number;
+  /** Total packaging cost for 1 production batch. */
+  batchPackagingCost?: number;
+  /** Total operational cost for 1 production batch. */
+  batchOperationalCost?: number;
+  /** Total production cost for 1 batch before dividing by `yieldQuantity`. */
+  totalBatchCost?: number;
   recipe: RecipeIngredient[];
   toppings?: ProductTopping[];
 }

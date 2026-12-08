@@ -3,6 +3,8 @@ import {
   outletStore,
   OutletItem,
   OutletPerformanceStats,
+  OutletDeleteResult,
+  OutletUsageInfo,
 } from '../data/outletStore';
 import { useTransactionStore } from './useTransactionStore';
 
@@ -68,6 +70,14 @@ export function useOutletStore() {
     return outletStore.toggleStatus(id);
   }, []);
 
+  const getOutletUsageInfo = useCallback((id: string): OutletUsageInfo => {
+    return outletStore.getOutletUsageInfo(id);
+  }, []);
+
+  const deleteOutlet = useCallback((id: string): OutletDeleteResult => {
+    return outletStore.deleteOutlet(id);
+  }, []);
+
   const getStats = useCallback(
     (outlet: OutletItem): OutletPerformanceStats => {
       return outletStore.getStats(outlet, transactions);
@@ -88,6 +98,8 @@ export function useOutletStore() {
     addOutlet,
     updateOutlet,
     toggleOutletStatus,
+    getOutletUsageInfo,
+    deleteOutlet,
     getStats,
   };
 }

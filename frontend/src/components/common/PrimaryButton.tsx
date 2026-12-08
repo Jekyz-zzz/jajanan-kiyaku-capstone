@@ -22,17 +22,17 @@ export const PrimaryButton: React.FC<PrimaryButtonProps> = ({
   ...props
 }) => {
   const sizeStyles = {
-    sm: 'px-3 py-1.5 text-xs rounded-xl gap-1.5',
-    md: 'px-4 py-2 text-xs sm:text-sm rounded-2xl gap-2',
-    lg: 'px-5 py-3 text-sm font-semibold rounded-2xl gap-2.5',
+    sm: 'min-h-[36px] px-3.5 py-1.5 text-xs rounded-xl gap-1.5',
+    md: 'min-h-[40px] px-4 py-2 text-xs sm:text-sm rounded-xl gap-2',
+    lg: 'min-h-[44px] px-5 py-2.5 text-sm font-semibold rounded-2xl gap-2.5',
   };
 
   const variantStyles = {
-    primary: 'bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-[0.98] text-white shadow-xs font-semibold',
-    secondary: 'bg-[#7B57FF] hover:bg-[#6844EE] text-white shadow-xs font-semibold',
-    dark: 'bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-[0.98] text-white shadow-xs font-semibold',
-    outline: 'bg-white/70 hover:bg-white text-slate-700 border border-slate-200/80 shadow-xs font-medium',
-    ghost: 'hover:bg-slate-100 text-slate-600 hover:text-slate-900 font-medium',
+    primary: 'bg-[#6C47FF] hover:bg-[#5835E5] active:scale-[0.98] text-white shadow-xs font-semibold',
+    secondary: 'bg-[#6C47FF] hover:bg-[#5835E5] active:scale-[0.98] text-white shadow-xs font-semibold',
+    dark: 'bg-[#6C47FF] hover:bg-[#5835E5] active:scale-[0.98] text-white shadow-xs font-semibold',
+    outline: 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-xs font-semibold',
+    ghost: 'hover:bg-slate-100 text-slate-600 hover:text-[#1C1635] font-medium',
     danger: 'bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 font-semibold',
   };
 

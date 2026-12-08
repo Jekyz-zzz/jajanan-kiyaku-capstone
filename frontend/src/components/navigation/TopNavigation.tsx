@@ -6,6 +6,7 @@ import {
   Receipt,
   Wallet,
   FileBarChart,
+  BarChart3,
   Bell,
   Plus,
   LogOut,
@@ -33,7 +34,6 @@ interface TopNavigationProps {
   selectedOutlet?: OutletOption;
   setSelectedOutlet?: (outlet: OutletOption) => void;
   onOpenNewTransaction: () => void;
-  onOpenLedgerModal: () => void;
   onOpenMobileMenu: () => void;
   onShowToast?: (msg: string) => void;
 }
@@ -42,7 +42,6 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   selectedOutlet,
   setSelectedOutlet,
   onOpenNewTransaction,
-  onOpenLedgerModal,
   onOpenMobileMenu,
   onShowToast,
 }) => {
@@ -139,6 +138,11 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       path: '/laporan',
       label: 'Laporan',
       icon: FileBarChart,
+    },
+    {
+      path: '/analitik',
+      label: 'Analitik',
+      icon: BarChart3,
     },
   ];
 

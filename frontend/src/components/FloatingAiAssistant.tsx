@@ -18,6 +18,8 @@ import { useProfileStore } from '../hooks/useProfileStore';
 interface FloatingAiAssistantProps {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
+  initialPrompt?: string | null;
+  onConsumeInitialPrompt?: () => void;
 }
 
 interface ChatMessage {
@@ -85,6 +87,8 @@ const MOCK_RECOMMENDATIONS: Record<string, HppRecommendation> = {
 export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
   isOpen,
   setIsOpen,
+  initialPrompt,
+  onConsumeInitialPrompt,
 }) => {
   const navigate = useNavigate();
   const { profile } = useProfileStore();
@@ -117,6 +121,14 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     }
   }, [messages, isOpen, isTyping]);
 
+  useEffect(() => {
+    if (isOpen && initialPrompt && initialPrompt.trim()) {
+      handleSendMessage(initialPrompt);
+      onConsumeInitialPrompt?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialPrompt]);
+
   // Handle User Applying AI Recommendation
   const handleApplyRecommendation = (rec: HppRecommendation) => {
     aiRecommendationBridge.setRecommendation(rec);
@@ -141,20 +153,40 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
       let aiResponse: ChatMessage;
       const lower = userText.toLowerCase();
 
-      // Check for HPP Recommendation triggers
-      const isHppQuery =
-        lower.includes('hpp') ||
-        lower.includes('rekomendasi') ||
-        lower.includes('harga') ||
-        lower.includes('hitung') ||
-        lower.includes('dimsum') ||
-        lower.includes('udang') ||
-        lower.includes('takoyaki') ||
-        lower.includes('matcha') ||
-        lower.includes('cireng') ||
-        lower.includes('menu');
+      // Operational & financial analytics queries (not yet connected to live analytics engine)
+      const isAnalyticsQuery =
+        lower.includes('penjualan') ||
+        lower.includes('terlaris') ||
+        lower.includes('banyak terjual') ||
+        lower.includes('pengeluaran') ||
+        lower.includes('outlet') ||
+        lower.includes('cabang') ||
+        lower.includes('omzet');
 
-      if (isHppQuery) {
+      // Check for HPP Recommendation triggers (only when not an operational analytics query)
+      const isHppQuery =
+        !isAnalyticsQuery &&
+        (lower.includes('hpp') ||
+          lower.includes('rekomendasi') ||
+          lower.includes('harga') ||
+          lower.includes('hitung') ||
+          lower.includes('dimsum') ||
+          lower.includes('udang') ||
+          lower.includes('takoyaki') ||
+          lower.includes('matcha') ||
+          lower.includes('cireng'));
+
+      if (isAnalyticsQuery) {
+        aiResponse = {
+          id: `ai-${Date.now()}`,
+          sender: 'ai',
+          text: 'Asisten Usaha belum terhubung ke analisis data penjualan, pengeluaran, produk terlaris, maupun performa outlet secara langsung. Untuk melihat data aktual saat ini, silakan periksa ringkasan di Dashboard, halaman Transaksi, Keuangan, atau Laporan.',
+          suggestions: [
+            'Rekomendasi HPP Dimsum Mentai',
+            'Rekomendasi HPP Udang Keju',
+          ],
+        };
+      } else if (isHppQuery) {
         let matchedRec: HppRecommendation = MOCK_RECOMMENDATIONS.dimsum;
 
         if (lower.includes('udang')) {
@@ -197,21 +229,11 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
             'Simulasi HPP Bahan Baku',
           ],
         };
-      } else if (lower.includes('penjualan') || lower.includes('omzet') || lower.includes('performa')) {
-        aiResponse = {
-          id: `ai-${Date.now()}`,
-          sender: 'ai',
-          text: 'Ringkasan Penjualan Hari Ini:\n• Status: Sistem aktif dan siap mencatat transaksi.\n• Saluran: Kasir POS, Offline Store & Online.\n\nKlik menu Transaksi untuk membuat pesanan baru.',
-          suggestions: [
-            'Rekomendasi HPP Dimsum Mentai',
-            'Simulasi HPP Bahan Baku',
-          ],
-        };
       } else if (lower.includes('stok') || lower.includes('bahan') || lower.includes('resep') || lower.includes('komposisi')) {
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: 'Perhitungan Komposisi Bahan & Resep:\n• Kelola rincian bahan dan biaya per porsi di modul Produk & HPP.\n• Selalu perbarui harga beli bahan utama seperti Udang, Keju, dan Tepung agar margin tetap akurat.',
+          text: 'Perhitungan komposisi bahan dan resep dikelola di modul Produk & HPP. Perbarui harga beli bahan utama secara berkala agar estimasi HPP tetap sesuai.',
           suggestions: [
             'Rekomendasi HPP Udang Keju',
             'Rekomendasi HPP Dimsum Mentai',
@@ -221,7 +243,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
         aiResponse = {
           id: `ai-${Date.now()}`,
           sender: 'ai',
-          text: `Pertanyaan Anda telah dicatat. Sebagai prototype asisten, saya dapat membantu simulasi rekomendasi HPP dan harga jual menu:`,
+          text: 'Pertanyaan Anda telah diterima. Saat ini asisten baru mendukung simulasi rekomendasi HPP dan harga jual menu:',
           suggestions: [
             'Rekomendasi HPP Dimsum Mentai',
             'Rekomendasi HPP Udang Keju',

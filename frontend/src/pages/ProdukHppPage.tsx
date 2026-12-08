@@ -11,25 +11,44 @@ import {
   List,
   Eye,
   Edit2,
-  Trash2
+  Trash2,
+  PackageOpen,
+  Power
 } from 'lucide-react';
 import { ProductItem, DEFAULT_PRODUCT_CATEGORIES } from '../data/productHppData';
 import { useProductStore } from '../hooks/useProductStore';
+import { useIngredientStore } from '../hooks/useIngredientStore';
 import { ProductCard } from '../components/produk-hpp/ProductCard';
 import { ProductDetailModal } from '../components/produk-hpp/ProductDetailModal';
 import { ProductFormModal } from '../components/produk-hpp/ProductFormModal';
 import { ProductDeleteModal } from '../components/produk-hpp/ProductDeleteModal';
+import { IngredientManagerSection } from '../components/produk-hpp/IngredientManagerSection';
 import { aiRecommendationBridge } from '../data/aiRecommendationBridge';
 import { CustomDropdown } from '../components/common/CustomDropdown';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useProductCategories } from '../hooks/useProductCategories';
 
+import { ToastType } from '../components/common/Toast';
+
 interface ProdukHppPageProps {
-  onShowToast: (message: string) => void;
+  onShowToast: (message: string, type?: ToastType) => void;
 }
 
 export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => {
-  // Product state from persistent reactive store
-  const { products, addProduct, updateProduct, deleteProduct } = useProductStore();
+  // Product & ingredient states from persistent reactive stores
+  const {
+    products,
+    addProduct,
+    updateProduct,
+    toggleProductActive,
+    getProductUsageInfo,
+    deleteProductSafe,
+  } = useProductStore();
+  const { ingredients } = useIngredientStore({ includeInactive: true });
+
+  // Active sub-tab: Produk & HPP vs Master Bahan Baku
+  const [activeTab, setActiveTab] = useState<'products' | 'ingredients'>('products');
+  const [ingredientAddSignal, setIngredientAddSignal] = useState(0);
 
   // Search & Filters state
   const [searchQuery, setSearchQuery] = useState('');
@@ -44,12 +63,15 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [productToDelete, setProductToDelete] = useState<ProductItem | null>(null);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [productToToggle, setProductToToggle] = useState<ProductItem | null>(null);
+  const [isTogglingProduct, setIsTogglingProduct] = useState(false);
 
   // Listen to incoming AI HPP Recommendations
   useEffect(() => {
     const checkPending = () => {
       const pending = aiRecommendationBridge.consumePendingRecommendation();
       if (pending) {
+        setActiveTab('products');
         setProductToEdit(null);
         setAiDraft({
           name: pending.productName,
@@ -60,9 +82,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
           operationalCost: 500,
         });
         setIsFormModalOpen(true);
-        onShowToast(
-          `Rekomendasi harga Rp ${pending.recommendedPrice.toLocaleString('id-ID')} untuk "${pending.productName}" diterapkan ke form. Silakan sesuaikan lalu simpan.`
-        );
+        onShowToast('Rekomendasi harga diterapkan ke form.', 'info');
       }
     };
 
@@ -83,11 +103,13 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
     return ['Semua', ...combined];
   }, [categories, products]);
 
-  const availableStatuses = ['Semua', 'Tersedia', 'Stok Kritis', 'Pre-Order'];
+  const availableStatuses = ['Semua', 'Tersedia', 'Stok Kritis', 'Pre-Order', 'Nonaktif'];
 
   // Summary Metrics calculated dynamically from active product data
   const totalProducts = products.length;
-  const activeProducts = products.filter((p) => p.status === 'Tersedia').length;
+  const activeProducts = products.filter(
+    (p) => p.isActive !== false && p.status === 'Tersedia'
+  ).length;
   const totalCategories = new Set(products.map((p) => p.category)).size;
   const needsEvaluationCount = products.filter((p) => p.grossMargin < 50 || p.hpp === 0).length;
 
@@ -96,7 +118,13 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
     return products.filter((p) => {
       const matchSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase().trim());
       const matchCategory = categoryFilter === 'Semua' || p.category === categoryFilter;
-      const matchStatus = statusFilter === 'Semua' || p.status === statusFilter;
+      const isActive = p.isActive !== false;
+      const matchStatus =
+        statusFilter === 'Semua'
+          ? true
+          : statusFilter === 'Nonaktif'
+            ? !isActive
+            : isActive && p.status === statusFilter;
       return matchSearch && matchCategory && matchStatus;
     });
   }, [products, searchQuery, categoryFilter, statusFilter]);
@@ -123,21 +151,67 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
     setIsDeleteModalOpen(true);
   };
 
-  const handleSaveProduct = (savedProduct: ProductItem) => {
-    if (productToEdit) {
-      updateProduct(savedProduct.id, savedProduct);
-    } else {
-      addProduct(savedProduct);
+  const handleSaveProduct = (savedProduct: ProductItem): boolean => {
+    try {
+      if (productToEdit) {
+        const ok = updateProduct(savedProduct.id, savedProduct);
+        if (ok) {
+          onShowToast('Perubahan berhasil disimpan.', 'success');
+          return true;
+        }
+        onShowToast('Gagal menyimpan data.', 'error');
+        return false;
+      }
+
+      const added = addProduct(savedProduct);
+      if (added && added.id) {
+        onShowToast('Produk berhasil ditambahkan.', 'success');
+        return true;
+      }
+      onShowToast('Gagal menyimpan data.', 'error');
+      return false;
+    } catch {
+      onShowToast('Gagal menyimpan data.', 'error');
+      return false;
     }
-    const actionLabel = productToEdit ? 'diperbarui' : 'ditambahkan';
-    onShowToast(`Produk "${savedProduct.name}" berhasil ${actionLabel}.`);
   };
 
-  const handleDeleteConfirmed = (productId: string) => {
-    const target = products.find((p) => p.id === productId);
-    deleteProduct(productId);
-    if (target) {
-      onShowToast(`Produk "${target.name}" telah dihapus.`);
+  const handleDeleteConfirmed = (productId: string): boolean => {
+    try {
+      const res = deleteProductSafe(productId);
+      if (res.ok) {
+        onShowToast('Produk berhasil dihapus.', 'success');
+        return true;
+      }
+      onShowToast(
+        res.blockedByRelation ? 'Produk tidak dapat dihapus.' : res.error || 'Gagal menghapus produk.',
+        res.blockedByRelation ? 'warning' : 'error'
+      );
+      return false;
+    } catch {
+      onShowToast('Gagal menghapus produk.', 'error');
+      return false;
+    }
+  };
+
+  const executeToggleProductActive = (prod: ProductItem, forceActive?: boolean): boolean => {
+    if (isTogglingProduct) return false;
+    setIsTogglingProduct(true);
+    try {
+      const res = toggleProductActive(prod.id, forceActive);
+      if (res.ok && res.product) {
+        const isNowActive = res.product.isActive !== false;
+        onShowToast(
+          isNowActive ? 'Produk berhasil diaktifkan kembali.' : 'Produk berhasil dinonaktifkan.',
+          'success'
+        );
+        return true;
+      }
+      onShowToast(res.error || 'Gagal mengubah status produk.', 'error');
+      return false;
+    } finally {
+      setIsTogglingProduct(false);
+      setProductToToggle(null);
     }
   };
 
@@ -150,116 +224,157 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
   const isFiltered = searchQuery !== '' || categoryFilter !== 'Semua' || statusFilter !== 'Semua';
 
   return (
-    <div className="w-full flex flex-col gap-4 sm:gap-5 font-['Plus_Jakarta_Sans'] pb-8">
+    <div className="w-full flex flex-col gap-4 sm:gap-5 font-jakarta pb-8">
 
       {/* 1. Page Header: Compact & consistent with Dashboard HeaderBar */}
       <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1C1635]">
-            Produk & HPP
+            {activeTab === 'products' ? 'Produk & HPP' : 'Master Bahan Baku'}
           </h1>
-
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
-          <button
-            onClick={handleOpenAdd}
-            className="flex items-center gap-2 px-4 py-2 sm:py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-98 text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" strokeWidth={2.5} />
-            <span>Tambah Produk</span>
-          </button>
+          {activeTab === 'products' ? (
+            <button
+              onClick={handleOpenAdd}
+              className="flex items-center gap-2 px-4 py-2 sm:py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-98 text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.5} />
+              <span>Tambah Produk</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => setIngredientAddSignal((c) => c + 1)}
+              className="flex items-center gap-2 px-4 py-2 sm:py-2.5 rounded-2xl bg-[#6C47FF] hover:bg-[#5B3AE0] active:scale-98 text-white text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" strokeWidth={2.5} />
+              <span>Tambah Bahan Baku</span>
+            </button>
+          )}
         </div>
       </div>
 
+      {/* 1b. Module Tab Switcher */}
+      <div
+        role="tablist"
+        aria-label="Navigasi Modul Produk & Bahan Baku"
+        className="w-full sm:w-auto grid grid-cols-2 sm:inline-flex items-center sm:self-start bg-white/90 p-1.5 rounded-2xl border border-white/80 shadow-xs gap-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'products'}
+          onClick={() => setActiveTab('products')}
+          className={`flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            activeTab === 'products'
+              ? 'bg-[#6C47FF] text-white shadow-xs'
+              : 'text-slate-600 hover:text-[#1C1635] hover:bg-slate-50'
+          }`}
+        >
+          <Package className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Produk &amp; HPP</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+              activeTab === 'products'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {totalProducts}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'ingredients'}
+          onClick={() => setActiveTab('ingredients')}
+          className={`flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            activeTab === 'ingredients'
+              ? 'bg-[#6C47FF] text-white shadow-xs'
+              : 'text-slate-600 hover:text-[#1C1635] hover:bg-slate-50'
+          }`}
+        >
+          <PackageOpen className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">Master Bahan Baku</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+              activeTab === 'ingredients'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {ingredients.length}
+          </span>
+        </button>
+      </div>
+
+      {activeTab === 'ingredients' ? (
+        <IngredientManagerSection
+          products={products}
+          onShowToast={onShowToast}
+          isAddModalSignal={ingredientAddSignal}
+        />
+      ) : (
+        <>
+
       {/* 2. Summary Metrics: 4 clean cards */}
       <section aria-label="Ringkasan Katalog Produk" className="w-full">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
 
           {/* Card 1: Total Produk */}
-          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-6 h-6 rounded-full bg-purple-50 flex items-center justify-center text-[#6C47FF]">
-                    <Package className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="text-xs font-semibold text-slate-700">Total Produk</span>
-                </div>
+          <div className="bg-white rounded-[24px] p-4 sm:p-5 shadow-xs border border-slate-200/80 transition-all flex flex-col justify-between">
+            <div className="flex items-center gap-2 mb-2.5">
+              <div className="w-7 h-7 rounded-xl bg-[#ECEAF8] flex items-center justify-center text-[#6C47FF] shrink-0">
+                <Package className="w-4 h-4" />
               </div>
-
-              <div className="flex items-baseline gap-2">
-                <span className="text-xl xl:text-[26px] font-bold text-[#1C1635] tracking-tight tabular-nums">
-                  {totalProducts} Menu
-                </span>
-              </div>
+              <span className="text-xs font-semibold text-slate-600">Total Produk</span>
             </div>
+            <span className="text-lg sm:text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums">
+              {totalProducts} Menu
+            </span>
           </div>
 
           {/* Card 2: Produk Aktif */}
-          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-6 h-6 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="text-xs font-semibold text-slate-700">Produk Aktif</span>
-                </div>
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                  Siap Jual
-                </span>
+          <div className="bg-white rounded-[24px] p-4 sm:p-5 shadow-xs border border-slate-200/80 transition-all flex flex-col justify-between">
+            <div className="flex items-center gap-2 mb-2.5">
+              <div className="w-7 h-7 rounded-xl bg-emerald-50 flex items-center justify-center text-emerald-600 shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
               </div>
-
-              <div className="flex items-baseline gap-2">
-                <span className="text-xl xl:text-[26px] font-bold text-emerald-700 tracking-tight tabular-nums">
-                  {activeProducts} Menu
-                </span>
-              </div>
+              <span className="text-xs font-semibold text-slate-600">Siap Jual</span>
             </div>
+            <span className="text-lg sm:text-xl xl:text-2xl font-bold text-emerald-700 tracking-tight tabular-nums">
+              {activeProducts} Menu
+            </span>
           </div>
 
           {/* Card 3: Kategori Menu */}
-          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-6 h-6 rounded-full bg-purple-50 flex items-center justify-center text-[#6C47FF]">
-                    <Layers className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="text-xs font-semibold text-slate-700">Kategori Menu</span>
-                </div>
+          <div className="bg-white rounded-[24px] p-4 sm:p-5 shadow-xs border border-slate-200/80 transition-all flex flex-col justify-between">
+            <div className="flex items-center gap-2 mb-2.5">
+              <div className="w-7 h-7 rounded-xl bg-[#ECEAF8] flex items-center justify-center text-[#6C47FF] shrink-0">
+                <Layers className="w-4 h-4" />
               </div>
-
-              <div className="flex items-baseline gap-2">
-                <span className="text-xl xl:text-[26px] font-bold text-[#1C1635] tracking-tight tabular-nums">
-                  {totalCategories} Kategori
-                </span>
-              </div>
+              <span className="text-xs font-semibold text-slate-600">Kategori</span>
             </div>
+            <span className="text-lg sm:text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums">
+              {totalCategories} Kategori
+            </span>
           </div>
 
           {/* Card 4: Margin Perlu Evaluasi */}
-          <div className="bg-white rounded-[26px] p-4 xl:p-5 shadow-xs border border-white/60 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group">
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-6 h-6 rounded-full bg-amber-50 flex items-center justify-center text-amber-500">
-                    <AlertTriangle className="w-3.5 h-3.5" />
-                  </div>
-                  <span className="text-xs font-semibold text-slate-700">Margin Perlu Evaluasi</span>
+          <div className="bg-white rounded-[24px] p-4 sm:p-5 shadow-xs border border-slate-200/80 transition-all flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-1 mb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-amber-50 flex items-center justify-center text-amber-500 shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
                 </div>
-                <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">
-                  &lt; 50%
-                </span>
-              </div>
-
-              <div className="flex items-baseline gap-2">
-                <span className="text-xl xl:text-[26px] font-bold text-amber-600 tracking-tight tabular-nums">
-                  {needsEvaluationCount} Menu
-                </span>
+                <span className="text-xs font-semibold text-slate-600">Margin &lt;50%</span>
               </div>
             </div>
+            <span className="text-lg sm:text-xl xl:text-2xl font-bold text-amber-600 tracking-tight tabular-nums">
+              {needsEvaluationCount} Menu
+            </span>
           </div>
 
         </div>
@@ -357,6 +472,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                   onOpenDetail={handleOpenDetail}
                   onOpenEdit={handleOpenEdit}
                   onOpenDelete={handleOpenDelete}
+                  onToggleActive={(prod) => setProductToToggle(prod)}
                 />
               ))}
             </div>
@@ -436,9 +552,11 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                               <div className="font-semibold text-slate-900 group-hover:text-[#6C47FF] transition-colors">
                                 {product.name}
                               </div>
-                              <div className="text-[11px] text-slate-400">
-                                ID: {product.id}
-                              </div>
+                              {product.yieldQuantity && product.yieldQuantity > 1 && (
+                                <div className="text-[11px] text-slate-400">
+                                  Batch: {product.yieldQuantity} {product.yieldUnit || product.salesUnit}
+                                </div>
+                              )}
                             </div>
                           </div>
                         </td>
@@ -493,14 +611,17 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
 
                         <td className="py-3 px-3 text-center">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium ${product.status === 'Tersedia'
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                              : product.status === 'Stok Kritis'
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                                : 'bg-purple-50 text-purple-700 border border-purple-200/60'
-                              }`}
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-medium ${
+                              product.isActive === false
+                                ? 'bg-slate-100 text-slate-600 border border-slate-200'
+                                : product.status === 'Tersedia'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                                  : product.status === 'Stok Kritis'
+                                    ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
+                                    : 'bg-purple-50 text-purple-700 border border-purple-200/60'
+                            }`}
                           >
-                            {product.status}
+                            {product.isActive === false ? 'Nonaktif' : product.status}
                           </span>
                         </td>
 
@@ -520,6 +641,22 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                               title="Edit produk"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setProductToToggle(product)}
+                              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                                product.isActive !== false
+                                  ? 'text-slate-400 hover:text-amber-600 hover:bg-amber-50'
+                                  : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'
+                              }`}
+                              title={
+                                product.isActive !== false
+                                  ? 'Nonaktifkan produk'
+                                  : 'Aktifkan kembali produk'
+                              }
+                            >
+                              <Power className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={() => handleOpenDelete(product)}
@@ -583,13 +720,48 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
         onSave={handleSaveProduct}
       />
 
-      {/* 3. Delete Confirmation Modal */}
+      {/* 3. Delete Confirmation / Protection Modal */}
       <ProductDeleteModal
         product={productToDelete}
+        usageInfo={productToDelete ? getProductUsageInfo(productToDelete.id) : undefined}
         isOpen={isDeleteModalOpen}
         onClose={() => setIsDeleteModalOpen(false)}
         onConfirm={handleDeleteConfirmed}
+        onDeactivate={(productId) => {
+          const target = products.find((p) => p.id === productId);
+          return target ? executeToggleProductActive(target, false) : false;
+        }}
       />
+
+      {/* 4. Toggle Active Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={!!productToToggle}
+        variant={productToToggle?.isActive === false ? 'primary' : 'warning'}
+        title={
+          productToToggle?.isActive === false
+            ? 'Aktifkan kembali produk ini?'
+            : 'Nonaktifkan produk ini?'
+        }
+        itemName={productToToggle?.name}
+        message={
+          productToToggle?.isActive === false
+            ? 'Produk akan tampil kembali pada menu kasir POS.'
+            : 'Produk nonaktif tidak akan muncul pada pilihan transaksi baru, namun riwayat penjualan dan laporan tetap aman.'
+        }
+        confirmLabel={
+          productToToggle?.isActive === false ? 'Ya, aktifkan' : 'Ya, nonaktifkan'
+        }
+        cancelLabel="Batal"
+        isLoading={isTogglingProduct}
+        onCancel={() => {
+          if (!isTogglingProduct) setProductToToggle(null);
+        }}
+        onConfirm={() => {
+          if (productToToggle) executeToggleProductActive(productToToggle);
+        }}
+      />
+        </>
+      )}
 
     </div>
   );

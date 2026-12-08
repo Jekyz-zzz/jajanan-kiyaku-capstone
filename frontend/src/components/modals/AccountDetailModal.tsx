@@ -16,8 +16,13 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
-import { PaymentAccountType, LedgerMutation, TransactionRecord } from '../../data/transactionStore';
+import {
+  PaymentAccountType,
+  TransactionRecord,
+  isCompletedTransaction,
+} from '../../data/transactionStore';
 import { ReceiptDetailModal } from './ReceiptDetailModal';
+import { useToast } from '../../contexts/ToastContext';
 
 export type SelectedAccountType = PaymentAccountType | 'total_saldo';
 
@@ -33,17 +38,24 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
   onClose,
 }) => {
   const { accounts, mutations, transactions, totalBalance } = useTransactionStore();
+  const { showToast } = useToast();
 
   const [activeSubTab, setActiveSubTab] = useState<'mutasi' | 'transaksi'>('mutasi');
   const [selectedTxForReceipt, setSelectedTxForReceipt] = useState<TransactionRecord | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  if (!isOpen || !accountType) return null;
-
   // Account object
-  const currentAccount = accounts.find((a) => a.id === accountType);
+  const currentAccount = useMemo(
+    () => (accountType ? accounts.find((a) => a.id === accountType) : undefined),
+    [accounts, accountType]
+  );
 
-  // Modal Title & Theme Config
+  const totalOpeningBalance = useMemo(
+    () => accounts.reduce((sum, a) => sum + (a.openingBalance || 0), 0),
+    [accounts]
+  );
+
+  // Modal Title & Theme Config (Hooks called unconditionally before early return)
   const modalConfig = useMemo(() => {
     switch (accountType) {
       case 'kas_tunai':
@@ -88,6 +100,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
 
   // Mutations for this account
   const accountMutations = useMemo(() => {
+    if (!accountType) return [];
     return mutations
       .filter((m) => {
         if (accountType === 'total_saldo') return true;
@@ -104,10 +117,11 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
       });
   }, [mutations, accountType, searchQuery]);
 
-  // Transactions linked to this account
+  // Completed paid transactions ('selesai' and 'lunas') linked to this account
   const accountTransactions = useMemo(() => {
+    if (!accountType) return [];
     return transactions
-      .filter((t) => t.status === 'lunas' && t.payment)
+      .filter((t) => isCompletedTransaction(t.status) && Boolean(t.payment))
       .filter((t) => {
         if (accountType === 'total_saldo') return true;
         return t.payment?.account === accountType;
@@ -125,6 +139,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
 
   // Aggregate stats
   const totalIn = useMemo(() => {
+    if (!accountType) return 0;
     return mutations
       .filter((m) => (accountType === 'total_saldo' ? true : m.accountId === accountType))
       .filter((m) => m.type === 'masuk')
@@ -132,6 +147,7 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
   }, [mutations, accountType]);
 
   const totalOut = useMemo(() => {
+    if (!accountType) return 0;
     return mutations
       .filter((m) => (accountType === 'total_saldo' ? true : m.accountId === accountType))
       .filter((m) => m.type === 'keluar')
@@ -145,37 +161,46 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
       .reduce((sum, m) => sum + (m.adminFee || 0), 0);
   }, [mutations, accountType]);
 
+  if (!isOpen || !accountType) return null;
+
   const Icon = modalConfig.icon;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/65 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
       onClick={onClose}
     >
       <div
-        className="bg-white w-full max-w-3xl rounded-[28px] p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[92vh] overflow-y-auto font-['Plus_Jakarta_Sans'] flex flex-col gap-4 text-slate-800"
+        role="dialog"
+        aria-modal="true"
+        className="bg-white w-full max-w-3xl rounded-[24px] sm:rounded-[28px] shadow-2xl border border-slate-100 max-h-[90vh] flex flex-col overflow-hidden text-[#1C1635]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-3">
+        <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className={`w-10 h-10 rounded-2xl ${modalConfig.iconColor} flex items-center justify-center shrink-0`}>
               <Icon className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#1C1635]">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-[#1C1635] leading-snug tracking-tight truncate">
                 {modalConfig.title}
               </h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+            aria-label="Tutup Modal"
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-[#1C1635] transition-colors cursor-pointer shrink-0"
             title="Tutup Modal"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Scrollable Content */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 flex flex-col gap-4">
 
         {/* 1. KPI Cards Ringkasan Saldo Akun */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
@@ -214,8 +239,8 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
           ) : (
             <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
               <span className="text-[10.5px] text-slate-500 font-medium block">Saldo Awal Pembukaan</span>
-              <span className="text-base sm:text-lg font-bold text-slate-800 mt-0.5 block">
-                Rp {(currentAccount?.openingBalance || (accountType === 'total_saldo' ? 15000000 : 0)).toLocaleString('id-ID')}
+              <span className="text-base sm:text-lg font-bold text-slate-800 mt-0.5 block tabular-nums">
+                Rp {(accountType === 'total_saldo' ? totalOpeningBalance : currentAccount?.openingBalance || 0).toLocaleString('id-ID')}
               </span>
             </div>
           )}
@@ -386,8 +411,20 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
                         <div className="text-[10px] text-slate-400">{tx.outlet}</div>
                       </td>
 
-                      <td className="py-2 px-2.5 text-right font-bold text-slate-900">
-                        Rp {tx.totalAmount.toLocaleString('id-ID')}
+                      <td className="py-2 px-2.5 text-right">
+                        <div className="font-bold text-slate-900 tabular-nums">
+                          Rp {tx.totalAmount.toLocaleString('id-ID')}
+                        </div>
+                        {tx.payment?.method === 'qris' && (tx.payment.qrisAdminFee || 0) > 0 && (
+                          <div className="text-[10px] text-slate-500 tabular-nums">
+                            Net Rp{' '}
+                            {(
+                              tx.payment.qrisNet ??
+                              Math.max(0, tx.totalAmount - (tx.payment.qrisAdminFee || 0))
+                            ).toLocaleString('id-ID')}{' '}
+                            · Adm Rp {(tx.payment.qrisAdminFee || 0).toLocaleString('id-ID')}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-2 px-2.5 text-center">
@@ -416,12 +453,14 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
           </div>
         )}
 
+        </div>
+
         {/* Footer */}
-        <div className="pt-2 border-t border-slate-100 flex items-center justify-end">
+        <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
+            className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer transition-colors"
           >
             Tutup
           </button>
@@ -433,6 +472,9 @@ export const AccountDetailModal: React.FC<AccountDetailModalProps> = ({
         transaction={selectedTxForReceipt}
         isOpen={!!selectedTxForReceipt}
         onClose={() => setSelectedTxForReceipt(null)}
+        onStatusUpdated={(msg, type) => {
+          showToast(msg || 'Status transaksi berhasil diperbarui.', type || 'success');
+        }}
       />
     </div>
   );

@@ -27,6 +27,7 @@ import {
 import { ReceiptDetailModal } from "../components/modals/ReceiptDetailModal";
 import { CustomDropdown } from "../components/common/CustomDropdown";
 import { toLocalDateString } from "../components/keuangan/FinanceControlBar";
+import { useToast } from "../contexts/ToastContext";
 
 interface TransaksiPageProps {
   onOpenNewTransaction: () => void;
@@ -41,6 +42,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
 }) => {
   const { transactions, normalizePhoneNumber } = useTransactionStore();
   const [searchParams] = useSearchParams();
+  const { showToast } = useToast();
 
   // Helper date strings (local Indonesian timezone)
   const todayStr = useMemo(() => toLocalDateString(new Date()), []);
@@ -342,7 +344,12 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
       msg += `Biaya Tambahan : +Rp ${txExtraFee.toLocaleString("id-ID")}\n`;
     }
     msg += `*TOTAL BAYAR   : Rp ${tx.totalAmount.toLocaleString("id-ID")}*\n`;
-    msg += `Metode Pembayaran: ${tx.payment?.method?.toUpperCase() || "LUNAS"}\n`;
+    const paymentLabel = tx.payment?.method?.toUpperCase()
+      ? tx.payment.method.toUpperCase()
+      : isCompletedTransaction(tx.status) && tx.totalAmount === 0
+      ? "DISKON 100% (RP 0 / LUNAS)"
+      : "LUNAS";
+    msg += `Metode Pembayaran: ${paymentLabel}\n`;
     msg += `--------------------------------\n`;
     msg += `Terima kasih telah jajan di Jajanan Kiyaku!\nKunjungi kami kembali ya!`;
 
@@ -377,7 +384,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
     searchQuery.trim() !== "";
 
   return (
-    <div className="w-full flex flex-col gap-4 font-['Plus_Jakarta_Sans'] pb-12 animate-in fade-in duration-150">
+    <div className="w-full flex flex-col gap-4 font-jakarta pb-12 animate-in fade-in duration-150">
       {/* =========================================================================
           1. HEADER HALAMAN: CLEAN & KONSISTEN
       ========================================================================= */}
@@ -436,7 +443,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             )}
           </div>
 
-          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight truncate">
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums truncate">
             Rp {summaryMetrics.totalSales.toLocaleString("id-ID")}
           </div>
 
@@ -453,19 +460,19 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
               ? "border-[#6C47FF] ring-1 ring-[#6C47FF]/20 bg-purple-50/20"
               : "border-slate-100 hover:border-slate-200"
           }`}
-          title="Klik untuk memfilter pesanan Offline Store"
+          title="Klik untuk memfilter pesanan Penjualan Langsung"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
             <span className="font-semibold text-slate-600 flex items-center gap-1.5">
               <Store className="w-3.5 h-3.5 text-[#6C47FF]" />
-              Offline Store
+              Penjualan Langsung
             </span>
-            <span className="text-[11px] font-medium text-slate-400">
+            <span className="text-[11px] font-medium text-slate-400 tabular-nums">
               {summaryMetrics.offline.pct}%
             </span>
           </div>
 
-          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight truncate">
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums truncate">
             Rp {summaryMetrics.offline.sales.toLocaleString("id-ID")}
           </div>
 
@@ -482,19 +489,19 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
               ? "border-emerald-600 ring-1 ring-emerald-600/20 bg-emerald-50/20"
               : "border-slate-100 hover:border-slate-200"
           }`}
-          title="Klik untuk memfilter pesanan Online Store"
+          title="Klik untuk memfilter pesanan Pesanan Online"
         >
           <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
             <span className="font-semibold text-slate-600 flex items-center gap-1.5">
               <Globe className="w-3.5 h-3.5 text-emerald-600" />
-              Online Store
+              Pesanan Online
             </span>
-            <span className="text-[11px] font-medium text-slate-400">
+            <span className="text-[11px] font-medium text-slate-400 tabular-nums">
               {summaryMetrics.online.pct}%
             </span>
           </div>
 
-          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight truncate">
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums truncate">
             Rp {summaryMetrics.online.sales.toLocaleString("id-ID")}
           </div>
 
@@ -516,7 +523,7 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
             </span>
           </div>
 
-          <div className="text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight">
+          <div className="text-lg sm:text-xl xl:text-2xl font-bold text-[#1C1635] tracking-tight tabular-nums">
             {summaryMetrics.orders.total} pesanan
           </div>
 
@@ -608,8 +615,8 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                 onChange={setChannelFilter}
                 options={[
                   { value: "Semua", label: "Semua Kanal" },
-                  { value: "Offline Store", label: "Offline Store" },
-                  { value: "Online Store", label: "Online Store" },
+                  { value: "Offline Store", label: "Penjualan Langsung" },
+                  { value: "Online Store", label: "Pesanan Online" },
                 ]}
                 compact
                 className="w-full xl:w-36"
@@ -721,8 +728,8 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
                             }`}
                           >
                             {channelCat === "Offline Store"
-                              ? "Offline"
-                              : "Online"}
+                              ? "Penjualan Langsung"
+                              : "Pesanan Online"}
                             {tx.orderSource && ` · ${tx.orderSource}`}
                           </span>
                         </td>
@@ -746,7 +753,11 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
 
                         {/* Pembayaran */}
                         <td className="py-3.5 px-3 text-center">
-                          {tx.payment ? (
+                          {isCompletedTransaction(tx.status) && tx.totalAmount === 0 ? (
+                            <span className="text-[11px] font-semibold text-emerald-700">
+                              Lunas (Rp 0)
+                            </span>
+                          ) : tx.payment ? (
                             <span className="text-[11px] font-semibold text-slate-600 uppercase">
                               {tx.payment.method}
                             </span>
@@ -948,6 +959,9 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
         transaction={selectedTxForReceipt}
         isOpen={!!selectedTxForReceipt}
         onClose={() => setSelectedTxForReceipt(null)}
+        onStatusUpdated={(msg, type) => {
+          showToast(msg || "Status transaksi berhasil diperbarui.", type || "success");
+        }}
       />
     </div>
   );

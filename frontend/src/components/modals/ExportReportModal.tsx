@@ -11,6 +11,7 @@ import { PrimaryButton } from '../common/PrimaryButton';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { isOutletMatch } from '../../data/outletStore';
+import { isActiveExpense, getTransactionProductSales } from '../../utils/operationalMetrics';
 import {
   isCompletedTransaction,
   getChannelCategory,
@@ -91,42 +92,39 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
     return true;
   });
 
-  // Filter active expenses in period & outlet
+  // Filter active expenses in period & outlet (Semua Outlet only included when filter is 'all')
   const filteredExps = expenses.filter((e) => {
-    if (e.status === 'Dibatalkan') return false;
+    if (!isActiveExpense(e)) return false;
     const d = new Date(e.date);
     if (d < effectiveStart || d > effectiveEnd) return false;
-    if (
-      selectedOutlet !== 'all' &&
-      !isOutletMatch(e.outlet, selectedOutletTarget) &&
-      e.outlet !== 'Semua Gerai' &&
-      e.outlet !== 'Semua Outlet'
-    ) {
-      return false;
-    }
-    return true;
+    return isOutletMatch(e.outlet, selectedOutletTarget);
   });
 
   // Calculations
   const totalOmzet = filteredTxs.reduce((sum, t) => sum + t.totalAmount, 0);
+  const totalProductSales = filteredTxs.reduce((sum, t) => sum + getTransactionProductSales(t), 0);
+  const totalExtraFees = filteredTxs.reduce((sum, t) => sum + Math.max(0, t.extraFee || 0), 0);
   const totalOrders = filteredTxs.length;
   const totalHpp = filteredTxs.reduce((sum, t) => sum + t.totalHpp, 0);
-  const totalGrossProfit = totalOmzet - totalHpp;
+  const totalGrossProfit = totalProductSales - totalHpp;
 
   const totalExpense = filteredExps.reduce((sum, e) => sum + e.amount, 0);
   const totalNonHppExpense = filteredExps
     .filter((e) => e.category !== 'Bahan Baku' && e.category !== 'Kemasan')
     .reduce((sum, e) => sum + e.amount, 0);
-  const netProfit = totalGrossProfit - totalNonHppExpense;
+  // Laba setelah biaya operasional = Gross Profit Produk + Pendapatan Ongkir - Beban Operasional (termasuk pengantaran aktual)
+  const netProfit = totalGrossProfit + totalExtraFees - totalNonHppExpense;
 
-  // Product sales breakdown
+  // Product sales breakdown (grouped by stable productId with productName fallback for legacy records)
   const productSalesMap = new Map<
     string,
-    { name: string; category: string; qty: number; revenue: number }
+    { id: string; name: string; category: string; qty: number; revenue: number }
   >();
   filteredTxs.forEach((tx) => {
     tx.items.forEach((item) => {
-      const existing = productSalesMap.get(item.productName) || {
+      const key = item.productId || item.productName;
+      const existing = productSalesMap.get(key) || {
+        id: key,
         name: item.productName,
         category: item.category,
         qty: 0,
@@ -134,7 +132,7 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       };
       existing.qty += item.quantity;
       existing.revenue += item.subtotalPrice;
-      productSalesMap.set(item.productName, existing);
+      productSalesMap.set(key, existing);
     });
   });
   const productSalesList = Array.from(productSalesMap.values()).sort(
@@ -174,11 +172,13 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
       if (scope === 'semua' || scope === 'keuangan') {
         csv += '=== RINGKASAN USAHA & KEUANGAN ===\n';
         csv += 'Metrik;Nilai (Rp);Keterangan\n';
-        csv += `Total Omzet (Penjualan);${totalOmzet};Total pesanan selesai\n`;
+        csv += `Pendapatan Penjualan Produk (Net Diskon);${totalProductSales};Pendapatan produk setelah diskon (tanpa ongkir)\n`;
+        csv += `Pendapatan Ongkir WhatsApp (Operasional Lainnya);${totalExtraFees};Pendapatan ongkir pesanan WhatsApp (bukan pendapatan produk)\n`;
+        csv += `Total Pendapatan Operasional;${totalOmzet};Penjualan produk ditambah pendapatan ongkir\n`;
         csv += `Total HPP (Harga Pokok Penjualan);${totalHpp};Biaya bahan & kemasan terjual\n`;
-        csv += `Keuntungan Kotor;${totalGrossProfit};Omzet dikurangi HPP\n`;
-        csv += `Beban Operasional Usaha;${totalNonHppExpense};Beban gaji listrik sewa utilitas\n`;
-        csv += `Keuntungan Bersih;${netProfit};Laba bersih realisasi usaha\n`;
+        csv += `Laba Kotor Produk (Gross Profit Produk);${totalGrossProfit};Penjualan produk dikurangi HPP (tidak termasuk ongkir)\n`;
+        csv += `Beban Operasional Usaha;${totalNonHppExpense};Pengeluaran operasional non-HPP termasuk biaya pengantaran aktual\n`;
+        csv += `Laba Setelah Biaya Operasional;${netProfit};Gross profit produk + pendapatan ongkir - beban operasional\n`;
         csv += `Total Pengeluaran Kas;${totalExpense};Semua transaksi kas keluar\n`;
         csv += `Jumlah Transaksi Selesai;${totalOrders};Pesanan tercatat\n\n`;
 
@@ -254,9 +254,19 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
             </thead>
             <tbody>
               <tr>
-                <td>Total Omzet (Penjualan)</td>
+                <td>Pendapatan Penjualan Produk (Net Diskon)</td>
+                <td class="text-right">Rp ${totalProductSales.toLocaleString('id-ID')}</td>
+                <td>Pendapatan produk setelah diskon (tanpa ongkir)</td>
+              </tr>
+              <tr>
+                <td>Pendapatan Ongkir WhatsApp (Operasional Lainnya)</td>
+                <td class="text-right">Rp ${totalExtraFees.toLocaleString('id-ID')}</td>
+                <td>Pendapatan ongkir pesanan WhatsApp (bukan pendapatan produk)</td>
+              </tr>
+              <tr>
+                <td>Total Pendapatan Operasional</td>
                 <td class="text-right">Rp ${totalOmzet.toLocaleString('id-ID')}</td>
-                <td>${totalOrders} transaksi selesai</td>
+                <td>${totalOrders} transaksi selesai (penjualan produk + ongkir)</td>
               </tr>
               <tr>
                 <td>Total HPP (Harga Pokok Penjualan)</td>
@@ -264,19 +274,19 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
                 <td>Biaya bahan & kemasan terjual</td>
               </tr>
               <tr>
-                <td>Keuntungan Kotor</td>
+                <td>Laba Kotor Produk (Gross Profit Produk)</td>
                 <td class="text-right">Rp ${totalGrossProfit.toLocaleString('id-ID')}</td>
-                <td>Omzet dikurangi HPP</td>
+                <td>Penjualan produk dikurangi HPP (tanpa ongkir)</td>
               </tr>
               <tr>
                 <td>Beban Operasional Usaha</td>
                 <td class="text-right">Rp ${totalNonHppExpense.toLocaleString('id-ID')}</td>
-                <td>Pengeluaran non-bahan baku & kemasan</td>
+                <td>Pengeluaran operasional non-HPP termasuk pengantaran aktual</td>
               </tr>
               <tr>
-                <td><strong>Keuntungan Bersih</strong></td>
+                <td><strong>Laba Setelah Biaya Operasional</strong></td>
                 <td class="text-right"><strong>Rp ${netProfit.toLocaleString('id-ID')}</strong></td>
-                <td>Laba kotor dikurangi beban operasional</td>
+                <td>Gross profit produk + pendapatan ongkir - beban operasional</td>
               </tr>
               <tr>
                 <td>Total Pengeluaran Kas</td>

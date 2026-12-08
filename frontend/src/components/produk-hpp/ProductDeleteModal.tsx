@@ -1,69 +1,101 @@
-import React from 'react';
-import { AlertTriangle, X } from 'lucide-react';
+import React, { useState } from 'react';
 import { ProductItem } from '../../data/productHppData';
+import { ProductUsageInfo } from '../../data/productStore';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface ProductDeleteModalProps {
   product: ProductItem | null;
+  usageInfo?: ProductUsageInfo;
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (productId: string) => void;
+  onConfirm: (productId: string) => boolean | void;
+  onDeactivate?: (productId: string) => boolean | void;
 }
 
 export const ProductDeleteModal: React.FC<ProductDeleteModalProps> = ({
   product,
+  usageInfo,
   isOpen,
   onClose,
   onConfirm,
+  onDeactivate,
 }) => {
+  const [isProcessing, setIsProcessing] = useState(false);
+
   if (!isOpen || !product) return null;
 
-  return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150"
-      onClick={onClose}
-    >
-      <div 
-        className="bg-white w-full max-w-md rounded-[24px] p-5 sm:p-6 shadow-2xl border border-slate-100 font-['Plus_Jakarta_Sans'] flex flex-col gap-4 text-slate-800"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 border border-rose-100">
-            <AlertTriangle className="w-5 h-5" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-base font-bold text-[#1C1635]">Hapus Produk</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Apakah Anda yakin ingin menghapus produk <span className="font-semibold text-slate-800">"{product.name}"</span>?
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+  const isUsed = Boolean(usageInfo?.isUsed);
+  const txCount = usageInfo?.transactionCount || 0;
+  const isProductActive = product.isActive !== false;
 
-        <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onConfirm(product.id);
-              onClose();
-            }}
-            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-          >
-            Ya, Hapus Produk
-          </button>
-        </div>
-      </div>
-    </div>
+  const handleConfirmDelete = () => {
+    if (isProcessing || isUsed) return;
+    setIsProcessing(true);
+    try {
+      const result = onConfirm(product.id);
+      if (result !== false) {
+        onClose();
+      }
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleDeactivate = () => {
+    if (isProcessing || !onDeactivate) return;
+    setIsProcessing(true);
+    try {
+      const result = onDeactivate(product.id);
+      if (result !== false) {
+        onClose();
+      }
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  if (isUsed) {
+    return (
+      <ConfirmDialog
+        isOpen={isOpen}
+        variant="warning"
+        title="Data tidak dapat dihapus"
+        itemName={product.name}
+        message={`Produk masih memiliki ${txCount} riwayat transaksi penjualan. Untuk menjaga riwayat transaksi dan laporan keuangan tetap akurat, produk ini tidak dapat dihapus.${
+          isProductActive
+            ? ' Gunakan fitur Nonaktifkan jika produk sudah tidak digunakan lagi.'
+            : ' Produk ini sudah berstatus Nonaktif dan tetap disimpan untuk kebutuhan historis.'
+        }`}
+        confirmLabel="Nonaktifkan Produk"
+        cancelLabel="Tutup"
+        hideConfirmButton={!isProductActive || !onDeactivate}
+        isLoading={isProcessing}
+        onCancel={onClose}
+        onConfirm={handleDeactivate}
+      />
+    );
+  }
+
+  return (
+    <ConfirmDialog
+      isOpen={isOpen}
+      variant="danger"
+      title="Hapus produk ini?"
+      itemName={product.name}
+      message="Produk belum memiliki riwayat transaksi sehingga aman dihapus dari daftar produk."
+      confirmLabel="Ya, hapus"
+      cancelLabel="Batal"
+      isLoading={isProcessing}
+      secondaryAction={
+        isProductActive && onDeactivate
+          ? {
+              label: 'Nonaktifkan Saja',
+              onClick: handleDeactivate,
+            }
+          : undefined
+      }
+      onCancel={onClose}
+      onConfirm={handleConfirmDelete}
+    />
   );
 };

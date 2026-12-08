@@ -17,12 +17,15 @@ import { getInitials } from '../../data/profileStore';
 import { compressImageFile } from '../../utils/imageCompressor';
 import { LogoutConfirmModal } from './LogoutConfirmModal';
 import { PasswordRecoveryFlow } from '../auth/PasswordRecoveryFlow';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { ToastType } from '../common/Toast';
+import { useToast } from '../../contexts/ToastContext';
 
 export interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
   selectedOutlet?: OutletOption;
-  onShowToast?: (msg: string) => void;
+  onShowToast?: (msg: string, type?: ToastType) => void;
 }
 
 type TabType = 'profil' | 'keamanan' | 'preferensi';
@@ -63,10 +66,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   // Errors & Loading
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isUploading, setIsUploading] = useState(false);
+  const [isSaveConfirmOpen, setIsSaveConfirmOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
+  const { showToast: contextShowToast } = useToast();
+  const notify = onShowToast ?? contextShowToast;
 
   // Synchronize initial state when modal opens
   useEffect(() => {
     if (isOpen) {
+      setIsSaveConfirmOpen(false);
+      setIsSubmitting(false);
+      submitLockRef.current = false;
       setName(profile.name);
       setEmail(profile.email);
       setPhone(profile.phone);
@@ -139,27 +150,63 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     return Object.keys(errs).length === 0;
   };
 
+  const hasChanges = () => {
+    return (
+      name.trim() !== (profile.name || '').trim() ||
+      email.trim() !== (profile.email || '').trim() ||
+      phone.trim() !== (profile.phone || '').trim() ||
+      city.trim() !== (profile.city || '').trim() ||
+      (avatarUrl || '') !== (profile.avatarUrl || '') ||
+      compactMode !== (profile.compactMode || false) ||
+      Boolean(newPassword)
+    );
+  };
+
   // Save Changes
   const handleSave = () => {
-    if (!validateForm()) return;
+    if (submitLockRef.current) return;
+    if (!validateForm()) {
+      notify('Periksa kembali isian profil yang belum valid.', 'error');
+      return;
+    }
+    if (!hasChanges()) {
+      notify('Tidak ada perubahan data profil.', 'info');
+      return;
+    }
+    setIsSaveConfirmOpen(true);
+  };
 
-    updateProfile({
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      city: city.trim(),
-      avatarUrl: avatarUrl || '',
-      initials: getInitials(name.trim()),
-      compactMode,
-    });
+  const executeSave = () => {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
+    setIsSubmitting(true);
 
-    const msg =
-      activeTab === 'keamanan' && newPassword
-        ? 'Profil dan kata sandi berhasil diperbarui.'
-        : 'Perubahan profil berhasil disimpan.';
+    try {
+      updateProfile({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        city: city.trim(),
+        avatarUrl: avatarUrl || '',
+        initials: getInitials(name.trim()),
+        compactMode,
+      });
 
-    if (onShowToast) onShowToast(msg);
-    onClose();
+      const msg =
+        activeTab === 'keamanan' && newPassword
+          ? 'Profil dan kata sandi berhasil diperbarui.'
+          : 'Perubahan profil berhasil disimpan.';
+
+      setIsSaveConfirmOpen(false);
+      notify(msg, 'success');
+      onClose();
+    } catch (err) {
+      const errMsg = err instanceof Error ? err.message : 'Gagal menyimpan perubahan profil.';
+      notify(errMsg, 'error');
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleConfirmLogout = () => {
@@ -173,28 +220,40 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/65 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']">
-        <div className="relative w-full max-w-lg bg-white rounded-[28px] border border-slate-100 shadow-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto">
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
+        onClick={onClose}
+      >
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={(e) => e.stopPropagation()}
+          className="relative w-full max-w-lg bg-white rounded-[24px] sm:rounded-[28px] border border-slate-100 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-[#1C1635]"
+        >
           {/* Header */}
-          <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 mb-4">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center">
+          <div className="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-2xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center shrink-0">
                 <User className="w-4 h-4" />
               </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-[#1C1635]">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold text-[#1C1635] leading-snug tracking-tight truncate">
                   Profil Saya
                 </h2>
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-[#1C1635] transition-colors cursor-pointer shrink-0"
               aria-label="Tutup"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Scrollable Content */}
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
 
           {/* Tab Selection (hidden during forgot-password flow) */}
           {!isRecoveringPassword && (
@@ -551,13 +610,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </div>
           )}
 
+          </div>
+
           {/* Footer Actions */}
           {!isRecoveringPassword && (
-            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-5 mt-5 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3.5 sm:px-6 sm:py-4 bg-slate-50/70 border-t border-slate-100 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowLogoutConfirm(true)}
-                className="px-3.5 py-2 rounded-xl border border-rose-200/80 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[40px] px-3.5 py-2 rounded-xl border border-rose-200/80 bg-white text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Logout</span>
@@ -567,16 +628,18 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="button"
                   onClick={handleSave}
-                  className="px-5 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-98"
+                  disabled={isSubmitting || isUploading}
+                  className="min-h-[40px] px-5 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-[0.98] disabled:opacity-50"
                 >
-                  Simpan Perubahan
+                  {isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
                 </button>
               </div>
             </div>
@@ -588,6 +651,22 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         isOpen={showLogoutConfirm}
         onCancel={() => setShowLogoutConfirm(false)}
         onConfirm={handleConfirmLogout}
+      />
+
+      <ConfirmDialog
+        isOpen={isSaveConfirmOpen}
+        onCancel={() => {
+          if (!isSubmitting) setIsSaveConfirmOpen(false);
+        }}
+        onConfirm={executeSave}
+        title="Simpan perubahan profil?"
+        message="Perubahan informasi akun akan segera diterapkan."
+        itemName={name.trim() || profile.name}
+        confirmLabel="Ya, simpan"
+        cancelLabel="Tidak, kembali"
+        variant="primary"
+        isLoading={isSubmitting}
+        zIndexClass="z-[80]"
       />
     </>
   );

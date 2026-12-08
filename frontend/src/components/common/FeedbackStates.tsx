@@ -11,8 +11,8 @@ export const LoadingState: React.FC<LoadingStateProps> = ({
 }) => {
   return (
     <div className="w-full py-16 flex flex-col items-center justify-center text-center">
-      <div className="w-12 h-12 rounded-2xl bg-[#EDE7F6] text-[#3C21B7] flex items-center justify-center mb-3 shadow-xs">
-        <Loader2 className="w-6 h-6 animate-spin text-[#8B63DA]" />
+      <div className="w-12 h-12 rounded-2xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center mb-3 shadow-xs">
+        <Loader2 className="w-6 h-6 animate-spin text-[#6C47FF]" />
       </div>
       <p className="text-xs font-semibold text-[#1C1635]">{message}</p>
       <span className="text-[11px] text-slate-400 mt-1">Mengambil kalkulasi terkini...</span>

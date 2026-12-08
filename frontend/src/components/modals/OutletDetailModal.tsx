@@ -46,17 +46,25 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']">
-      <div className="relative w-full max-w-xl bg-white/95 backdrop-blur-md rounded-[28px] border border-white/80 shadow-2xl p-5 sm:p-6 max-h-[92vh] overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-xl bg-white rounded-[24px] sm:rounded-[28px] border border-slate-100 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden text-[#1C1635]"
+      >
         {/* Header */}
-        <div className="flex items-start justify-between pb-4 border-b border-slate-100 mb-4">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center shrink-0">
-              <Store className="w-6 h-6" />
+        <div className="flex items-start justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-2xl bg-[#ECEAF8] text-[#6C47FF] flex items-center justify-center shrink-0">
+              <Store className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold text-[#1C1635] leading-snug">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-[#1C1635] leading-snug tracking-tight">
                   {outlet.name}
                 </h2>
                 <span
@@ -76,15 +84,17 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+            aria-label="Tutup detail outlet"
+            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 hover:text-[#1C1635] transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content Body */}
-        <div className="space-y-4 text-xs">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-4 text-xs">
           {/* Quick Performance Summary Cards */}
           <div className="grid grid-cols-2 gap-3">
             <div className="p-3.5 rounded-2xl bg-[#ECEAF8]/40 border border-[#6C47FF]/15">
@@ -245,14 +255,16 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
               </div>
             )}
           </div>
+        </div>
 
           {/* Action Buttons */}
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             <button
+              type="button"
               onClick={() => {
                 onToggleStatus(outlet.id);
               }}
-              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer ${
                 isActive
                   ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'
                   : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
@@ -262,27 +274,28 @@ export const OutletDetailModal: React.FC<OutletDetailModalProps> = ({
               <span>{isActive ? 'Nonaktifkan Outlet' : 'Aktifkan Outlet'}</span>
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <button
+                type="button"
                 onClick={() => {
                   onClose();
                   onEdit(outlet);
                 }}
-                className="px-4 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
               >
-                <Edit2 className="w-3.5 h-3.5 text-slate-400" />
+                <Edit2 className="w-3.5 h-3.5" />
                 <span>Edit Outlet</span>
               </button>
 
               <button
+                type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-semibold transition-colors cursor-pointer"
+                className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
               >
                 Tutup
               </button>
             </div>
           </div>
-        </div>
       </div>
     </div>
   );

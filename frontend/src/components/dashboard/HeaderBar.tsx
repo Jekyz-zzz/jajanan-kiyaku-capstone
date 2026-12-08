@@ -1,5 +1,5 @@
 import React from "react";
-import { BarChart3, Calendar, Download } from "lucide-react";
+import { Calendar, Download } from "lucide-react";
 import {
   DashboardPeriodFilter,
   DashboardPeriodMode,
@@ -16,14 +16,12 @@ const DASHBOARD_PERIOD_OPTIONS: { value: DashboardPeriodMode; label: string }[] 
 export interface HeaderBarProps {
   periodFilter: DashboardPeriodFilter;
   onPeriodChange: (filter: DashboardPeriodFilter) => void;
-  onOpenMarginAnalysis: () => void;
   onOpenExportModal: () => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
   periodFilter,
   onPeriodChange,
-  onOpenMarginAnalysis,
   onOpenExportModal,
 }) => {
   return (
@@ -35,7 +33,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         </h1>
       </div>
 
-      {/* Right: Global Period Filter & Action Buttons */}
+      {/* Right: Global Period Filter & Export Action */}
       <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 w-full sm:w-auto justify-start sm:justify-end shrink-0">
         <CustomDropdown
           options={DASHBOARD_PERIOD_OPTIONS}
@@ -95,15 +93,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         )}
 
         <button
-          onClick={onOpenMarginAnalysis}
-          className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-2xl bg-white/80 hover:bg-white border border-slate-200/80 text-slate-700 text-xs sm:text-sm font-semibold shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-98"
-          title="Rincian Rekonsiliasi Kas dan Laba"
-        >
-          <BarChart3 className="w-4 h-4 text-[#6C47FF]" />
-          <span>Rekapitulasi Kas</span>
-        </button>
-
-        <button
+          type="button"
           onClick={onOpenExportModal}
           className="flex-1 sm:flex-none justify-center flex items-center gap-2 px-3 sm:px-4 py-2 rounded-2xl bg-white/95 hover:bg-white border border-[#6C47FF]/25 hover:border-[#6C47FF]/50 text-[#6C47FF] text-xs sm:text-sm font-semibold shadow-xs hover:shadow-sm transition-all cursor-pointer whitespace-nowrap group active:scale-98"
         >

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Eye, Edit2, Trash2, UtensilsCrossed, Sparkles } from 'lucide-react';
+import { Eye, Edit2, Trash2, UtensilsCrossed, Power } from 'lucide-react';
 import { ProductItem } from '../../data/productHppData';
 
 interface ProductCardProps {
@@ -7,6 +7,7 @@ interface ProductCardProps {
   onOpenDetail: (product: ProductItem) => void;
   onOpenEdit: (product: ProductItem) => void;
   onOpenDelete: (product: ProductItem) => void;
+  onToggleActive?: (product: ProductItem) => void;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -14,8 +15,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   onOpenDetail,
   onOpenEdit,
   onOpenDelete,
+  onToggleActive,
 }) => {
   const [imgError, setImgError] = useState(false);
+  const isProductActive = product.isActive !== false;
 
   const isToppingProduct = product.productKind === 'topping';
   const activeToppingsCount = product.toppings ? product.toppings.filter((t) => t.isActive).length : 0;
@@ -27,7 +30,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const isHealthyMargin = parseFloat(marginPct) >= 50;
 
   return (
-    <div className="bg-white rounded-[26px] p-4 sm:p-5 shadow-xs border border-white/80 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group font-['Plus_Jakarta_Sans']">
+    <div
+      className={`bg-white rounded-[26px] p-4 sm:p-5 shadow-xs border border-white/80 hover:shadow-md hover:border-[#6C47FF]/30 transition-all flex flex-col justify-between group font-['Plus_Jakarta_Sans'] ${
+        !isProductActive ? 'opacity-80 bg-slate-50/90' : ''
+      }`}
+    >
 
       <div>
         {/* Product Image Container with consistent aspect ratio */}
@@ -51,36 +58,32 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             </div>
           )}
 
-          {/* Badges on top of image */}
-          {/* Top-Left: Category badge & Product Type Pill */}
-          <div className="absolute top-2.5 left-2.5 z-10 flex flex-col gap-1 items-start">
+          {/* Top-Left: Category badge */}
+          <div className="absolute top-2.5 left-2.5 z-10">
             <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/95 text-[#6C47FF] backdrop-blur-md shadow-xs border border-white/60 uppercase tracking-wider">
               {product.category}
             </span>
-            {isToppingProduct && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-white/95 text-amber-700 backdrop-blur-md shadow-xs border border-amber-200/60">
-                <Sparkles className="w-2.5 h-2.5 text-amber-500" />
-                <span>Topping</span>
-              </span>
-            )}
           </div>
 
           {/* Top-Right: Status Badge */}
           <div className="absolute top-2.5 right-2.5 z-10">
             <span
-              className={`px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md ${product.status === 'Tersedia'
-                ? 'bg-emerald-500/90 text-white'
-                : product.status === 'Stok Kritis'
-                  ? 'bg-amber-500/90 text-white'
-                  : 'bg-[#6C47FF]/90 text-white'
-                }`}
+              className={`px-2.5 py-1 rounded-full text-[10px] font-bold shadow-xs backdrop-blur-md ${
+                !isProductActive
+                  ? 'bg-slate-600/90 text-white'
+                  : product.status === 'Tersedia'
+                    ? 'bg-emerald-500/90 text-white'
+                    : product.status === 'Stok Kritis'
+                      ? 'bg-amber-500/90 text-white'
+                      : 'bg-[#6C47FF]/90 text-white'
+              }`}
             >
-              {product.status}
+              {!isProductActive ? 'Nonaktif' : product.status}
             </span>
           </div>
         </div>
 
-        {/* Product Title & Info */}
+        {/* Product Title */}
         <div className="mb-2.5">
           <h3
             onClick={() => onOpenDetail(product)}
@@ -89,9 +92,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           >
             {product.name}
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">
-            Satuan: <span className="font-semibold text-slate-600 capitalize">{product.salesUnit || 'porsi'}</span>
-          </p>
         </div>
 
         {/* Financial Visibility Box */}
@@ -182,6 +182,21 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         >
           <Edit2 className="w-3.5 h-3.5" />
         </button>
+
+        {onToggleActive && (
+          <button
+            type="button"
+            onClick={() => onToggleActive(product)}
+            className={`p-2 rounded-xl border border-transparent transition-colors cursor-pointer ${
+              isProductActive
+                ? 'text-slate-400 hover:text-amber-600 hover:bg-amber-50 hover:border-amber-100'
+                : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100 border-emerald-100'
+            }`}
+            title={isProductActive ? 'Nonaktifkan produk' : 'Aktifkan kembali produk'}
+          >
+            <Power className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         <button
           onClick={() => onOpenDelete(product)}
