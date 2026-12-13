@@ -9,7 +9,10 @@ import { OUTLETS, PERIOD_CHART_DATA, RECENT_TRANSACTIONS, AI_INSIGHTS } from '..
 import { INITIAL_PRODUCTS, MASTER_INGREDIENTS, ProductItem, IngredientItem } from '../data/productHppData';
 import { Period } from '../types/dashboard';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || '/api/v1';
+const API_BASE_URL =
+  import.meta.env?.VITE_API_BASE_URL ||
+  import.meta.env?.VITE_API_URL ||
+  '/api/v1';
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,

@@ -1,206 +1,151 @@
-# Jajanan Kiyaku — POS & Financial Management System
+# Jajanan Kiyaku — POS, Financial Management & Analytics System
 
-Sistem Point of Sale (POS), perhitungan Harga Pokok Penjualan (HPP), dan manajemen keuangan multi-outlet untuk operasional **Jajanan Kiyaku**.
-
----
-
-## Daftar Isi
-
-- [1. Project Overview](#1-project-overview)
-- [2. Project Description](#2-project-description)
-- [3. Technology Stack](#3-technology-stack)
-- [4. Project Architecture](#4-project-architecture)
-- [5. Folder Structure](#5-folder-structure)
-- [6. Database Overview](#6-database-overview)
-- [7. Database Modules](#7-database-modules)
-- [8. Database Features](#8-database-features)
-- [9. Database Documentation Links](#9-database-documentation-links)
-- [10. Database Setup Requirements](#10-database-setup-requirements)
-- [11. Development Status](#11-development-status)
-- [12. Future Development](#12-future-development)
-- [13. Security Notes](#13-security-notes)
+Aplikasi operasional Point of Sale (POS), perhitungan Harga Pokok Penjualan (HPP), pencatatan keuangan multi-outlet, dan dashboard analitik usaha untuk UMKM **Jajanan Kiyaku**.
 
 ---
 
-## 1. Project Overview
+## 1. Latar Belakang & Tujuan
 
-**Jajanan Kiyaku POS & Financial Management System** dirancang untuk membantu pengelolaan penjualan harian, pencatatan arus kas antar akun keuangan, perhitungan HPP produk berbasis resep maupun komponen pilihan pelanggan, serta pelaporan kinerja multi-outlet antara outlet pusat dan outlet cabang CFD (*Car Free Day*).
-
----
-
-## 2. Project Description
-
-Aplikasi memisahkan pencatatan transaksi operasional toko secara terstruktur:
-- **Multi-Outlet & Multi-Kanal:** Mendukung outlet pusat (`CENTRAL`) dan cabang CFD (`BRANCH`), serta kanal penjualan `Offline Store` maupun `Online Store` (`WhatsApp`, `GoFood`, `GrabFood`).
-- **Manajemen Akun Keuangan & Ledger:** Mengelola akun **Kas Tunai (`CASH`)**, **Rekening Bank (`BANK`)**, dan **Saldo QRIS (`QRIS`)** beserta pencatatan modal awal, tambahan modal, pengeluaran internal maupun eksternal, transfer antar akun, tabungan, investasi, dan penyesuaian saldo.
-- **Perhitungan HPP (`FIXED` & `CUSTOM`):**
-  - **FIXED:** Biaya total bahan aktif pada resep aktif dibagi `yield_quantity`.
-  - **CUSTOM:** Base HPP opsional dari resep dasar ditambah biaya seluruh komponen pilihan pelanggan (`transaction_custom_details`).
-  - **Snapshot HPP:** Nilai HPP dan detail komponen disimpan sebagai snapshot historis pada saat transaksi sehingga perubahan harga bahan di masa depan tidak mengubah laporan laba rugi historis.
-
-> **Catatan Ruang Lingkup:** Pada skema database dan aplikasi saat ini, sistem berfokus pada POS, HPP, transaksi keuangan, ledger akun, dan audit trail (tidak mencakup modul *Inventory* atau *Purchase*).
+**Jajanan Kiyaku** membutuhkan sistem terstruktur untuk memisahkan pencatatan transaksi harian antar-outlet (outlet pusat dan cabang/stand *Car Free Day*), memantau arus kas pada tiga akun keuangan (**Kas Tunai**, **Saldo QRIS**, dan **Rekening Bank**), serta menganalisis tren performa penjualan dan pengeluaran usaha secara historis.
 
 ---
 
-## 3. Technology Stack
+## 2. Fitur Utama Frontend
 
-| Lapisan | Teknologi | Status |
-| :--- | :--- | :--- |
-| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router v7, Recharts, Lucide React | Berjalan (menggunakan `localStorage` sementara) |
-| **Database** | PostgreSQL `17` (`17.11`), PL/pgSQL (`kiyaku_db`) | Skema, trigger, view, & data master terdokumentasi di `database/` |
-| **Backend API** | Node.js + TypeScript | Dalam tahap perencanaan / pengembangan |
-
-### Menjalankan Frontend Secara Lokal
-
-Aplikasi frontend berada di folder [`frontend/`](./frontend/) (konfigurasi script tersedia pada [`frontend/package.json`](./frontend/package.json)):
-
-1. Masuk ke folder `frontend`:
-   ```bash
-   cd frontend
-   ```
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-3. Atur `GEMINI_API_KEY` pada file `.env.local` (mengacu pada `.env.example` di `frontend/`).
-4. Jalankan aplikasi dalam mode pengembangan:
-   ```bash
-   npm run dev
-   ```
-   Perintah pendukung lain di `frontend/package.json`:
-   - `npm run lint` — Pengecekan tipe TypeScript (`tsc --noEmit`)
-   - `npm run build` — Build produksi Vite (`vite build`)
+- **Dashboard Operasional:** Ringkasan KPI penjualan, grafik tren omzet, status transaksi terbaru, dan ekspor laporan terpadu.
+- **Transaksi / POS:** Pembuatan nota baru, draft / *open bill*, pembayaran tunai (termasuk kembalian) dan QRIS (`qrisGross`, `qrisAdminFee`, `qrisNet`), pembatalan, refund, dan cetak nota thermal.
+- **Produk & HPP:** Katalog menu, manajemen bahan baku, kalkulator HPP (`FIXED` & `CUSTOM`), dan simulasi margin harga jual.
+- **Keuangan:** Pemantauan saldo akun, pencatatan pengeluaran operasional per outlet, mutasi kas, dan ekspor rekap keuangan.
+- **Laporan:** Rekapitulasi periode & outlet, rincian penjualan per produk, serta ekspor **CSV** (kompatibel Excel) dan **PDF Print Ready**.
+- **Kelola Outlet & Manajemen Akun:** Manajemen daftar outlet aktif dan UI pengelolaan akun Admin (berbasis mock state lokal sebelum integrasi backend).
+- **Analitik:** Halaman terintegrasi iframe menuju dashboard analitik **Streamlit** (`dashboardAnalitik/`).
 
 ---
 
-## 4. Project Architecture
+## 3. Arsitektur Sistem Saat Ini
 
 ```mermaid
 flowchart LR
-    UI["Frontend SPA<br/>(React + Vite + TypeScript)"]
-    API["Backend REST API<br/>(Node.js + TypeScript — Dalam Pengembangan)"]
-    DB[("PostgreSQL 17<br/>kiyaku_db (Asia/Jakarta)")]
+    FE["Frontend Web<br/>React + TypeScript + Vite"]
+    BE["Backend REST API<br/>Express (Pengembangan Terpisah — Belum Terintegrasi)"]
+    DB[("PostgreSQL 17<br/>kiyaku_db")]
+    ST["Dashboard Analitik<br/>Python + Streamlit"]
 
-    UI -- "Saat ini: localStorage<br/>Target: HTTP/JSON" --> API
-    API -- "SQL / Pool" --> DB
+    FE -. "Target: REST API + HttpOnly Cookie<br/>Saat ini: localStorage & state lokal" .-> BE
+    BE -. "SQL" .-> DB
+    ST -- "Read-Only (psycopg v3)<br/>analytics_financial_entries" --> DB
+    FE -- "Iframe (VITE_ANALYTICS_DASHBOARD_URL)" --> ST
 ```
 
-- **Frontend (`frontend/`):** Menyediakan antarmuka Dashboard, Transaksi POS, Produk & HPP, Keuangan, Outlet, Laporan, dan Pengaturan Profil.
-- **Database (`database/`):** Menegakkan integritas finansial dan HPP langsung pada lapisan database melalui `CHECK` constraint, `FOREIGN KEY`, trigger siklus hidup transaksi (`DRAFT -> COMPLETED / CANCELLED`), ledger `account_transactions`, view saldo `v_account_balances`, serta `transaction_audit_logs`.
-- **Backend (`Node.js + TypeScript`):** Masih dalam tahap pengembangan untuk menjembatani autentikasi, otorisasi peran/outlet, dan endpoint transaksi antara frontend dan PostgreSQL 17.
+- **Frontend (`frontend/`):** React `19`, TypeScript, Vite `8`, Tailwind CSS `v4`, React Router `v7`, Axios, Recharts, dan Lucide React. Saat ini masih berjalan mandiri menggunakan `localStorage` dan mock state lokal untuk data operasional.
+- **Backend API:** Dikembangkan secara terpisah pada branch lain; integrasi endpoint REST Express ke frontend belum dijalankan secara end-to-end.
+- **Database (`database/`):** Skema relasional PostgreSQL `17.11` (`kiyaku_db`, timezone `Asia/Jakarta`) berisi 23 tabel operasional beserta constraint, trigger immutability/HPP/audit, view `v_account_balances`, serta migrasi tabel historis analitik `003_analytics_historical_tables.sql`.
+- **Dashboard Analitik (`dashboardAnalitik/`):** Aplikasi Python + Streamlit yang terhubung *read-only* ke tabel `analytics_financial_entries` di PostgreSQL (`kiyaku_db`), dengan opsi unggah CSV/XLSX manual sebagai *override*.
+
+> **Batasan Dataset Historis Analitik:** Data pada `dashboardAnalitik/dataset_final_kiyaku.csv` (207 baris pada `analytics_financial_entries`) adalah **catatan keuangan historis tingkat buku kas harian**, bukan transaksi POS individual per item/menu. Karena itu, analitik historis dipisahkan dari tabel operasional POS (`transactions`, `transaction_details`, `payments`).
 
 ---
 
-## 5. Folder Structure
+## 4. Struktur Folder Utama Repository
 
 ```text
 kiyaku/
-├── README.md                                  # Dokumentasi utama project
-├── .gitignore                                 # Aturan Git root (proteksi kredensial & backup sensitif)
-├── docs/
-│   └── README.md                              # Indeks pusat dokumentasi proyek
-├── database/
-│   ├── README.md                              # Ikhtisar arsitektur & inventaris database kiyaku_db
-│   ├── exports/
-│   │   └── kiyaku_db.sql                      # Arsip dump Plain SQL asli (PostgreSQL 17.11)
-│   └── documentation/
-│       ├── schema.md                          # Dokumentasi 23 tabel, kolom, constraint, sequence, & ERD
-│       ├── functions-triggers.md              # Dokumentasi 13 definisi function & 21 trigger
-│       ├── views-indexes.md                   # Dokumentasi view v_account_balances & 18 index eksplisit
-│       ├── seeds.md                           # Dokumentasi 7 tabel data master hasil export
-│       └── testing.md                         # Catatan status pengujian & skenario verifikasi DB
-└── frontend/                                  # Aplikasi frontend React + Vite + TypeScript
-    ├── package.json
-    └── src/
+├── .gitignore                                       # Proteksi file sensitif (.env, .venv, backups, cache)
+├── README.md                                        # Panduan utama proyek
+├── frontend/                                        # Aplikasi web operasional (React + Vite + TS)
+│   ├── .env.example
+│   ├── package.json
+│   ├── public/                                      # Aset logo & favicon resmi Kiyaku
+│   └── src/
+├── dashboardAnalitik/                               # Dashboard analitik (Python + Streamlit)
+│   ├── .env.example
+│   ├── .streamlit/config.toml
+│   ├── assets/
+│   ├── app.py                                       # Entry point Streamlit
+│   ├── db.py                                        # Data access layer read-only PostgreSQL
+│   ├── import_csv_to_pg.py                          # Script import CSV historis ke PostgreSQL
+│   ├── dataset_final_kiyaku.csv                     # Dataset historis baseline (207 baris)
+│   └── requirements.txt
+├── database/                                        # Arsip schema, migrasi, & dokumentasi PostgreSQL
+│   ├── README.md
+│   ├── documentation/                               # schema.md, functions-triggers.md, views-indexes.md, seeds.md, testing.md, erd.png
+│   ├── exports/kiyaku_db.sql                        # Baseline schema PostgreSQL 17.11
+│   └── migrations/003_analytics_historical_tables.sql
+└── docs/                                            # Dokumentasi teknis proyek
+    ├── README.md
+    ├── FRONTEND_TECHNICAL_GUIDE.md
+    └── ANALYTICS_DATA_MAPPING.md
 ```
 
 ---
 
-## 6. Database Overview
+## 5. Persyaratan Instalasi
 
-- **Database Name:** `kiyaku_db`
-- **DBMS:** PostgreSQL `17` (export dump dibuat menggunakan `pg_dump` `17.11`)
-- **Timezone:** `Asia/Jakarta`
-- **Sumber Kebenaran Utama:** [`database/exports/kiyaku_db.sql`](./database/exports/kiyaku_db.sql)
-
-| Objek Database | Jumlah Aktual |
-| :--- | :---: |
-| Tabel | `23` |
-| Sequence Identity | `23` |
-| Primary Key | `23` |
-| Unique Constraint | `21` |
-| Foreign Key | `33` |
-| Check Constraint | `27` |
-| View | `1` (`v_account_balances`) |
-| Function | `13` (`12` nama + `1` overload `fn_get_product_base_hpp`) |
-| Trigger | `21` |
-| Index Eksplisit (`CREATE INDEX`) | `18` |
+- **Node.js** (disarankan v20+ / v22+) dan **npm** untuk menjalankan `frontend/`.
+- **Python** (3.11+ / 3.12+) dan **pip** untuk menjalankan `dashboardAnalitik/`.
+- **PostgreSQL 17** (`psql` / `pg_restore`) apabila ingin menjalankan database lokal dan koneksi PostgreSQL dashboard analitik.
 
 ---
 
-## 7. Database Modules
+## 6. Konfigurasi Environment Variable
 
-1. **Akses Pengguna & Outlet (`roles`, `users`, `outlets`, `user_outlets`):** Pembagian peran (`ADMIN_PUSAT`, `KASIR`) dan pemetaan akses ke outlet pusat (`CENTRAL`) maupun cabang CFD (`BRANCH`).
-2. **Katalog Produk, Harga Kanal, & Ketersediaan (`categories`, `products`, `outlet_products`, `sales_channels`, `product_prices`):** Pengelolaan harga per kanal penjualan offline/online serta ketersediaan produk per outlet.
-3. **Bahan Baku, Resep, & Komponen Custom (`ingredients`, `product_recipes`, `product_recipe_details`, `product_custom_components`):** Pengelolaan resep ber-versi dengan periode efektif (`effective_from` – `effective_until`) dan opsi komponen pilihan untuk produk `CUSTOM`.
-4. **Transaksi & Snapshot HPP (`transaction_types`, `transactions`, `transaction_details`, `transaction_custom_details`):** Pencatatan penjualan, modal, pengeluaran, transfer antar akun, tabungan, investasi, dan penyesuaian saldo dengan snapshot HPP tetap saat transaksi.
-5. **Pembayaran, Buku Besar & Audit (`payment_methods`, `payments`, `accounts`, `account_transactions`, `expense_categories`, `transaction_audit_logs`, `v_account_balances`):** Satu metode pembayaran per transaksi penjualan, pergerakan saldo `IN`/`OUT`, kalkulasi saldo real-time, dan jejak audit JSONB yang *immutable*.
+Salin file contoh `.env.example` pada masing-masing modul tanpa memasukkan file `.env` asli ke Git:
 
----
-
-## 8. Database Features
-
-- **Proteksi Siklus Hidup Transaksi:** Perubahan detail item, komponen custom, pembayaran, dan ledger hanya diizinkan saat transaksi berstatus `DRAFT`; transaksi tidak dapat dihapus (`DELETE` ditolak) dan terkunci permanen setelah `COMPLETED` atau `CANCELLED`.
-- **Otomatisasi & Validasi HPP (`FIXED` & `CUSTOM`):** Pengisian otomatis `base_hpp_snapshot`, snapshot komponen custom, kalkulasi ulang `hpp_snapshot`, serta validasi akhir sebelum status menjadi `COMPLETED`.
-- **Validasi Konsistensi Pembayaran & Ledger:** Setiap `SALE` `COMPLETED` diverifikasi memiliki tepat satu record `payments` sebesar `gross_amount` dan ledger `IN` sebesar `net_amount`; `EXPENSE` `INTERNAL` mengurangi akun sumber, sedangkan `EXPENSE` `EXTERNAL` tercatat pada laporan bisnis tanpa memotong saldo akun internal.
-- **Audit Trail Permanen:** Trigger `AFTER INSERT OR UPDATE` mencatat snapshot `old_values` dan `new_values` dalam format `jsonb` ke `transaction_audit_logs` yang dilindungi terhadap `UPDATE`/`DELETE`.
+1. **Frontend (`frontend/.env.example` → `frontend/.env`):**
+   - `VITE_API_BASE_URL=http://localhost:5700/api/v1` — Base URL target API backend (opsional sebelum backend berjalan).
+   - `VITE_ANALYTICS_DASHBOARD_URL=http://localhost:8501` — URL lokal Streamlit agar dapat ditampilkan melalui iframe pada halaman `/analitik` (kosongkan jika tidak dipakai).
+   - `APP_URL` — URL publik aplikasi (opsional).
+2. **Dashboard Analitik (`dashboardAnalitik/.env.example` → `dashboardAnalitik/.env`):**
+   - `DATABASE_URL=postgres://<db_user>:<db_password>@localhost:5432/kiyaku_db` — String koneksi PostgreSQL lokal milik pengguna untuk `db.py` dan `import_csv_to_pg.py`.
 
 ---
 
-## 9. Database Documentation Links
+## 7. Persiapan Database (`kiyaku_db`)
 
-- [Ikhtisar Database (`database/README.md`)](./database/README.md)
-- [Skema Tabel & ERD (`database/documentation/schema.md`)](./database/documentation/schema.md)
-- [Function & Trigger (`database/documentation/functions-triggers.md`)](./database/documentation/functions-triggers.md)
-- [View & Index (`database/documentation/views-indexes.md`)](./database/documentation/views-indexes.md)
-- [Data Master & Seed (`database/documentation/seeds.md`)](./database/documentation/seeds.md)
-- [Status & Rencana Uji Database (`database/documentation/testing.md`)](./database/documentation/testing.md)
-- [File Export SQL Asli (`database/exports/kiyaku_db.sql`)](./database/exports/kiyaku_db.sql)
-- [Indeks Dokumentasi Proyek (`docs/README.md`)](./docs/README.md)
-- [Folder Aplikasi Frontend (`frontend/`)](./frontend/)
-
----
-
-## 10. Database Setup Requirements
-
-Untuk menampung atau memulihkan skema `kiyaku_db` pada lingkungan pengembangan lokal:
-- **PostgreSQL:** Versi `17` (dump dibuat pada PostgreSQL `17.11` dengan `pg_dump` `17.11`).
-- **Nama Database:** `kiyaku_db`.
-- **Timezone Server / Session:** `Asia/Jakarta` (`UTC+7`).
-- **Encoding:** `UTF8`.
-- **Arsip Restore:** Tersedia di [`database/exports/kiyaku_db.sql`](./database/exports/kiyaku_db.sql) (menggunakan perintah standar `psql` pada database kosong `kiyaku_db`; belum dijalankan pada sesi pengorganisasian ini).
+1. Buat database kosong `kiyaku_db` di PostgreSQL 17 lokal.
+2. Impor skema baseline dari [database/exports/kiyaku_db.sql](./database/exports/kiyaku_db.sql).
+3. Jalankan migrasi tabel historis analitik [database/migrations/003_analytics_historical_tables.sql](./database/migrations/003_analytics_historical_tables.sql) untuk membuat tabel `analytics_csv_staging` dan `analytics_financial_entries`.
+4. *(Opsional untuk mengisi 207 baris dataset historis analitik)* Setelah `dashboardAnalitik/.env` terkonfigurasi:
+   ```powershell
+   cd "dashboardAnalitik"
+   python import_csv_to_pg.py
+   ```
+   *(Gunakan parameter `--dry-run` jika ingin memeriksa hasil parsing CSV tanpa menulis ke database).*
 
 ---
 
-## 11. Development Status
+## 8. Cara Menjalankan Frontend (Windows PowerShell)
 
-- **Frontend (`frontend/`):** UI/UX dan modul fungsional berjalan pada sisi klien menggunakan `localStorage`; beberapa penyempurnaan validasi bisnis lanjutan (konsistensi diskon 100%, sumber dana eksternal, validasi harga produk & kalkulator margin) masih berlangsung secara bertahap.
-- **Database (`database/`):** Skema PostgreSQL 17 (`23` tabel, `13` function, `21` trigger, `1` view, `18` index eksplisit) dan data master awal sudah dirancang serta didokumentasikan berdasarkan file export aktual.
-- **Backend (`Node.js + TypeScript`):** **Belum tersedia / masih dalam tahap pengembangan**, sehingga frontend belum terhubung ke PostgreSQL 17.
+```powershell
+cd "frontend"
+npm install
+npm run dev
+```
 
----
-
-## 12. Future Development
-
-1. Pengembangan backend REST API menggunakan **Node.js + TypeScript** yang terhubung ke PostgreSQL 17 (`kiyaku_db`).
-2. Implementasi autentikasi pengguna berbasis JWT/session menggunakan tabel `users`, `roles`, dan `user_outlets`.
-3. Sinkronisasi alur transaksi antara frontend dan backend (termasuk peninjauan aturan `gross_amount > 0` pada trigger/constraint apabila fitur diskon 100% / Rp0 diberlakukan di produksi).
-4. Penyusunan skrip migrasi terstruktur dan eksekusi pengujian integrasi database end-to-end.
+- Secara default (`frontend/package.json`), Vite berjalan pada `http://localhost:3000` (atau port berikutnya jika `3000` sedang dipakai).
+- Perintah verifikasi di `frontend/`:
+  - `npm run lint` — TypeScript typecheck (`tsc --noEmit`).
+  - `npm run build` — Build produksi (`vite build`).
 
 ---
 
-## 13. Security Notes
+## 9. Cara Menjalankan Dashboard Analitik Streamlit (Windows PowerShell)
 
-- **Jangan commit file environment maupun kredensial:** `.env`, `.env.*`, password database, JWT secret, maupun API key dilindungi oleh [`.gitignore`](./.gitignore) root dan [`frontend/.gitignore`](./frontend/.gitignore).
-- **Kebersihan Export SQL:** Arsip [`database/exports/kiyaku_db.sql`](./database/exports/kiyaku_db.sql) saat ini tidak memuat data tabel `users` (`password_hash`) maupun catatan transaksi pelanggan; dump atau backup di masa mendatang yang berisi data produksi/PII tidak boleh di-commit ke repository publik.
-- **Audit & Integritas Data:** Proteksi trigger database menolak pengubahan/penghapusan riwayat transaksi final (`COMPLETED`/`CANCELLED`) serta melindungi tabel `transaction_audit_logs`.
+```powershell
+cd "dashboardAnalitik"
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+```
+
+- Secara default Streamlit berjalan pada `http://localhost:8501`.
+- Jika `VITE_ANALYTICS_DASHBOARD_URL=http://localhost:8501` diatur pada `frontend/.env`, halaman `/analitik` di aplikasi React akan menampilkan dashboard Streamlit ini melalui iframe.
+- Apabila PostgreSQL lokal belum terhubung, dashboard tetap menyediakan pengunggahan manual file `.csv` / `.xlsx` (mis. `dataset_final_kiyaku.csv`) pada sidebar.
+
+---
+
+## 10. Dokumentasi Teknis Lanjutan
+
+- [Indeks Dokumentasi (`docs/README.md`)](./docs/README.md)
+- [Panduan Teknis Frontend (`docs/FRONTEND_TECHNICAL_GUIDE.md`)](./docs/FRONTEND_TECHNICAL_GUIDE.md)
+- [Pemetaan Dataset Analitik (`docs/ANALYTICS_DATA_MAPPING.md`)](./docs/ANALYTICS_DATA_MAPPING.md)
+- [Dokumentasi Database (`database/README.md`)](./database/README.md)

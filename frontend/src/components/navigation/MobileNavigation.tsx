@@ -13,7 +13,8 @@ import {
   Store,
   Sparkles,
   User,
-  ShieldCheck
+  ShieldCheck,
+  Users,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { OUTLETS, OutletOption } from '../../data/mockData';
@@ -241,6 +242,17 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                 >
                   <Store className="w-4 h-4 text-[#6C47FF]" />
                   <span>Kelola Outlet</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    onClose();
+                    navigate('/manajemen-akun');
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-white text-slate-700 hover:text-[#6C47FF] border border-slate-200/80 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition-all"
+                >
+                  <Users className="w-4 h-4 text-[#6C47FF]" />
+                  <span>Manajemen Akun</span>
                 </button>
               </div>
             </div>

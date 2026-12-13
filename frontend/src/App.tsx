@@ -12,13 +12,16 @@ import { KeuanganPage } from './pages/KeuanganPage';
 import { LaporanPage } from './pages/LaporanPage';
 import { AnalitikPage } from './pages/AnalitikPage';
 import { KelolaGeraiPage } from './pages/KelolaGeraiPage';
+import { ManajemenAkunPage } from './pages/ManajemenAkunPage';
 import { LoginPage } from './pages/LoginPage';
+import { ActivateAccountPage } from './pages/ActivateAccountPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant';
 import { NewTransactionModal } from './components/modals/NewTransactionModal';
 import { TransactionRecord } from './data/transactionStore';
 import { useAuthStore } from './hooks/useAuthStore';
 
-const AuthenticatedApp: React.FC = () => {
+export const AuthenticatedApp: React.FC = () => {
   const { isLoggedIn } = useAuthStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
@@ -35,16 +38,7 @@ const AuthenticatedApp: React.FC = () => {
     showToast(label, 'success');
   };
 
-  if (!isLoggedIn) {
-    return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    );
-  }
-
-  return (
+  const OperationalShell = (
     <PageContainer>
       {/* Floating Horizontal Navigation Bar */}
       <TopNavigation
@@ -78,7 +72,6 @@ const AuthenticatedApp: React.FC = () => {
 
       {/* Main Routed Content */}
       <Routes>
-        <Route path="/login" element={<Navigate to="/dashboard" replace />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/dashboard"
@@ -124,6 +117,7 @@ const AuthenticatedApp: React.FC = () => {
           path="/kelola-outlet"
           element={<KelolaGeraiPage onShowToast={showToast} />}
         />
+        <Route path="/manajemen-akun" element={<ManajemenAkunPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
 
@@ -148,6 +142,21 @@ const AuthenticatedApp: React.FC = () => {
         initialDraft={selectedDraftToOpen}
       />
     </PageContainer>
+  );
+
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <LoginPage />}
+      />
+      <Route path="/activate-account" element={<ActivateAccountPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route
+        path="*"
+        element={isLoggedIn ? OperationalShell : <Navigate to="/login" replace />}
+      />
+    </Routes>
   );
 };
 

@@ -30,23 +30,23 @@ const TOAST_STYLES: Record<
   }
 > = {
   success: {
-    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-emerald-200',
-    iconWrap: 'bg-emerald-50 text-emerald-600 border border-emerald-200/70',
+    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-[#6C47FF]/25',
+    iconWrap: 'bg-[#F5F2FF] text-[#6C47FF] border border-[#6C47FF]/20',
     icon: <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />,
   },
   error: {
-    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-rose-200',
-    iconWrap: 'bg-rose-50 text-rose-600 border border-rose-200/70',
+    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-red-200/90',
+    iconWrap: 'bg-red-50 text-[#DC2626] border border-red-200/80',
     icon: <AlertCircle className="w-3.5 h-3.5 shrink-0" />,
   },
   warning: {
-    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-amber-200',
-    iconWrap: 'bg-amber-50 text-amber-600 border border-amber-200/70',
+    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-amber-200/80',
+    iconWrap: 'bg-amber-50/80 text-amber-700 border border-amber-200/70',
     icon: <AlertTriangle className="w-3.5 h-3.5 shrink-0" />,
   },
   info: {
-    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-[#6C47FF]/25',
-    iconWrap: 'bg-[#ECEAF8] text-[#6C47FF] border border-[#6C47FF]/20',
+    container: 'bg-white/95 backdrop-blur-md text-[#1C1635] border-[#E2E8F0]',
+    iconWrap: 'bg-[#F5F2FF] text-[#6C47FF] border border-[#6C47FF]/15',
     icon: <Info className="w-3.5 h-3.5 shrink-0" />,
   },
 };
