@@ -1,6 +1,7 @@
 import base64
 import importlib.util
 import io
+import os
 import re
 from pathlib import Path
 import numpy as np
@@ -1075,7 +1076,15 @@ def load_from_bytes(file_bytes: bytes, filename: str, cache_ver: int = 2) -> tup
 @st.cache_data(ttl=60)
 def load_from_postgres(cache_ver: int = 1) -> tuple[pd.DataFrame, str]:
     _ = cache_ver
-    raw_pg = fetch_analytics_entries()
+    resolved_url = (os.environ.get("DATABASE_URL") or "").strip()
+    if not resolved_url:
+        try:
+            if "DATABASE_URL" in st.secrets:
+                resolved_url = str(st.secrets["DATABASE_URL"] or "").strip()
+        except Exception:
+            resolved_url = ""
+
+    raw_pg = fetch_analytics_entries(database_url=resolved_url or None)
     df_norm, _ = normalize_dataset(raw_pg)
     return df_norm, "PostgreSQL (analytics_financial_entries)"
 
