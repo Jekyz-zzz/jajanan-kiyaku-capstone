@@ -59,9 +59,20 @@ export function useOutletStore() {
     return outletStore.add(data);
   }, []);
 
+  const addOutletAsync = useCallback((data: Omit<OutletItem, 'id' | 'createdAt'>) => {
+    return outletStore.addAsync(data);
+  }, []);
+
   const updateOutlet = useCallback(
     (id: string, data: Partial<Omit<OutletItem, 'id' | 'createdAt'>>) => {
       return outletStore.update(id, data);
+    },
+    []
+  );
+
+  const updateOutletAsync = useCallback(
+    (id: string, data: Partial<Omit<OutletItem, 'id' | 'createdAt'>>) => {
+      return outletStore.updateAsync(id, data);
     },
     []
   );
@@ -70,12 +81,20 @@ export function useOutletStore() {
     return outletStore.toggleStatus(id);
   }, []);
 
+  const toggleOutletStatusAsync = useCallback((id: string, forceStatus?: 'Aktif' | 'Nonaktif') => {
+    return outletStore.toggleStatusAsync(id, forceStatus);
+  }, []);
+
   const getOutletUsageInfo = useCallback((id: string): OutletUsageInfo => {
     return outletStore.getOutletUsageInfo(id);
   }, []);
 
   const deleteOutlet = useCallback((id: string): OutletDeleteResult => {
     return outletStore.deleteOutlet(id);
+  }, []);
+
+  const deleteOutletAsync = useCallback((id: string): Promise<OutletDeleteResult> => {
+    return outletStore.deleteOutletAsync(id);
   }, []);
 
   const getStats = useCallback(
@@ -96,10 +115,14 @@ export function useOutletStore() {
     isOutletMatch: matchOutlet,
     outletOptions,
     addOutlet,
+    addOutletAsync,
     updateOutlet,
+    updateOutletAsync,
     toggleOutletStatus,
+    toggleOutletStatusAsync,
     getOutletUsageInfo,
     deleteOutlet,
+    deleteOutletAsync,
     getStats,
   };
 }

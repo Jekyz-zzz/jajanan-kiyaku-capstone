@@ -17,6 +17,11 @@ import {
 } from "lucide-react";
 import { useTransactionStore } from "../hooks/useTransactionStore";
 import { useOutletStore } from "../hooks/useOutletStore";
+import { useAuthStore } from "../hooks/useAuthStore";
+import { transactionStore } from "../data/transactionStore";
+import { productStore } from "../data/productStore";
+import { outletStore } from "../data/outletStore";
+import { CashSessionAndCorrectionsPanel } from "../components/transaksi/CashSessionAndCorrectionsPanel";
 import {
   TransactionRecord,
   TransactionItem,
@@ -41,8 +46,15 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
   onOpenDraft,
 }) => {
   const { transactions, normalizePhoneNumber } = useTransactionStore();
+  const { isAdminPusat } = useAuthStore();
   const [searchParams] = useSearchParams();
   const { showToast } = useToast();
+
+  useEffect(() => {
+    void transactionStore.syncFromBackend(isAdminPusat).catch(() => {});
+    void outletStore.syncFromBackend().catch(() => {});
+    void productStore.syncFromBackend(isAdminPusat).catch(() => {});
+  }, [isAdminPusat]);
 
   // Helper date strings (local Indonesian timezone)
   const todayStr = useMemo(() => toLocalDateString(new Date()), []);
@@ -404,6 +416,13 @@ export const TransaksiPage: React.FC<TransaksiPageProps> = ({
           <span>Transaksi Baru</span>
         </button>
       </div>
+
+      <CashSessionAndCorrectionsPanel
+        outletId={activeOutletId}
+        onSessionChanged={() => {
+          void transactionStore.syncFromBackend(isAdminPusat).catch(() => {});
+        }}
+      />
 
       {/* =========================================================================
           2. SUMMARY CARDS (MINIMAL, CLEAN, INFORMATIF)

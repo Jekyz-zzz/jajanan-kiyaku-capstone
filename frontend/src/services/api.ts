@@ -1,139 +1,541 @@
-/**
- * API Service Layer for Jajanan Kiyaku Frontend.
- * Built using Axios with transparent fallback to local illustrative mock data
- * when backend services are not connected.
- */
-
-import axios, { AxiosInstance } from 'axios';
-import { OUTLETS, PERIOD_CHART_DATA, RECENT_TRANSACTIONS, AI_INSIGHTS } from '../data/mockData';
-import { INITIAL_PRODUCTS, MASTER_INGREDIENTS, ProductItem, IngredientItem } from '../data/productHppData';
-import { Period } from '../types/dashboard';
+import axios, { AxiosError, AxiosInstance } from 'axios';
 
 const API_BASE_URL =
   import.meta.env?.VITE_API_BASE_URL ||
   import.meta.env?.VITE_API_URL ||
-  '/api/v1';
+  (import.meta.env?.PROD ? '/api/v1' : 'http://localhost:5700/api/v1');
+
+const TOKEN_STORAGE_KEY = 'kiyaku_access_token';
+
+export type UserRole = 'ADMIN_PUSAT' | 'KASIR';
+
+export interface AuthOutlet {
+  id: string;
+  code: string;
+  name: string;
+  outletType?: 'CENTRAL' | 'BRANCH';
+  isOutletAdmin?: boolean;
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  roleName: string;
+  isActive?: boolean;
+  outlets: AuthOutlet[];
+}
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function getStoredToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredToken(token: string | null): void {
+  try {
+    if (token) {
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage failures
+  }
+}
+
+type UnauthorizedHandler = () => void;
+let onUnauthorized: UnauthorizedHandler | null = null;
+
+export function registerUnauthorizedHandler(handler: UnauthorizedHandler | null) {
+  onUnauthorized = handler;
+}
 
 export const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 8000,
+  timeout: 12000,
   headers: {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
 });
 
-// Response interceptor for logging or transformation
+apiClient.interceptors.request.use((config) => {
+  const token = getStoredToken();
+  if (token) {
+    config.headers = config.headers ?? {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
-    // If backend endpoint is unavailable, we silently handle and fallback to illustrative mock
-    return Promise.reject(error);
+  (error: AxiosError<{ success?: boolean; error?: { code?: string; message?: string } }>) => {
+    const status = error.response?.status ?? 0;
+    const code = error.response?.data?.error?.code ?? (status === 0 ? 'ERR_NETWORK' : 'ERR_API');
+    const message =
+      error.response?.data?.error?.message ??
+      (status === 0
+        ? 'Tidak dapat terhubung ke server backend. Pastikan backend berjalan.'
+        : error.message || 'Terjadi kesalahan pada server.');
+
+    const reqUrl = error.config?.url ?? '';
+    if (status === 401 && !reqUrl.includes('/auth/login') && onUnauthorized) {
+      onUnauthorized();
+    }
+
+    return Promise.reject(new ApiError(status, code, message));
   }
 );
 
-export interface MockApiResponse<T> {
-  data: T;
-  isMock: boolean;
-  status: 'success';
-  notice: string;
+function unwrap<T>(res: { data: { success: boolean; data: T } }): T {
+  return res.data.data;
 }
 
-const wrapMock = <T>(data: T): MockApiResponse<T> => ({
-  data,
-  isMock: true,
-  status: 'success',
-  notice: 'Data simulasi ilustratif F&B Jajanan Kiyaku (Backend belum terhubung)',
-});
-
-export const dashboardService = {
-  /**
-   * Fetch sales chart data by period
-   */
-  async getSalesChartData(period: Period = '1M') {
-    try {
-      const res = await apiClient.get(`/dashboard/sales?period=${period}`);
-      return { data: res.data, isMock: false, status: 'success', notice: '' };
-    } catch {
-      return wrapMock(PERIOD_CHART_DATA[period]);
-    }
+export const authApi = {
+  async login(email: string, password: string): Promise<{ user: AuthUser; token: string }> {
+    const res = await apiClient.post('/auth/login', { email, password });
+    return unwrap(res);
   },
-
-  /**
-   * Fetch recent transactions list
-   */
-  async getRecentTransactions() {
-    try {
-      const res = await apiClient.get('/transactions/recent');
-      return { data: res.data, isMock: false, status: 'success', notice: '' };
-    } catch {
-      return wrapMock(RECENT_TRANSACTIONS);
-    }
-  },
-
-  /**
-   * Fetch outlets list
-   */
-  async getOutlets() {
-    try {
-      const res = await apiClient.get('/outlets');
-      return { data: res.data, isMock: false, status: 'success', notice: '' };
-    } catch {
-      return wrapMock(OUTLETS);
-    }
-  },
-
-  /**
-   * Fetch AI business insights
-   */
-  async getAiInsights() {
-    try {
-      const res = await apiClient.get('/dashboard/ai-insights');
-      return { data: res.data, isMock: false, status: 'success', notice: '' };
-    } catch {
-      return wrapMock(AI_INSIGHTS);
-    }
+  async me(): Promise<AuthUser> {
+    const res = await apiClient.get('/auth/me');
+    const data = unwrap<AuthUser | { user: AuthUser }>(res);
+    return 'user' in data ? data.user : data;
   },
 };
 
-export const productHppService = {
-  /**
-   * Fetch all menu products
-   */
-  async getProducts(): Promise<MockApiResponse<ProductItem[]>> {
-    try {
-      const res = await apiClient.get('/products');
-      return { data: res.data, isMock: false, status: 'success', notice: '' };
-    } catch {
-      return wrapMock(INITIAL_PRODUCTS);
-    }
+export const usersApi = {
+  async list(params?: Record<string, string | number | boolean | undefined>) {
+    const res = await apiClient.get('/users', { params });
+    return unwrap<{ items: any[]; pagination: { total: number; limit: number; offset: number } }>(res);
   },
-
-  /**
-   * Fetch master ingredients
-   */
-  async getIngredients(): Promise<MockApiResponse<IngredientItem[]>> {
-    try {
-      const res = await apiClient.get('/ingredients');
-      return { data: res.data, isMock: false, status: 'success', notice: '' };
-    } catch {
-      return wrapMock(MASTER_INGREDIENTS);
-    }
+  async create(payload: {
+    name: string;
+    email: string;
+    password: string;
+    roleCode: UserRole;
+    isActive?: boolean;
+    outlets?: Array<{ outletId: string; isOutletAdmin: boolean }>;
+  }) {
+    const res = await apiClient.post('/users', payload);
+    return unwrap<any>(res);
   },
+  async updateStatus(id: string, isActive: boolean) {
+    const res = await apiClient.patch(`/users/${id}/status`, { isActive });
+    return unwrap<any>(res);
+  },
+  async assignOutlet(id: string, payload: { outletId: string; isOutletAdmin: boolean }) {
+    const res = await apiClient.post(`/users/${id}/outlets`, payload);
+    return unwrap<any>(res);
+  },
+  async updateOutletAdmin(id: string, outletId: string, isOutletAdmin: boolean) {
+    const res = await apiClient.patch(`/users/${id}/outlets/${outletId}`, { isOutletAdmin });
+    return unwrap<any>(res);
+  },
+  async removeOutlet(id: string, outletId: string) {
+    const res = await apiClient.delete(`/users/${id}/outlets/${outletId}`);
+    return unwrap<any>(res);
+  },
+};
 
-  /**
-   * Sync price update to POS
-   */
-  async syncPriceToPos(productId: string, payload: { offlinePrice: number; onlinePrice: number; hpp: number }) {
-    try {
-      const res = await apiClient.post(`/products/${productId}/sync-pos`, payload);
-      return { data: res.data, isMock: false, status: 'success', notice: 'Sinkronisasi berhasil' };
-    } catch {
-      return wrapMock({
-        productId,
-        ...payload,
-        updatedAt: new Date().toISOString(),
-      });
+export const referencesApi = {
+  async categories() {
+    const res = await apiClient.get('/references/categories');
+    return unwrap<Array<{ id: string; name: string }>>(res);
+  },
+  async paymentMethods() {
+    const res = await apiClient.get('/references/payment-methods');
+    return unwrap<Array<{ id: string; code: string; name: string; isActive: boolean }>>(res);
+  },
+  async salesChannels() {
+    const res = await apiClient.get('/references/sales-channels');
+    return unwrap<Array<{ id: string; code: string; name: string; isOnline: boolean; isActive: boolean }>>(res);
+  },
+  async expenseCategories() {
+    const res = await apiClient.get('/references/expense-categories');
+    return unwrap<Array<{ id: string; name: string; isActive: boolean }>>(res);
+  },
+};
+
+export const accountsApi = {
+  async list() {
+    const res = await apiClient.get('/accounts/balances');
+    return unwrap<any[]>(res);
+  },
+  async transactions(accountId: string, params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get(`/accounts/${accountId}/mutations`, { params });
+    return unwrap<{ items: any[]; pagination: any }>(res);
+  },
+};
+
+export const outletsApi = {
+  async list(params?: Record<string, string | boolean | undefined>) {
+    const res = await apiClient.get('/outlets', { params });
+    return unwrap<any[]>(res);
+  },
+  async getById(id: string) {
+    const res = await apiClient.get(`/outlets/${id}`);
+    return unwrap<any>(res);
+  },
+  async create(payload: {
+    code?: string;
+    name: string;
+    outletType: 'CENTRAL' | 'BRANCH';
+    address?: string | null;
+    isActive?: boolean;
+  }) {
+    const res = await apiClient.post('/outlets', payload);
+    return unwrap<any>(res);
+  },
+  async update(
+    id: string,
+    payload: {
+      code?: string;
+      name?: string;
+      outletType?: 'CENTRAL' | 'BRANCH';
+      address?: string | null;
+      isActive?: boolean;
     }
+  ) {
+    const res = await apiClient.patch(`/outlets/${id}`, payload);
+    return unwrap<any>(res);
+  },
+  async updateStatus(id: string, isActive: boolean) {
+    const res = await apiClient.patch(`/outlets/${id}/status`, { isActive });
+    return unwrap<any>(res);
+  },
+  async remove(id: string) {
+    const res = await apiClient.delete(`/outlets/${id}`);
+    return unwrap<{ deleted: boolean; id: string }>(res);
+  },
+};
+
+export const ingredientsApi = {
+  async list(params?: Record<string, string | number | boolean | undefined>) {
+    const res = await apiClient.get('/ingredients', { params });
+    return unwrap<{ items: any[]; pagination: any }>(res);
+  },
+  async getById(id: string) {
+    const res = await apiClient.get(`/ingredients/${id}`);
+    return unwrap<any>(res);
+  },
+  async create(payload: {
+    code?: string;
+    name: string;
+    unit: string;
+    latestUnitCost: number | string;
+    isActive?: boolean;
+  }) {
+    const res = await apiClient.post('/ingredients', payload);
+    return unwrap<any>(res);
+  },
+  async update(
+    id: string,
+    payload: {
+      code?: string;
+      name?: string;
+      unit?: string;
+      latestUnitCost?: number | string;
+      isActive?: boolean;
+    }
+  ) {
+    const res = await apiClient.patch(`/ingredients/${id}`, payload);
+    return unwrap<any>(res);
+  },
+  async remove(id: string) {
+    const res = await apiClient.delete(`/ingredients/${id}`);
+    return unwrap<{ deleted: boolean; id: string }>(res);
+  },
+};
+
+export const productsApi = {
+  async list(params?: Record<string, string | number | boolean | undefined>) {
+    const res = await apiClient.get('/products', { params });
+    return unwrap<{ items: any[]; pagination: any }>(res);
+  },
+  async getById(id: string) {
+    const res = await apiClient.get(`/products/${id}`);
+    return unwrap<any>(res);
+  },
+  async create(payload: {
+    sku?: string;
+    name: string;
+    categoryId?: string;
+    categoryName?: string;
+    unit?: string;
+    hppMethod?: 'FIXED' | 'CUSTOM';
+    isActive?: boolean;
+    prices?: Array<{ salesChannelCode: string; price: number | string }>;
+  }) {
+    const res = await apiClient.post('/products', payload);
+    return unwrap<any>(res);
+  },
+  async update(
+    id: string,
+    payload: {
+      sku?: string;
+      name?: string;
+      categoryId?: string | null;
+      categoryName?: string;
+      unit?: string;
+      hppMethod?: 'FIXED' | 'CUSTOM';
+      isActive?: boolean;
+      prices?: Array<{ salesChannelCode: string; price: number | string }>;
+    }
+  ) {
+    const res = await apiClient.patch(`/products/${id}`, payload);
+    return unwrap<any>(res);
+  },
+  async updateStatus(id: string, isActive: boolean) {
+    const res = await apiClient.patch(`/products/${id}/status`, { isActive });
+    return unwrap<any>(res);
+  },
+  async upsertPrices(id: string, prices: Array<{ salesChannelCode: string; price: number | string }>) {
+    const res = await apiClient.put(`/products/${id}/prices`, { prices });
+    return unwrap<{ productId: string; prices: any[] }>(res);
+  },
+  async remove(id: string) {
+    const res = await apiClient.delete(`/products/${id}`);
+    return unwrap<{ deleted: boolean; id: string }>(res);
+  },
+  async getPrices(id: string) {
+    const res = await apiClient.get(`/products/${id}/prices`);
+    return unwrap<{ productId: string; prices: any[] }>(res);
+  },
+  async getRecipes(id: string) {
+    const res = await apiClient.get(`/products/${id}/recipes`);
+    return unwrap<{ productId: string; recipes: any[] }>(res);
+  },
+  async getRecipeDetail(productId: string, recipeId: string) {
+    const res = await apiClient.get(`/products/${productId}/recipes/${recipeId}`);
+    return unwrap<any>(res);
+  },
+  async saveActiveRecipe(
+    productId: string,
+    payload: {
+      yieldQuantity: number | string;
+      yieldUnit: string;
+      batchPackagingCost: number | string;
+      batchOperationalCost: number | string;
+      items: Array<{ ingredientId: string; quantity: number | string; unit: string }>;
+    }
+  ) {
+    const res = await apiClient.put(`/products/${productId}/recipes/active`, payload);
+    return unwrap<any>(res);
+  },
+  async updateRecipeOverhead(
+    productId: string,
+    recipeId: string,
+    payload: { batchPackagingCost?: string | number; batchOperationalCost?: string | number }
+  ) {
+    const res = await apiClient.patch(`/products/${productId}/recipes/${recipeId}`, payload);
+    return unwrap<any>(res);
+  },
+  async getCustomComponents(id: string) {
+    const res = await apiClient.get(`/products/${id}/custom-components`);
+    return unwrap<{ productId: string; components: any[] }>(res);
+  },
+  async syncCustomComponents(
+    id: string,
+    components: Array<{
+      id?: string;
+      ingredientId?: string | null;
+      componentName: string;
+      unit: string;
+      unitCost: number | string;
+      isActive?: boolean;
+      sortOrder?: number;
+    }>
+  ) {
+    const res = await apiClient.put(`/products/${id}/custom-components`, { components });
+    return unwrap<{ productId: string; components: any[] }>(res);
+  },
+  async getHpp(id: string, date?: string) {
+    const res = await apiClient.get(`/products/${id}/hpp`, { params: date ? { date } : undefined });
+    return unwrap<any>(res);
+  },
+};
+
+export const cashSessionsApi = {
+  async list(params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get('/cash-sessions', { params });
+    return unwrap<{ items: any[]; pagination: any }>(res);
+  },
+  async current(outletId: string) {
+    const res = await apiClient.get('/cash-sessions/current', { params: { outletId } });
+    return unwrap<any>(res);
+  },
+  async open(payload: {
+    outletId: string;
+    openingCash: string | number;
+    openingQris: string | number;
+    openingNotes?: string;
+  }) {
+    const res = await apiClient.post('/cash-sessions', payload);
+    return unwrap<any>(res);
+  },
+  async close(
+    id: string,
+    payload: { actualCash: string | number; actualQris: string | number; closingNotes?: string }
+  ) {
+    const res = await apiClient.post(`/cash-sessions/${id}/close`, payload);
+    return unwrap<any>(res);
+  },
+};
+
+export const transactionsApi = {
+  async list(params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get('/transactions', { params });
+    return unwrap<{ items: any[]; pagination: any }>(res);
+  },
+  async getById(id: string) {
+    const res = await apiClient.get(`/transactions/${id}`);
+    return unwrap<any>(res);
+  },
+  async createSale(payload: {
+    outletId: string;
+    cashSessionId: string;
+    salesChannelId: string;
+    items: Array<{ productId: string; quantity: string | number; customComponentIds?: string[] }>;
+    shippingFee?: string | number;
+    shippingSubsidy?: string | number;
+    platformFee?: string | number;
+    notes?: string;
+  }) {
+    const res = await apiClient.post('/transactions', payload);
+    return unwrap<any>(res);
+  },
+  async updateSale(
+    id: string,
+    payload: {
+      salesChannelId?: string;
+      items?: Array<{ productId: string; quantity: string | number; customComponentIds?: string[] }>;
+      shippingFee?: string | number;
+      shippingSubsidy?: string | number;
+      platformFee?: string | number;
+      notes?: string | null;
+    }
+  ) {
+    const res = await apiClient.patch(`/transactions/${id}`, payload);
+    return unwrap<any>(res);
+  },
+  async completeSale(
+    id: string,
+    payload: { paymentMethodId: string; accountId: string; platformFee?: string | number; notes?: string }
+  ) {
+    const res = await apiClient.post(`/transactions/${id}/complete`, payload);
+    return unwrap<any>(res);
+  },
+  async cancelSale(id: string) {
+    const res = await apiClient.post(`/transactions/${id}/cancel`);
+    return unwrap<any>(res);
+  },
+  async submitCorrection(
+    id: string,
+    payload: { reason: string; proposedPayload: Record<string, unknown> }
+  ) {
+    const res = await apiClient.post(`/transactions/${id}/correction-requests`, payload);
+    return unwrap<any>(res);
+  },
+};
+
+export const expensesApi = {
+  async list(params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get('/expenses', { params });
+    return unwrap<{ items: any[]; pagination: any }>(res);
+  },
+  async create(payload: {
+    outletId: string;
+    cashSessionId?: string;
+    expenseCategoryId: string;
+    fundingSource: 'INTERNAL' | 'EXTERNAL';
+    sourceAccountId?: string;
+    amount: string | number;
+    notes?: string;
+    fundingSourceLabel?: string;
+    externalReference?: string;
+  }) {
+    const res = await apiClient.post('/expenses', payload);
+    return unwrap<any>(res);
+  },
+  async complete(id: string) {
+    const res = await apiClient.post(`/expenses/${id}/complete`);
+    return unwrap<any>(res);
+  },
+  async cancel(id: string) {
+    const res = await apiClient.post(`/expenses/${id}/cancel`);
+    return unwrap<any>(res);
+  },
+};
+
+export const correctionsApi = {
+  async list(params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get('/correction-requests', { params });
+    return unwrap<{ items: any[]; pagination: any }>(res);
+  },
+  async getById(id: string) {
+    const res = await apiClient.get(`/correction-requests/${id}`);
+    return unwrap<any>(res);
+  },
+  async approve(
+    id: string,
+    payload?: { reviewNotes?: string; replacementCashSessionId?: string }
+  ) {
+    const res = await apiClient.post(`/correction-requests/${id}/approve`, payload ?? {});
+    return unwrap<any>(res);
+  },
+  async reject(id: string, payload: { reviewNotes: string }) {
+    const res = await apiClient.post(`/correction-requests/${id}/reject`, payload);
+    return unwrap<any>(res);
+  },
+};
+
+export const reportsApi = {
+  async dashboard(params?: { startDate?: string; endDate?: string; outletId?: string }) {
+    const res = await apiClient.get('/reports/dashboard', { params });
+    return unwrap<any>(res);
+  },
+  async sales(params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get('/reports/sales', { params });
+    return unwrap<any>(res);
+  },
+  async expenses(params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get('/reports/expenses', { params });
+    return unwrap<any>(res);
+  },
+  async daily(params?: { date?: string; outletId?: string }) {
+    const res = await apiClient.get('/reports/daily', { params });
+    return unwrap<any>(res);
+  },
+  async financial(params?: Record<string, string | number | undefined>) {
+    const res = await apiClient.get('/reports/financial', { params });
+    return unwrap<any>(res);
+  },
+  async hppMargin(params?: { startDate?: string; endDate?: string; outletId?: string }) {
+    const res = await apiClient.get('/reports/hpp-margin', { params });
+    return unwrap<any>(res);
+  },
+};
+
+export const aiApi = {
+  async ask(payload: { question: string; date?: string; outletId?: string }) {
+    const res = await apiClient.post('/ai/ask', payload);
+    return unwrap<{ answer: string; contextSummary: any }>(res);
   },
 };

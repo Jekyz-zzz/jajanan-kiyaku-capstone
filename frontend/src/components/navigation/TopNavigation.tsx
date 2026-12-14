@@ -52,7 +52,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   const { transactions } = useTransactionStore();
   const { activeOutlets, activeOutletId, activeOutletName, setActiveOutlet, outletOptions } = useOutletStore();
   const { profile } = useProfileStore();
-  const { logout } = useAuthStore();
+  const { logout, isAdminPusat } = useAuthStore();
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -130,21 +130,29 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
       label: 'Transaksi',
       icon: Receipt,
     },
-    {
-      path: '/keuangan',
-      label: 'Keuangan',
-      icon: Wallet,
-    },
+    ...(isAdminPusat
+      ? [
+          {
+            path: '/keuangan',
+            label: 'Keuangan',
+            icon: Wallet,
+          },
+        ]
+      : []),
     {
       path: '/laporan',
       label: 'Laporan',
       icon: FileBarChart,
     },
-    {
-      path: '/analitik',
-      label: 'Analitik',
-      icon: BarChart3,
-    },
+    ...(isAdminPusat
+      ? [
+          {
+            path: '/analitik',
+            label: 'Analitik',
+            icon: BarChart3,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -405,19 +413,21 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
                     <ChevronRight className="w-3 h-3 text-slate-400" />
                   </button>
 
-                  <button
-                    onClick={() => {
-                      setShowProfileMenu(false);
-                      navigate('/manajemen-akun');
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center justify-between cursor-pointer transition-colors"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Users className="w-3.5 h-3.5 text-[#6C47FF]" />
-                      <span className="font-semibold text-[#1C1635]">Manajemen Akun</span>
-                    </span>
-                    <ChevronRight className="w-3 h-3 text-slate-400" />
-                  </button>
+                  {isAdminPusat && (
+                    <button
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        navigate('/manajemen-akun');
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-center justify-between cursor-pointer transition-colors"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Users className="w-3.5 h-3.5 text-[#6C47FF]" />
+                        <span className="font-semibold text-[#1C1635]">Manajemen Akun</span>
+                      </span>
+                      <ChevronRight className="w-3 h-3 text-slate-400" />
+                    </button>
+                  )}
 
                   <button
                     onClick={() => {

@@ -18,6 +18,9 @@ import {
 import { ProductItem, DEFAULT_PRODUCT_CATEGORIES } from '../data/productHppData';
 import { useProductStore } from '../hooks/useProductStore';
 import { useIngredientStore } from '../hooks/useIngredientStore';
+import { useAuthStore } from '../hooks/useAuthStore';
+import { productStore } from '../data/productStore';
+import { ingredientStore } from '../data/ingredientStore';
 import { ProductCard } from '../components/produk-hpp/ProductCard';
 import { ProductDetailModal } from '../components/produk-hpp/ProductDetailModal';
 import { ProductFormModal } from '../components/produk-hpp/ProductFormModal';
@@ -38,13 +41,21 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
   // Product & ingredient states from persistent reactive stores
   const {
     products,
-    addProduct,
-    updateProduct,
-    toggleProductActive,
+    addProductAsync,
+    updateProductAsync,
+    toggleProductActiveAsync,
     getProductUsageInfo,
-    deleteProductSafe,
+    deleteProductSafeAsync,
   } = useProductStore();
   const { ingredients } = useIngredientStore({ includeInactive: true });
+  const { isAdminPusat } = useAuthStore();
+
+  useEffect(() => {
+    if (isAdminPusat) {
+      void ingredientStore.syncFromBackend().catch(() => {});
+    }
+    void productStore.syncFromBackend(isAdminPusat).catch(() => {});
+  }, [isAdminPusat]);
 
   // Active sub-tab: Produk & HPP vs Master Bahan Baku
   const [activeTab, setActiveTab] = useState<'products' | 'ingredients'>('products');
@@ -151,11 +162,11 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
     setIsDeleteModalOpen(true);
   };
 
-  const handleSaveProduct = (savedProduct: ProductItem): boolean => {
+  const handleSaveProduct = async (savedProduct: ProductItem): Promise<boolean> => {
     try {
       if (productToEdit) {
-        const ok = updateProduct(savedProduct.id, savedProduct);
-        if (ok) {
+        const updated = await updateProductAsync(savedProduct.id, savedProduct);
+        if (updated) {
           onShowToast('Perubahan berhasil disimpan.', 'success');
           return true;
         }
@@ -163,22 +174,23 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
         return false;
       }
 
-      const added = addProduct(savedProduct);
+      const added = await addProductAsync(savedProduct);
       if (added && added.id) {
         onShowToast('Produk berhasil ditambahkan.', 'success');
         return true;
       }
       onShowToast('Gagal menyimpan data.', 'error');
       return false;
-    } catch {
-      onShowToast('Gagal menyimpan data.', 'error');
+    } catch (err: any) {
+      const msg = err?.response?.data?.error?.message || err?.message || 'Gagal menyimpan data.';
+      onShowToast(msg, 'error');
       return false;
     }
   };
 
-  const handleDeleteConfirmed = (productId: string): boolean => {
+  const handleDeleteConfirmed = async (productId: string): Promise<boolean> => {
     try {
-      const res = deleteProductSafe(productId);
+      const res = await deleteProductSafeAsync(productId);
       if (res.ok) {
         onShowToast('Produk berhasil dihapus.', 'success');
         return true;
@@ -194,11 +206,11 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
     }
   };
 
-  const executeToggleProductActive = (prod: ProductItem, forceActive?: boolean): boolean => {
+  const executeToggleProductActive = async (prod: ProductItem, forceActive?: boolean): Promise<boolean> => {
     if (isTogglingProduct) return false;
     setIsTogglingProduct(true);
     try {
-      const res = toggleProductActive(prod.id, forceActive);
+      const res = await toggleProductActiveAsync(prod.id, forceActive);
       if (res.ok && res.product) {
         const isNowActive = res.product.isActive !== false;
         onShowToast(

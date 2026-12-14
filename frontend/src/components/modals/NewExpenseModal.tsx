@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
-import { ExpenseCategory, PaymentAccountType, ExpenseRecord } from '../../data/transactionStore';
+import { useAuthStore } from '../../hooks/useAuthStore';
+import { ExpenseCategory, PaymentAccountType, ExpenseRecord, transactionStore } from '../../data/transactionStore';
+import { cashSessionsApi, expensesApi, referencesApi } from '../../services/api';
 import { CustomDropdown } from '../common/CustomDropdown';
 import { useToast } from '../../contexts/ToastContext';
 
@@ -51,7 +53,10 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
   onExpenseAdded,
   defaultOutlet,
 }) => {
-  const { accounts, recordExpense } = useTransactionStore();
+  const { accounts } = useTransactionStore();
+  const { outlets: storeOutlets } = useOutletStore();
+  const { user, isAdminPusat } = useAuthStore();
+  const [fundingSource, setFundingSource] = useState<'INTERNAL' | 'EXTERNAL'>('INTERNAL');
   const { activeOutlets } = useOutletStore();
 
   const outletOptions = React.useMemo(() => {
@@ -100,7 +105,7 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
     setAmountStr((current + addValue).toString());
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitLockRef.current) return;
     setErrorMsg(null);
@@ -123,16 +128,54 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      const recorded = recordExpense({
+      const matchedOutlet = storeOutlets.find(
+        (o) => o.id === outlet || o.name.toLowerCase() === outlet.toLowerCase()
+      );
+      const outletId = matchedOutlet?.id || user?.outlets?.[0]?.id || '1';
+
+      const [expCats, openSession] = await Promise.all([
+        referencesApi.expenseCategories(),
+        cashSessionsApi.current(outletId).catch(() => null),
+      ]);
+      const matchedCat =
+        expCats.find((c) => c.name.toLowerCase().includes(category.toLowerCase())) || expCats[0];
+
+      const sourceAccountId =
+        fundingSource === 'INTERNAL'
+          ? paymentAccount === 'rekening_bank'
+            ? '2'
+            : paymentAccount === 'saldo_qris'
+            ? '3'
+            : '1'
+          : undefined;
+
+      const draft = await expensesApi.create({
+        outletId,
+        cashSessionId: openSession?.id ? String(openSession.id) : undefined,
+        expenseCategoryId: matchedCat.id,
+        fundingSource,
+        sourceAccountId,
+        amount: numericAmount.toFixed(2),
+        notes: notes.trim() ? `${title.trim()} - ${notes.trim()}` : title.trim(),
+        fundingSourceLabel: fundingSource === 'EXTERNAL' ? pic : undefined,
+      });
+
+      const completed = await expensesApi.complete(String(draft.id));
+      await transactionStore.syncFromBackend(isAdminPusat);
+
+      const recorded: ExpenseRecord = {
+        id: String(completed.id),
+        date: String(completed.transactionDate || new Date().toISOString()).slice(0, 10),
         category,
         title: title.trim(),
-        amount: numericAmount,
+        amount: Number(completed.grossAmountExact ?? numericAmount),
         paymentAccount,
-        pic,
-        outlet,
-        notes: notes.trim() || undefined,
-        customDate: new Date(dateStr).toISOString(),
-      });
+        status: 'Lunas',
+        pic: user?.name || pic,
+        outlet: matchedOutlet?.name || outlet,
+        referenceId: completed.transactionNumber,
+        notes: completed.notes ?? undefined,
+      };
 
       if (onExpenseAdded) {
         onExpenseAdded(recorded);
@@ -142,7 +185,7 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
 
       onClose();
     } catch (err: any) {
-      const msg = err?.message || 'Gagal menyimpan pengeluaran.';
+      const msg = err?.message || 'Gagal menyimpan pengeluaran ke server.';
       setErrorMsg(msg);
       showToast(msg, 'error');
     } finally {
@@ -239,6 +282,36 @@ export const NewExpenseModal: React.FC<NewExpenseModalProps> = ({
           </div>
 
           {/* Nominal Pengeluaran */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-jakarta">
+              Sumber Pendanaan <span className="text-rose-500">*</span>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setFundingSource('INTERNAL')}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                  fundingSource === 'INTERNAL'
+                    ? 'bg-[#6C47FF]/10 border-[#6C47FF] text-[#6C47FF]'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                Kas Internal (Ledger OUT)
+              </button>
+              <button
+                type="button"
+                onClick={() => setFundingSource('EXTERNAL')}
+                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                  fundingSource === 'EXTERNAL'
+                    ? 'bg-[#6C47FF]/10 border-[#6C47FF] text-[#6C47FF]'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                }`}
+              >
+                Dana Eksternal / Pribadi
+              </button>
+            </div>
+          </div>
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5 font-jakarta">
               Nominal Pengeluaran <span className="text-rose-500">*</span>

@@ -17,24 +17,25 @@ function isValidPhone(value: string): boolean {
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
-  const { isLoggedIn } = useAuthStore();
+  const { isLoggedIn, loginWithCredentials, sessionExpiredMessage } = useAuthStore();
   const { profile } = useProfileStore();
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState(sessionExpiredMessage ?? '');
 
   if (isLoggedIn) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = identifier.trim();
 
-    if (!trimmed || (!isValidEmail(trimmed) && !isValidPhone(trimmed))) {
-      setError('Masukkan email atau nomor HP yang valid.');
+    if (!trimmed || !isValidEmail(trimmed)) {
+      setError('Masukkan alamat email yang valid.');
       return;
     }
 
@@ -43,9 +44,16 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
-    setError(
-      'Layanan autentikasi backend belum tersedia. Login tidak dapat memverifikasi kredensial saat ini.'
-    );
+    setIsSubmitting(true);
+    setError('');
+    try {
+      await loginWithCredentials(trimmed, password);
+      navigate('/dashboard', { replace: true });
+    } catch (err: any) {
+      setError(err?.message || 'Email atau kata sandi tidak valid.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const trimmedIdentifier = identifier.trim();
@@ -149,9 +157,10 @@ export const LoginPage: React.FC = () => {
         <div className="pt-1">
           <button
             type="submit"
-            className="w-full py-3 px-4 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer active:scale-[0.99]"
+            disabled={isSubmitting}
+            className="w-full py-3 px-4 rounded-2xl bg-[#6C47FF] hover:bg-[#5835E5] disabled:opacity-60 text-white text-xs sm:text-sm font-bold shadow-sm transition-all cursor-pointer active:scale-[0.99]"
           >
-            Masuk
+            {isSubmitting ? 'Memproses...' : 'Masuk'}
           </button>
         </div>
       </form>

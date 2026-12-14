@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ExternalLink, RefreshCw } from 'lucide-react';
 
 type IntegrationStatus =
   | { kind: 'waiting' }
@@ -68,6 +68,13 @@ export const AnalitikPage: React.FC = () => {
   );
 
   const [reloadKey, setReloadKey] = useState(0);
+  const iframeSrc = useMemo(() => {
+    if (!urlValidation.safeUrl) return null;
+    if (reloadKey === 0) return urlValidation.safeUrl;
+    const url = new URL(urlValidation.safeUrl);
+    url.searchParams.set('_reload', String(reloadKey));
+    return url.toString();
+  }, [urlValidation.safeUrl, reloadKey]);
   const [status, setStatus] = useState<IntegrationStatus>(() => {
     if (!urlValidation.isConfigured) return { kind: 'waiting' };
     if (!urlValidation.isValid) return { kind: 'failed' };
@@ -129,14 +136,25 @@ export const AnalitikPage: React.FC = () => {
         </div>
 
         {urlValidation.isValid && urlValidation.safeUrl && (
-          <button
-            type="button"
-            onClick={handleReload}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#ECEAF8] text-[#6C47FF] hover:bg-[#DFDAF8] transition-colors cursor-pointer self-start sm:self-auto"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${status.kind === 'connecting' ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <a
+              href={urlValidation.safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#DECDF6] bg-white text-[#1C1635] hover:bg-[#F5F3FF] transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5 text-[#6C47FF]" />
+              Buka di Tab Baru
+            </a>
+            <button
+              type="button"
+              onClick={handleReload}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#ECEAF8] text-[#6C47FF] hover:bg-[#DFDAF8] transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${status.kind === 'connecting' ? 'animate-spin' : ''}`} />
+              Muat Ulang
+            </button>
+          </div>
         )}
       </section>
 
@@ -196,7 +214,7 @@ export const AnalitikPage: React.FC = () => {
               )}
               <iframe
                 key={reloadKey}
-                src={urlValidation.safeUrl}
+                src={iframeSrc ?? urlValidation.safeUrl}
                 title="Analitik Jajanan Kiyaku"
                 className="w-full h-[76vh] min-h-[540px] lg:min-h-[720px] border-0 block bg-white"
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups"

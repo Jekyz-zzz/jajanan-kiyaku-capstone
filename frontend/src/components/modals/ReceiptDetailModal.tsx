@@ -30,6 +30,8 @@ import {
   getChannelCategory,
 } from '../../data/transactionStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import { useAuthStore } from '../../hooks/useAuthStore';
+import { transactionsApi } from '../../services/api';
 import { validateAndComputeQrisPayment } from '../../utils/transactionCalculations';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ToastType } from '../common/Toast';
@@ -49,6 +51,11 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
   onStatusUpdated,
 }) => {
   const { cancelTransaction, refundTransaction, updateTransactionStatus, normalizePhoneNumber } = useTransactionStore();
+  const { isAdminPusat, isOutletAdmin } = useAuthStore();
+  const canRequestCorrection = isAdminPusat || isOutletAdmin;
+  const [isCorrectionOpen, setIsCorrectionOpen] = useState(false);
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [correctionMsg, setCorrectionMsg] = useState<string | null>(null);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
@@ -724,29 +731,112 @@ export const ReceiptDetailModal: React.FC<ReceiptDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Ringkasan Laba Internal */}
-        <div className="p-3 bg-purple-50/70 border border-purple-200/60 rounded-xl text-xs space-y-1">
-          <span className="text-[10px] font-bold text-[#3C21B7] uppercase tracking-wider block">
-            Ringkasan Internal (Tidak Dicetak)
-          </span>
-          <div className="flex justify-between text-slate-600">
-            <span>Snapshot HPP Bahan:</span>
-            <span className="font-medium text-slate-800">
-              Rp {transaction.totalHpp.toLocaleString('id-ID')}
+        {/* Ringkasan Laba Internal (ADMIN_PUSAT only — HPP/margin tersembunyi untuk KASIR) */}
+        {isAdminPusat && (
+          <div className="p-3 bg-purple-50/70 border border-purple-200/60 rounded-xl text-xs space-y-1">
+            <span className="text-[10px] font-bold text-[#3C21B7] uppercase tracking-wider block">
+              Ringkasan Internal (Tidak Dicetak)
             </span>
+            <div className="flex justify-between text-slate-600">
+              <span>Snapshot HPP Bahan:</span>
+              <span className="font-medium text-slate-800">
+                Rp {transaction.totalHpp.toLocaleString('id-ID')}
+              </span>
+            </div>
+            <div
+              className={`flex justify-between font-bold ${
+                transaction.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
+              }`}
+            >
+              <span>Estimasi Laba Kotor:</span>
+              <span>
+                {transaction.grossProfit >= 0 ? '+' : '-'}Rp{' '}
+                {Math.abs(transaction.grossProfit).toLocaleString('id-ID')} ({transaction.grossMarginPct}%)
+              </span>
+            </div>
           </div>
-          <div
-            className={`flex justify-between font-bold ${
-              transaction.grossProfit >= 0 ? 'text-emerald-700' : 'text-rose-600'
-            }`}
-          >
-            <span>Estimasi Laba Kotor:</span>
-            <span>
-              {transaction.grossProfit >= 0 ? '+' : '-'}Rp{' '}
-              {Math.abs(transaction.grossProfit).toLocaleString('id-ID')} ({transaction.grossMarginPct}%)
-            </span>
+        )}
+
+        {/* Pengajuan Koreksi Transaksi COMPLETED (Admin Outlet & ADMIN_PUSAT only) */}
+        {isCompleted && canRequestCorrection && (
+          <div className="space-y-2">
+            {!isCorrectionOpen ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setCorrectionMsg(null);
+                  setIsCorrectionOpen(true);
+                }}
+                className="text-xs text-[#6C47FF] hover:text-[#5835E5] font-semibold flex items-center gap-1.5 cursor-pointer py-1"
+              >
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>Ajukan Koreksi Transaksi (Reversal + Pengganti)</span>
+              </button>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-indigo-50/80 border border-indigo-200 text-xs space-y-2.5">
+                <span className="font-bold text-indigo-950 block">
+                  Ajukan Koreksi {transaction.code}
+                </span>
+                <input
+                  type="text"
+                  value={correctionReason}
+                  onChange={(e) => setCorrectionReason(e.target.value)}
+                  placeholder="Alasan koreksi (minimal 5 karakter)..."
+                  className="w-full px-3 py-2 rounded-lg border border-indigo-200 bg-white text-xs"
+                />
+                {correctionMsg && <p className="text-[11px] text-rose-600">{correctionMsg}</p>}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={async () => {
+                      if (correctionReason.trim().length < 5) {
+                        setCorrectionMsg('Alasan koreksi minimal 5 karakter.');
+                        return;
+                      }
+                      setIsSubmitting(true);
+                      setCorrectionMsg(null);
+                      try {
+                        await transactionsApi.submitCorrection(transaction.id, {
+                          reason: correctionReason.trim(),
+                          proposedPayload: {
+                            transactionType: 'SALE',
+                            salesChannelId: '1',
+                            items: (transaction.items || []).map((it) => ({
+                              productId: String(it.productId),
+                              quantity: it.quantity,
+                              customComponentIds: [],
+                            })),
+                            paymentMethodId: '1',
+                            accountId: '1',
+                            notes: `Koreksi: ${correctionReason.trim()}`,
+                          },
+                        });
+                        notifyStatus('Pengajuan koreksi berhasil dikirim ke Admin Pusat.', 'success');
+                        setIsCorrectionOpen(false);
+                        setCorrectionReason('');
+                      } catch (err: any) {
+                        setCorrectionMsg(err?.message || 'Gagal mengajukan koreksi.');
+                      } finally {
+                        setIsSubmitting(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#6C47FF] text-white font-semibold cursor-pointer disabled:opacity-60"
+                  >
+                    {isSubmitting ? 'Mengirim...' : 'Kirim Pengajuan'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCorrectionOpen(false)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 font-semibold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
+        )}
 
         {/* Refund & Pembatalan Pesanan */}
         {isCompleted && (

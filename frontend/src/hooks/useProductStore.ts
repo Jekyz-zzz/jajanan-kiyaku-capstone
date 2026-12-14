@@ -21,12 +21,27 @@ export function useProductStore() {
     return productStore.addProduct(product);
   };
 
+  const addProductAsync = (product: Omit<ProductItem, 'id'>) => {
+    return productStore.addProductAsync(product);
+  };
+
   const updateProduct = (id: string, updates: Partial<ProductItem>) => {
     return productStore.updateProduct(id, updates);
   };
 
+  const updateProductAsync = (id: string, updates: Partial<ProductItem>) => {
+    return productStore.updateProductAsync(id, updates);
+  };
+
   const toggleProductActive = (id: string, forceActive?: boolean): ProductToggleResult => {
     return productStore.toggleProductActive(id, forceActive);
+  };
+
+  const toggleProductActiveAsync = (
+    id: string,
+    forceActive?: boolean
+  ): Promise<ProductToggleResult> => {
+    return productStore.toggleProductActiveAsync(id, forceActive);
   };
 
   const getProductUsageInfo = (id: string): ProductUsageInfo => {
@@ -35,6 +50,10 @@ export function useProductStore() {
 
   const deleteProductSafe = (id: string): ProductDeleteResult => {
     return productStore.deleteProductSafe(id);
+  };
+
+  const deleteProductSafeAsync = (id: string): Promise<ProductDeleteResult> => {
+    return productStore.deleteProductSafeAsync(id);
   };
 
   const deleteProduct = (id: string) => {
@@ -48,10 +67,14 @@ export function useProductStore() {
   return {
     products,
     addProduct,
+    addProductAsync,
     updateProduct,
+    updateProductAsync,
     toggleProductActive,
+    toggleProductActiveAsync,
     getProductUsageInfo,
     deleteProductSafe,
+    deleteProductSafeAsync,
     deleteProduct,
     getProductById,
   };

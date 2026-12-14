@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { OUTLETS, OutletOption } from '../../data/mockData';
 import { useProfileStore } from '../../hooks/useProfileStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
+import { useAuthStore } from '../../hooks/useAuthStore';
 import { ProfileModal } from '../modals/ProfileModal';
 import { CustomDropdown } from '../common/CustomDropdown';
 
@@ -43,6 +44,7 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
   const navigate = useNavigate();
   const { profile } = useProfileStore();
   const { activeOutletId, setActiveOutlet, outletOptions } = useOutletStore();
+  const { isAdminPusat } = useAuthStore();
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   const navItems = [
@@ -64,24 +66,32 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
       icon: Receipt,
       description: 'Kasir POS & riwayat pesanan'
     },
-    {
-      path: '/keuangan',
-      label: 'Keuangan',
-      icon: Wallet,
-      description: 'Pemasukan, pengeluaran & saldo kas'
-    },
+    ...(isAdminPusat
+      ? [
+          {
+            path: '/keuangan',
+            label: 'Keuangan',
+            icon: Wallet,
+            description: 'Pemasukan, pengeluaran & saldo kas',
+          },
+        ]
+      : []),
     {
       path: '/laporan',
       label: 'Laporan',
       icon: FileBarChart,
       description: 'Laba rugi bulanan & ekspor data'
     },
-    {
-      path: '/analitik',
-      label: 'Analitik',
-      icon: BarChart3,
-      description: 'Insight Data Science & tren usaha'
-    },
+    ...(isAdminPusat
+      ? [
+          {
+            path: '/analitik',
+            label: 'Analitik',
+            icon: BarChart3,
+            description: 'Insight Data Science & tren usaha'
+          },
+        ]
+      : []),
     {
       path: '/kelola-gerai',
       label: 'Kelola Outlet',
@@ -244,16 +254,18 @@ export const MobileNavigation: React.FC<MobileNavigationProps> = ({
                   <span>Kelola Outlet</span>
                 </button>
 
-                <button
-                  onClick={() => {
-                    onClose();
-                    navigate('/manajemen-akun');
-                  }}
-                  className="w-full py-2 px-3 rounded-xl bg-white text-slate-700 hover:text-[#6C47FF] border border-slate-200/80 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition-all"
-                >
-                  <Users className="w-4 h-4 text-[#6C47FF]" />
-                  <span>Manajemen Akun</span>
-                </button>
+                {isAdminPusat && (
+                  <button
+                    onClick={() => {
+                      onClose();
+                      navigate('/manajemen-akun');
+                    }}
+                    className="w-full py-2 px-3 rounded-xl bg-white text-slate-700 hover:text-[#6C47FF] border border-slate-200/80 text-xs font-semibold flex items-center justify-center gap-2 shadow-xs cursor-pointer active:scale-98 transition-all"
+                  >
+                    <Users className="w-4 h-4 text-[#6C47FF]" />
+                    <span>Manajemen Akun</span>
+                  </button>
+                )}
               </div>
             </div>
 

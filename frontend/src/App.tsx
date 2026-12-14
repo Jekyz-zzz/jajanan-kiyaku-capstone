@@ -22,7 +22,7 @@ import { TransactionRecord } from './data/transactionStore';
 import { useAuthStore } from './hooks/useAuthStore';
 
 export const AuthenticatedApp: React.FC = () => {
-  const { isLoggedIn } = useAuthStore();
+  const { isLoggedIn, isAdminPusat } = useAuthStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Modals & Assistant States
@@ -105,10 +105,16 @@ export const AuthenticatedApp: React.FC = () => {
             />
           }
         />
-        <Route path="/keuangan" element={<KeuanganPage />} />
+        <Route
+          path="/keuangan"
+          element={isAdminPusat ? <KeuanganPage /> : <Navigate to="/dashboard" replace />}
+        />
         <Route path="/inventaris" element={<Navigate to="/produk-hpp" replace />} />
         <Route path="/laporan" element={<LaporanPage />} />
-        <Route path="/analitik" element={<AnalitikPage />} />
+        <Route
+          path="/analitik"
+          element={isAdminPusat ? <AnalitikPage /> : <Navigate to="/dashboard" replace />}
+        />
         <Route
           path="/kelola-gerai"
           element={<KelolaGeraiPage onShowToast={showToast} />}
@@ -117,19 +123,24 @@ export const AuthenticatedApp: React.FC = () => {
           path="/kelola-outlet"
           element={<KelolaGeraiPage onShowToast={showToast} />}
         />
-        <Route path="/manajemen-akun" element={<ManajemenAkunPage />} />
+        <Route
+          path="/manajemen-akun"
+          element={isAdminPusat ? <ManajemenAkunPage /> : <Navigate to="/dashboard" replace />}
+        />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
 
       {/* Floating Action Toast Notification rendered by ToastProvider */}
 
-      {/* Floating AI Assistant Chat Bubble fixed at bottom-right */}
-      <FloatingAiAssistant
-        isOpen={isFloatingAiOpen}
-        setIsOpen={setIsFloatingAiOpen}
-        initialPrompt={pendingAiPrompt}
-        onConsumeInitialPrompt={() => setPendingAiPrompt(null)}
-      />
+      {/* Floating AI Assistant Chat Bubble fixed at bottom-right (ADMIN_PUSAT only) */}
+      {isAdminPusat && (
+        <FloatingAiAssistant
+          isOpen={isFloatingAiOpen}
+          setIsOpen={setIsFloatingAiOpen}
+          initialPrompt={pendingAiPrompt}
+          onConsumeInitialPrompt={() => setPendingAiPrompt(null)}
+        />
+      )}
 
       {/* Quick New Transaction / POS Modal */}
       <NewTransactionModal

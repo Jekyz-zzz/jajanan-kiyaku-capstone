@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -14,7 +14,7 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
-import { useOutletStore } from '../hooks/useOutletStore';
+import { outletsApi, usersApi } from '../services/api';
 import { useToast } from '../contexts/ToastContext';
 import { PrimaryButton } from '../components/common/PrimaryButton';
 import { CustomDropdown } from '../components/common/CustomDropdown';
@@ -25,54 +25,6 @@ import {
   AdminAccountItem,
   AdminAccountStatus,
 } from '../components/modals/AccountFormModal';
-
-// Mock data lokal sementara untuk preview UI Manajemen Akun (belum terhubung ke backend/database).
-const INITIAL_MOCK_ADMIN_ACCOUNTS: AdminAccountItem[] = [
-  {
-    id: 'adm-1',
-    name: 'Rina Kartika',
-    email: 'rina.kartika@kiyaku.id',
-    phone: '0812-3456-7801',
-    role: 'Admin',
-    outletId: 'outlet-rumah',
-    outletName: 'Rumah (Produksi & Pusat)',
-    status: 'Active',
-    lastLoginAt: '2026-12-13T09:15:00+07:00',
-  },
-  {
-    id: 'adm-2',
-    name: 'Dimas Pratama',
-    email: 'dimas.pratama@kiyaku.id',
-    phone: '0813-7788-2210',
-    role: 'Admin',
-    outletId: 'outlet-kerkof',
-    outletName: 'Kerkof',
-    status: 'Active',
-    lastLoginAt: '2026-12-12T18:40:00+07:00',
-  },
-  {
-    id: 'adm-3',
-    name: 'Salsa Nabila',
-    email: 'salsa.nabila@kiyaku.id',
-    phone: '0857-2311-9044',
-    role: 'Admin',
-    outletId: 'outlet-cfd',
-    outletName: 'CFD Lapangan Merdeka',
-    status: 'Pending',
-    lastLoginAt: null,
-  },
-  {
-    id: 'adm-4',
-    name: 'Fajar Nugroho',
-    email: 'fajar.nugroho@kiyaku.id',
-    phone: '0821-9012-4433',
-    role: 'Admin',
-    outletId: 'outlet-cabang-2',
-    outletName: 'Alun-Alun Garut',
-    status: 'Inactive',
-    lastLoginAt: '2026-11-28T14:20:00+07:00',
-  },
-];
 
 const STATUS_BADGE_MAP: Record<
   AdminAccountStatus,
@@ -117,15 +69,55 @@ function formatLastLogin(iso: string | null): string {
 }
 
 export const ManajemenAkunPage: React.FC = () => {
-  const { outlets } = useOutletStore();
   const { showToast } = useToast();
 
-  const [accounts, setAccounts] = useState<AdminAccountItem[]>(() =>
-    INITIAL_MOCK_ADMIN_ACCOUNTS.map((acc) => {
-      const matchedOutlet = outlets.find((o) => o.id === acc.outletId);
-      return matchedOutlet ? { ...acc, outletName: matchedOutlet.name } : acc;
-    })
-  );
+  const [accounts, setAccounts] = useState<AdminAccountItem[]>([]);
+  const [outlets, setOutlets] = useState<Array<{ id: string; name: string }>>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError(null);
+    try {
+      const [usersRes, outletsList] = await Promise.all([
+        usersApi.list({ limit: 100 }),
+        outletsApi.list(),
+      ]);
+
+      setOutlets((outletsList || []).map((o: any) => ({ id: String(o.id), name: String(o.name) })));
+
+      const mapped: AdminAccountItem[] = (usersRes.items || []).map((u: any) => {
+        const primaryOutlet = Array.isArray(u.outlets) && u.outlets.length > 0 ? u.outlets[0] : null;
+        return {
+          id: String(u.id),
+          name: u.name,
+          email: u.email,
+          phone: '-',
+          role: u.role,
+          roleName: u.roleName,
+          isOutletAdmin: Boolean(primaryOutlet?.isOutletAdmin),
+          outletId: primaryOutlet ? String(primaryOutlet.outletId ?? primaryOutlet.id) : '',
+          outletName: primaryOutlet
+            ? `${primaryOutlet.outletName ?? primaryOutlet.name}${primaryOutlet.isOutletAdmin ? ' (Admin Outlet)' : ''}`
+            : u.role === 'ADMIN_PUSAT'
+            ? 'Semua Outlet (Pusat)'
+            : '-',
+          status: u.isActive ? 'Active' : 'Inactive',
+          lastLoginAt: u.updatedAt ?? u.createdAt ?? null,
+        };
+      });
+      setAccounts(mapped);
+    } catch (err: any) {
+      setLoadError(err?.message || 'Gagal memuat data manajemen akun.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Semua' | AdminAccountStatus>('Semua');
@@ -179,50 +171,50 @@ export const ManajemenAkunPage: React.FC = () => {
     setIsFormOpen(true);
   };
 
-  const handleSaveAccount = (payload: AccountFormPayload): boolean => {
-    const duplicateEmail = accounts.some(
-      (a) =>
-        a.email.toLowerCase() === payload.email.toLowerCase() &&
-        a.id !== editingAccount?.id
-    );
-    if (duplicateEmail) {
-      showToast('Email sudah terdaftar pada daftar Admin.', 'error');
+  const handleSaveAccount = async (payload: AccountFormPayload): Promise<boolean> => {
+    try {
+      if (editingAccount) {
+        if (payload.roleCode === 'KASIR' && payload.outletId) {
+          if (editingAccount.outletId && editingAccount.outletId !== payload.outletId) {
+            await usersApi.removeOutlet(editingAccount.id, editingAccount.outletId);
+            await usersApi.assignOutlet(editingAccount.id, {
+              outletId: payload.outletId,
+              isOutletAdmin: payload.isOutletAdmin,
+            });
+          } else if (!editingAccount.outletId) {
+            await usersApi.assignOutlet(editingAccount.id, {
+              outletId: payload.outletId,
+              isOutletAdmin: payload.isOutletAdmin,
+            });
+          } else if (Boolean(editingAccount.isOutletAdmin) !== payload.isOutletAdmin) {
+            await usersApi.updateOutletAdmin(
+              editingAccount.id,
+              payload.outletId,
+              payload.isOutletAdmin
+            );
+          }
+        }
+        showToast('Penempatan outlet akun berhasil diperbarui.', 'success');
+      } else {
+        await usersApi.create({
+          name: payload.name,
+          email: payload.email,
+          password: payload.password!,
+          roleCode: payload.roleCode,
+          isActive: true,
+          outlets:
+            payload.roleCode === 'KASIR' && payload.outletId
+              ? [{ outletId: payload.outletId, isOutletAdmin: payload.isOutletAdmin }]
+              : [],
+        });
+        showToast('Akun baru berhasil dibuat dan diaktifkan.', 'success');
+      }
+      await loadData();
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menyimpan data akun.', 'error');
       return false;
     }
-
-    if (editingAccount) {
-      setAccounts((prev) =>
-        prev.map((a) =>
-          a.id === editingAccount.id
-            ? {
-                ...a,
-                name: payload.name,
-                email: payload.email,
-                phone: payload.phone,
-                outletId: payload.outletId,
-                outletName: payload.outletName,
-              }
-            : a
-        )
-      );
-      showToast('Data akun Admin berhasil diperbarui.', 'success');
-      return true;
-    }
-
-    const newItem: AdminAccountItem = {
-      id: `adm-${Date.now()}`,
-      name: payload.name,
-      email: payload.email,
-      phone: payload.phone,
-      role: 'Admin',
-      outletId: payload.outletId,
-      outletName: payload.outletName,
-      status: 'Pending',
-      lastLoginAt: null,
-    };
-    setAccounts((prev) => [newItem, ...prev]);
-    showToast('Akun Admin baru berhasil ditambahkan (Pending aktivasi).', 'success');
-    return true;
   };
 
   const requestStatusChange = (account: AdminAccountItem) => {
@@ -231,22 +223,25 @@ export const ManajemenAkunPage: React.FC = () => {
     setStatusConfirmTarget({ account, nextStatus });
   };
 
-  const handleConfirmStatusChange = () => {
+  const handleConfirmStatusChange = async () => {
     if (!statusConfirmTarget) return;
     const { account, nextStatus } = statusConfirmTarget;
 
-    setAccounts((prev) =>
-      prev.map((a) => (a.id === account.id ? { ...a, status: nextStatus } : a))
-    );
-
-    if (account.status === 'Pending' && nextStatus === 'Active') {
-      showToast(`Akun ${account.name} berhasil diaktifkan.`, 'success');
-    } else if (account.status === 'Inactive' && nextStatus === 'Active') {
-      showToast(`Akun ${account.name} berhasil diaktifkan kembali.`, 'success');
-    } else {
-      showToast(`Akun ${account.name} berhasil dinonaktifkan.`, 'success');
+    try {
+      const nextActive = nextStatus === 'Active';
+      await usersApi.updateStatus(account.id, nextActive);
+      showToast(
+        nextActive
+          ? `Akun ${account.name} berhasil diaktifkan.`
+          : `Akun ${account.name} berhasil dinonaktifkan.`,
+        'success'
+      );
+      await loadData();
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal mengubah status akun.', 'error');
+    } finally {
+      setStatusConfirmTarget(null);
     }
-    setStatusConfirmTarget(null);
   };
 
   const getStatusActionLabel = (status: AdminAccountStatus): string => {
