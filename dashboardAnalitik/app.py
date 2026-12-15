@@ -9,16 +9,21 @@ import plotly.graph_objects as go
 import streamlit as st
 from forecast_kiyaku import HARI_INDONESIA, load_artifact, prediksi_n_hari, train_from_dataframe
 
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "model_forecasting_kiyaku.joblib"
 
+BASE_DIR = Path(__file__).resolve().parent
+
+DEFAULT_FILES = [
+    BASE_DIR / "dataset_final_kiyaku.csv",
+]
+
+MODEL_PATH = BASE_DIR / "model_forecasting_kiyaku.joblib"
 
 @st.cache_resource
 def get_forecast_artifact():
     """Memuat model_forecasting_kiyaku.joblib """
-    if not MODEL_PATH.exists():
-        return None
-    return load_artifact(MODEL_PATH)
+    if MODEL_PATH.exists():
+        return load_artifact(MODEL_PATH)
+    return None
 
 # KONFIGURASI HALAMAN
 st.set_page_config(
@@ -27,10 +32,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
-DEFAULT_FILES = [
-    Path("dataset_final_kiyaku.csv"),
-]
 
 FINAL_SCHEMA_COLS = [
     "TANGGAL", "URAIAN", "PEMASUKAN", "PENGELUARAN", "SALDO",
