@@ -10,6 +10,9 @@
  *   npm run seed:katalog                 # dry-run: show the differences only
  *   npm run seed:katalog -- --apply      # insert the BARU rows in one transaction
  *   npm run seed:katalog -- --file <path.csv>
+ *   npm run seed:katalog -- --apply --outlet <id>
+ *       also link the NEW products to that outlet in outlet_products (is_available = true).
+ *       Insert-only: existing links are never changed. Without --outlet nothing is linked.
  *
  * Prereq: migration 011_menu_item_type_variant.sql applied.
  */
@@ -23,12 +26,21 @@ const DEFAULT_CSV = path.resolve(__dirname, '../../database/seeds/katalog_kiyaku
 const VALID_JENIS = new Set(['MENU', 'TOPPING', 'TAMBAHAN']);
 const REQUIRED_COLUMNS = ['id', 'nama', 'jenis', 'kelompok', 'harga', 'satuan', 'varian', 'catatan'];
 
-function parseArgs(argv) {
-  const args = { apply: false, file: DEFAULT_CSV };
+export function parseArgs(argv) {
+  const args = { apply: false, file: DEFAULT_CSV, outletId: null };
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === '--apply') args.apply = true;
-    else if (argv[i] === '--file') args.file = path.resolve(argv[++i]);
-    else throw new Error(`Unknown argument: ${argv[i]}`);
+    if (argv[i] === '--apply') {
+      args.apply = true;
+    } else if (argv[i] === '--file') {
+      if (!argv[i + 1]) throw new Error('--file requires a path');
+      args.file = path.resolve(argv[++i]);
+    } else if (argv[i] === '--outlet') {
+      const value = argv[++i];
+      if (!/^[1-9]\d{0,17}$/.test(value ?? '')) throw new Error('--outlet requires a positive integer outlet id');
+      args.outletId = value;
+    } else {
+      throw new Error(`Unknown argument: ${argv[i]}`);
+    }
   }
   return args;
 }
@@ -207,7 +219,13 @@ function printReport({ result, onlyInDb }, apply) {
   }
 }
 
-async function applyInserts(client, rows) {
+async function assertOutletExists(client, outletId) {
+  const { rows } = await client.query(`SELECT name FROM public.outlets WHERE id = $1::bigint`, [outletId]);
+  if (rows.length === 0) throw new Error(`Outlet #${outletId} not found`);
+  return rows[0].name;
+}
+
+export async function applyInserts(client, rows, outletId = null) {
   const { rows: channels } = await client.query(`SELECT id::text AS id FROM public.sales_channels WHERE code = 'OFFLINE'`);
   if (channels.length === 0) throw new Error('sales_channels OFFLINE not found');
   const offlineId = channels[0].id;
@@ -224,6 +242,14 @@ async function applyInserts(client, rows) {
          RETURNING id::text AS id`,
         [row.kelompok, row.sku, row.nama, row.satuan, row.jenis, row.varian]
       );
+      if (outletId !== null) {
+        await client.query(
+          `INSERT INTO public.outlet_products (outlet_id, product_id)
+           VALUES ($1::bigint, $2::bigint)
+           ON CONFLICT (outlet_id, product_id) DO NOTHING`,
+          [outletId, inserted[0].id]
+        );
+      }
       if (row.harga !== null) {
         await client.query(
           `INSERT INTO public.product_prices (product_id, sales_channel_id, price)
@@ -246,6 +272,11 @@ async function main() {
 
   const client = await pool.connect();
   try {
+    let outletName = null;
+    if (args.outletId !== null) {
+      outletName = await assertOutletExists(client, args.outletId);
+      console.log(`Outlet: #${args.outletId} ${outletName} — produk BARU akan dihubungkan ke outlet ini`);
+    }
     const existing = await loadExisting(client);
     console.log(`DB : ${existing.length} produk`);
     const report = classify(csvRows, existing);
@@ -253,15 +284,21 @@ async function main() {
 
     const toInsert = report.result.filter((r) => r.status === 'BARU').map((r) => r.row);
     if (!args.apply) {
-      console.log(`\nDry-run selesai. Tidak ada perubahan. Jalankan dengan --apply untuk menambah ${toInsert.length} produk.`);
+      console.log(`\nDry-run selesai. Tidak ada perubahan. Jalankan dengan --apply untuk menambah ${toInsert.length} produk${
+          outletName ? ` dan menghubungkannya ke outlet #${args.outletId}` : ''
+        }.`
+      );
       return;
     }
     if (toInsert.length === 0) {
       console.log('\nTidak ada produk baru untuk ditambahkan.');
       return;
     }
-    await applyInserts(client, toInsert);
-    console.log(`\nSelesai: ${toInsert.length} produk ditambahkan (harga disimpan di saluran OFFLINE).`);
+    await applyInserts(client, toInsert, args.outletId);
+    console.log(
+      `\nSelesai: ${toInsert.length} produk ditambahkan (harga disimpan di saluran OFFLINE)` +
+        (outletName ? `, dihubungkan ke outlet #${args.outletId} ${outletName}.` : '.')
+    );
   } finally {
     client.release();
     await pool.end();

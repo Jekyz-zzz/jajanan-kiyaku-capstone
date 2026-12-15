@@ -23,6 +23,10 @@ psql "$MIGRATION_DATABASE_URL" -f database/migrations/011_menu_item_type_variant
 cd backend
 npm run seed:katalog
 npm run seed:katalog -- --apply
+
+# Opsional: sekalian hubungkan produk BARU ke satu outlet (outlet_products)
+npm run seed:katalog -- --outlet <id>            # dry-run, memeriksa outlet ada
+npm run seed:katalog -- --apply --outlet <id>
 ```
 
 Aturan seed:
@@ -35,7 +39,8 @@ Aturan seed:
   - `PERLU_DICEK`: nama sama tetapi jenis/varian beda (mis. produk lama `Ceker` berjenis `MENU` karena default migrasi). Baris ini dilewati; rapikan dulu secara manual.
   - `HANYA_DI_DB`: produk di DB yang tidak ada di CSV.
 - Produk baru: `sku` = id CSV, kategori = `kelompok` (dibuat bila belum ada), dan harga disimpan di saluran **OFFLINE**. Baris dengan harga kosong (Extra Cabe) tidak diberi harga.
-- Seed **tidak** mengisi `outlet_products`. Tanpa itu produk baru tidak muncul di daftar produk untuk KASIR (`GET /api/v1/products`). Endpoint baca pesanan tidak terpengaruh.
+- Secara default seed **tidak** mengisi `outlet_products`. Tanpa itu produk baru tidak muncul di daftar produk untuk KASIR (`GET /api/v1/products`). Endpoint baca pesanan tidak terpengaruh.
+- Opsi `--outlet <id>` (id bilangan bulat positif) menambahkan baris `outlet_products` (`is_available = true`) untuk **produk BARU saja**, dalam transaksi yang sama dengan insert produk. Outlet harus ada, kalau tidak seed berhenti sebelum menulis apa pun. Sifatnya hanya menambah (`ON CONFLICT DO NOTHING`): produk yang sudah ada dan tautan outlet yang sudah ada tidak diubah. Untuk beberapa outlet, jalankan ulang dengan outlet lain; produk yang sudah ada tidak ikut ditautkan.
 
 ## Aturan harga
 
