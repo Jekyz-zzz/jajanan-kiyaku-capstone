@@ -9,7 +9,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "db:migrate": "node ./scripts/migrate.js",
-    "seed:master": "node ./scripts/seed-master.js"
+    "seed:master": "node ./scripts/seed-master.js",
+    "seed:katalog": "node ./scripts/seed-katalog.js"
   },
   "keywords": [],
   "author": "",
