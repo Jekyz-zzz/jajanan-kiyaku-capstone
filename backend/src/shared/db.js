@@ -19,8 +19,12 @@ function resolveCaCertificate(hostname, sslMode) {
     (hostname.endsWith('.supabase.co') || hostname.endsWith('.supabase.com'));
   const wantsSsl = Boolean(sslMode && sslMode !== 'disable') || isSupabaseHost;
 
-  if (!configuredPath && !wantsSsl) {
+  if (!configuredPath && !env.DB_SSL_CA_PEM && !wantsSsl) {
     return undefined;
+  }
+
+  if (env.DB_SSL_CA_PEM) {
+    return { rejectUnauthorized: true, ca: env.DB_SSL_CA_PEM };
   }
 
   const caPath = configuredPath ?? (fs.existsSync(defaultCaPath) ? defaultCaPath : null);
