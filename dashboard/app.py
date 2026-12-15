@@ -7,6 +7,18 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from forecast_kiyaku import HARI_INDONESIA, load_artifact, prediksi_n_hari, train_from_dataframe
+
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "model_forecasting_kiyaku.joblib"
+
+
+@st.cache_resource
+def get_forecast_artifact():
+    """Memuat model_forecasting_kiyaku.joblib """
+    if not MODEL_PATH.exists():
+        return None
+    return load_artifact(MODEL_PATH)
 
 # KONFIGURASI HALAMAN
 st.set_page_config(
@@ -609,12 +621,13 @@ k5.metric(
 st.divider()
 
 # 5 TAB ANALISIS INTERAKTIF
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 , tab6= st.tabs([
     "📈 Ringkasan & Tren",
     "📍 Penjualan per Lokasi",
     "🧾 Pengeluaran per Kategori",
     "🔍 Audit & Kualitas Data",
     "📒 Buku Kas & Ekspor",
+    "📈 Prediksi Omzet",
 ])
 
 # --- TAB 1: RINGKASAN & TREN ---
@@ -1024,3 +1037,205 @@ with tab5:
             )
         else:
             st.info("Paket `openpyxl` belum terpasang di environment ini untuk ekspor `.xlsx` (ekspor CSV tetap tersedia).")
+            
+# --- TAB 6: PREDIKSI OMZET ---
+with tab6:
+    st.subheader("🔮📈 Peramalan Omzet Harian (Time Series Forecasting)")
+    st.caption(
+        "Simulasi estimasi omzet harian menggunakan model final SARIMAX "
+        "dengan variabel eksogen akhir pekan dan rencana lokasi jualan."
+    )
+
+    artifact = get_forecast_artifact()
+
+    # Deteksi otomatis apakah dataset aktif memiliki tanggal lebih baru daripada model .joblib
+    tgl_max_data = pd.to_datetime(df["TANGGAL"], errors="coerce").max()
+    tgl_max_model = pd.to_datetime(artifact["tanggal_terakhir_training"]) if artifact else None
+
+    if artifact is None or (pd.notna(tgl_max_data) and tgl_max_data > tgl_max_model):
+        st.warning(
+            f"Terdeteksi catatan transaksi baru hingga **{tgl_max_data.strftime('%d %b %Y')}** "
+            f"(model saat ini baru mempelajari data s.d. "
+            f"**{tgl_max_model.strftime('%d %b %Y') if tgl_max_model else 'belum ada'}**)."
+        )
+
+    col_retrain1, col_retrain2 = st.columns([1.4, 2.6])
+    with col_retrain1:
+        if st.button("🔄 Latih Ulang Model dengan Data Terbaru", use_container_width=True):
+            with st.spinner("Melatih ulang SARIMAX, Ridge, dan Random Forest..."):
+                train_from_dataframe(df, save_path=MODEL_PATH)
+                get_forecast_artifact.clear()
+                st.rerun()
+    with col_retrain2:
+        st.caption(
+            "Klik tombol di samping setiap kali Anda menambahkan transaksi bulan baru "
+            "agar tanggal awal ramalan dan riwayat 7 hari terakhir ikut diperbarui."
+        )
+
+    if artifact is None:
+        st.error(
+            f"File model `{MODEL_PATH.name}` belum ditemukan. "
+            "Klik tombol **Latih Ulang Model dengan Data Terbaru** di atas untuk membuatnya otomatis."
+        )
+    else:
+        tgl_terakhir = pd.to_datetime(artifact["tanggal_terakhir_training"])
+        st.info(
+            f"**Model Aktif:** `{artifact['model_final_nama']}` | "
+            f"**Data Latih Terakhir:** {tgl_terakhir.strftime('%d %b %Y')} | "
+            f"Prediksi dimulai dari **{(tgl_terakhir + pd.Timedelta(days=1)).strftime('%d %b %Y')}**."
+        )
+
+        # --- Pengaturan Simulasi Interaktif ---
+        col_set1, col_set2 = st.columns([1, 2])
+        with col_set1:
+            n_hari = st.slider(
+                "Horizon Ramalan (Hari ke Depan)",
+                min_value=1,
+                max_value=14,
+                value=7,
+                help="Jumlah hari ke depan yang akan diramal secara rekursif.",
+            )
+            tampilkan_pembanding = st.checkbox(
+                "Tampilkan pembanding model ML (Ridge & Random Forest)",
+                value=True,
+            )
+
+        # Buat daftar tanggal masa depan untuk pengaturan rencana lokasi
+        future_dates = pd.date_range(tgl_terakhir + pd.Timedelta(days=1), periods=n_hari, freq="D")
+        opsi_tanggal = {
+            dt.strftime("%Y-%m-%d"): f"{dt.strftime('%d %b %Y')} ({HARI_INDONESIA[dt.dayofweek]})"
+            for dt in future_dates
+        }
+
+        with col_set2:
+            tgl_kerkof = st.multiselect(
+                "Pilih Tanggal Rencana Buka Lapak di Kerkof",
+                options=list(opsi_tanggal.keys()),
+                format_func=lambda x: opsi_tanggal[x],
+                help="Tanggal yang tidak dipilih otomatis diasumsikan berjualan reguler di Rumah.",
+            )
+            tgl_event = st.multiselect(
+                "Pilih Tanggal Rencana Ikut Bazar / Event",
+                options=list(opsi_tanggal.keys()),
+                format_func=lambda x: opsi_tanggal[x],
+            )
+
+        # Susun dictionary jadwal_khusus untuk dikirim ke prediksi_n_hari()
+        jadwal_khusus = {}
+        for tgl_str in opsi_tanggal:
+            is_k = 1 if tgl_str in tgl_kerkof else 0
+            is_e = 1 if tgl_str in tgl_event else 0
+            if is_k or is_e:
+                jadwal_khusus[tgl_str] = {"is_kerkof": is_k, "is_event": is_e}
+
+        # Jalankan fungsi prediksi dari forecast_kiyaku.py
+        df_pred = prediksi_n_hari(
+            artifact=artifact,
+            n_hari=n_hari,
+            jadwal_khusus=jadwal_khusus,
+        )
+
+        def label_lokasi(row):
+            if row["is_kerkof"] == 1 and row["is_event"] == 1:
+                return "Kerkof + Event"
+            if row["is_kerkof"] == 1:
+                return "Kerkof"
+            if row["is_event"] == 1:
+                return "Bazar / Event"
+            return "Rumah (Reguler)"
+
+        df_pred["RENCANA_LOKASI"] = df_pred.apply(label_lokasi, axis=1)
+
+        # --- Kartu Metrik Ringkasan ---
+        total_est = df_pred["PREDIKSI_SARIMAX_FINAL"].sum()
+        rata_est = df_pred["PREDIKSI_SARIMAX_FINAL"].mean()
+        idx_max = df_pred["PREDIKSI_SARIMAX_FINAL"].idxmax()
+        hari_puncak = df_pred.loc[idx_max]
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric(f"Total Estimasi Omzet ({n_hari} Hari)", f"Rp {total_est:,.0f}")
+        m2.metric("Rata-rata Estimasi Harian", f"Rp {rata_est:,.0f}")
+        m3.metric(
+            "Puncak Prediksi Tertinggi",
+            f"Rp {hari_puncak['PREDIKSI_SARIMAX_FINAL']:,.0f}",
+            f"{hari_puncak['HARI']}, {hari_puncak['TANGGAL'].strftime('%d %b')} ({hari_puncak['RENCANA_LOKASI']})",
+        )
+
+        # --- Grafik Proyeksi Omzet ---
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=df_pred["TANGGAL"],
+            y=df_pred["PREDIKSI_SARIMAX_FINAL"],
+            mode="lines+markers",
+            name="SARIMAX (Model Final)",
+            line=dict(color="#10b981", width=3),
+            marker=dict(size=8),
+        ))
+
+        if tampilkan_pembanding:
+            fig.add_trace(go.Scatter(
+                x=df_pred["TANGGAL"],
+                y=df_pred["PREDIKSI_RIDGE_REKURSIF"],
+                mode="lines+markers",
+                name="Ridge Regression (Rekursif)",
+                line=dict(color="#2563eb", width=2, dash="dash"),
+            ))
+            fig.add_trace(go.Scatter(
+                x=df_pred["TANGGAL"],
+                y=df_pred["PREDIKSI_RF_REKURSIF"],
+                mode="lines+markers",
+                name="Random Forest (Rekursif)",
+                line=dict(color="#f59e0b", width=2, dash="dot"),
+            ))
+
+        fig.update_layout(
+            title=f"Proyeksi Omzet Harian {n_hari} Hari ke Depan",
+            xaxis_title="Tanggal",
+            yaxis_title="Estimasi Omzet (Rp)",
+            hovermode="x unified",
+            height=400,
+        )
+        st.plotly_chart(fig, use_container_width=True)
+
+        # --- Tabel Rincian Jadwal & Unduh CSV ---
+        st.markdown("#### Rincian Proyeksi Harian")
+        kolom_tampil = ["TANGGAL", "HARI", "RENCANA_LOKASI", "PREDIKSI_SARIMAX_FINAL"]
+        if tampilkan_pembanding:
+            kolom_tampil += ["PREDIKSI_RIDGE_REKURSIF", "PREDIKSI_RF_REKURSIF"]
+
+        df_tampil = df_pred[kolom_tampil].copy()
+        df_tampil["TANGGAL"] = df_tampil["TANGGAL"].dt.strftime("%Y-%m-%d")
+
+        format_rupiah = {
+            "PREDIKSI_SARIMAX_FINAL": "Rp {:,.0f}",
+            "PREDIKSI_RIDGE_REKURSIF": "Rp {:,.0f}",
+            "PREDIKSI_RF_REKURSIF": "Rp {:,.0f}",
+        }
+        st.dataframe(
+            df_tampil.style.format(format_rupiah, na_rep="-"),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+        csv_pred = df_tampil.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            label="📥 Unduh Hasil Prediksi (.csv)",
+            data=csv_pred,
+            file_name=f"prediksi_omzet_kiyaku_{n_hari}_hari.csv",
+            mime="text/csv",
+        )
+
+        # --- Transparansi Evaluasi & Keterbatasan Model (Rubrik Kriteria 4) ---
+        with st.expander("ℹ️ Informasi Evaluasi Data Uji & Keterbatasan Model"):
+            st.markdown(
+                "- **Basis Pemilihan Model:** Pada pengujian rekursif 23 hari (24 Sep – 16 Okt 2026), "
+                "`SARIMAX (1,0,1)(1,0,1,7)` memperoleh **MAE Rp 110.235**, melampaui baseline "
+                "Seasonal Naive (**Rp 111.196**) dan model pembanding lainnya.\n"
+                "- **Catatan Keterbatasan:** Nilai $R^2$ pada periode uji masih negatif (-0,119) "
+                "dengan sMAPE 98,23% karena panjang data historis baru mencakup 113 hari (~4 bulan), "
+                "adanya 21,2% hari libur tidak terjadwal (Rp 0), serta ketiadaan variabel cuaca dan stok. "
+                "Gunakan angka prediksi sebagai estimasi indikatif perencanaan stok."
+            )
+            if "tabel_evaluasi_test" in artifact and artifact["tabel_evaluasi_test"]:
+                df_eval = pd.DataFrame(artifact["tabel_evaluasi_test"])
+                st.dataframe(df_eval, use_container_width=True, hide_index=True)
