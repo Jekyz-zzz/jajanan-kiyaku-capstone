@@ -596,6 +596,9 @@ df_f = df_f[
 st.title("📊 Dashboard Keuangan Jajanan Kiyaku")
 st.caption(f"Sumber: {sumber_label} · {len(df_f)} baris transaksi aktif")
 
+if "dummy" in sumber_label.lower():
+    st.info("ℹ️ Saat ini dashboard menampilkan **Data Dummy (Simulasi)** untuk menjaga kerahasiaan data keuangan UMKM Kiyaku. Unggah file asli di sidebar untuk analisis real-time.")
+
 tot_in = df_f["PEMASUKAN_ANALISIS"].sum()
 tot_out = df_f["PENGELUARAN_ANALISIS"].sum()
 net_cf = tot_in - tot_out
