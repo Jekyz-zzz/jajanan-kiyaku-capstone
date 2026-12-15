@@ -7,7 +7,9 @@
     "start": "node ./src/server.js",
     "dev": "nodemon ./src/server.js",
     "test": "vitest run",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "db:migrate": "node ./scripts/migrate.js",
+    "seed:master": "node ./scripts/seed-master.js"
   },
   "keywords": [],
   "author": "",
