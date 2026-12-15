@@ -9,6 +9,7 @@ import { createCashSessionsRouter } from './features/cash-sessions/cash-sessions
 import { createCorrectionRequestsRouter } from './features/correction-requests/correction-requests.routes.js';
 import { createIngredientsRouter } from './features/ingredients/ingredients.routes.js';
 import { createNotesRouter } from './features/notes/notes.routes.js';
+import { createOrderReaderRouter } from './features/order-reader/order-reader.routes.js';
 import { createOutletsRouter } from './features/outlets/outlets.routes.js';
 import { createProductCatalogRouter } from './features/products/products.routes.js';
 import { createRecipesRouter } from './features/recipes/recipes.routes.js';
@@ -67,6 +68,7 @@ export function createApp({
   correctionRequestsDeps = {},
   reportsDeps = {},
   aiDeps = {},
+  orderReaderDeps = {},
   usersDeps = {},
 } = {}) {
   const app = express();
@@ -143,6 +145,7 @@ export function createApp({
 
   const authLoginLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 20 });
   const aiAskLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 15 });
+  const orderReaderLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 30 });
 
   app.use('/api/v1/auth/login', authLoginLimiter);
   app.use('/api/v1/auth', createAuthRouter(authDeps));
@@ -169,6 +172,8 @@ export function createApp({
   app.use('/api/v1/reports', createReportsRouter({ jwtSecret: authDeps.jwtSecret, ...reportsDeps }));
   app.use('/api/v1/products', createProductCatalogRouter({ jwtSecret: authDeps.jwtSecret, ...productsCatalogDeps }));
   app.use('/api/v1/products', createRecipesRouter({ jwtSecret: authDeps.jwtSecret, ...recipesDeps }));
+  app.use('/api/v1/pesanan/baca', orderReaderLimiter);
+  app.use('/api/v1/pesanan', createOrderReaderRouter({ jwtSecret: authDeps.jwtSecret, ...orderReaderDeps }));
   app.use('/api/v1/ai/ask', aiAskLimiter);
   app.use('/api/v1/ai', createAiRouter({ jwtSecret: authDeps.jwtSecret, reportsRepo: reportsDeps.repo, ...aiDeps }));
 

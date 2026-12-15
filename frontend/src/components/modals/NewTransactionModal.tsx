@@ -19,6 +19,9 @@ import {
   Globe,
   Calendar,
   Search,
+  ClipboardPaste,
+  TriangleAlert,
+  Loader2,
 } from 'lucide-react';
 import { OUTLETS } from '../../data/mockData';
 import { useOutletStore } from '../../hooks/useOutletStore';
@@ -28,6 +31,7 @@ import { useProductStore } from '../../hooks/useProductStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import {
   cashSessionsApi,
+  pesananApi,
   referencesApi,
   transactionsApi,
 } from '../../services/api';
@@ -54,6 +58,13 @@ import {
   validateDiscountAndExtraFee,
   validateAndComputeQrisPayment,
 } from '../../utils/transactionCalculations';
+import {
+  AI_UNAVAILABLE_MESSAGE,
+  drafToCartItems,
+  linkParseLogSafely,
+} from '../../utils/orderDraft';
+
+const MAX_PASTE_LENGTH = 1000;
 
 export interface NewTransactionModalProps {
   isOpen: boolean;
@@ -178,8 +189,35 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   // UI Flow State
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitLockRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // 7. Paste WhatsApp order (AI order reader) State
+  const [showPaste, setShowPaste] = useState<boolean>(false);
+  const [pasteText, setPasteText] = useState<string>('');
+  const [isReadingOrder, setIsReadingOrder] = useState<boolean>(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiInfo, setAiInfo] = useState<{ unknown: string[]; generalNote: string | null } | null>(
+    null
+  );
+  const [parseLogId, setParseLogId] = useState<string | null>(null);
+
+  const resetPasteState = () => {
+    setShowPaste(false);
+    setPasteText('');
+    setIsReadingOrder(false);
+    setAiError(null);
+    setAiInfo(null);
+    setParseLogId(null);
+  };
 
   const handleChannelCategoryChange = (nextCategory: ChannelCategory) => {
     setChannelCategory(nextCategory);
@@ -209,6 +247,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
     setCompletedTx(null);
     setErrorMsg(null);
+    resetPasteState();
     submitLockRef.current = false;
 
     if (initialDraft) {
@@ -459,6 +498,64 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     setCartItems((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Read pasted WhatsApp chat via AI; failure never blocks manual input
+  const handleReadOrder = async () => {
+    const text = pasteText.trim();
+    if (!text || isReadingOrder) return;
+    setIsReadingOrder(true);
+    setAiError(null);
+    setErrorMsg(null);
+    try {
+      const matchedOutlet = storeOutlets.find(
+        (o) => o.id === selectedOutlet || o.name.toLowerCase() === selectedOutlet.toLowerCase()
+      );
+      const outletId = matchedOutlet?.id;
+      const { logId, draf } = await pesananApi.baca(text, outletId);
+      const rows = drafToCartItems(draf, products, channelCategory);
+      setCartItems((prev) => [...prev, ...rows]);
+      setParseLogId(String(logId));
+      setAiInfo({
+        unknown: (draf.tidak_dikenali ?? []).map((u) =>
+          typeof u === 'string' ? u : String(u?.teks ?? JSON.stringify(u))
+        ),
+        generalNote: draf.catatan_umum ?? null,
+      });
+      setPasteText('');
+      setShowPaste(false);
+      if (rows.length === 0) setAiError('Tidak ada item yang terbaca dari chat. Silakan input manual.');
+    } catch {
+      setAiError(AI_UNAVAILABLE_MESSAGE);
+    } finally {
+      setIsReadingOrder(false);
+    }
+  };
+
+  // Let the cashier pair a not-matched AI row with a real product
+  const handleAssignProduct = (index: number, productId: string) => {
+    const product = availableProducts.find((p) => p.id === productId);
+    if (!product || product.productKind === 'topping') return;
+    const unitPrice = resolvePosUnitPrice(product, channelCategory);
+    setCartItems((prev) =>
+      prev.map((item, i) =>
+        i !== index
+          ? item
+          : {
+              ...item,
+              productId: product.id,
+              productName: product.name,
+              category: product.category,
+              productKind: 'fixed',
+              salesUnit: product.salesUnit || 'porsi',
+              unitPrice,
+              unitHpp: product.hpp,
+              subtotalPrice: unitPrice * item.quantity,
+              subtotalHpp: product.hpp * item.quantity,
+              aiReview: undefined,
+            }
+      )
+    );
+  };
+
   // Reset and Close
   const handleModalClose = () => {
     setCartItems([]);
@@ -472,6 +569,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     setCashReceivedInput('');
     setCompletedTx(null);
     setErrorMsg(null);
+    resetPasteState();
     submitLockRef.current = false;
     onClose();
   };
@@ -483,6 +581,14 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
     if (cartItems.length === 0) {
       const msg = 'Pilih minimal 1 menu sebelum menyimpan.';
+      setErrorMsg(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (cartItems.some((it) => !it.productId)) {
+      const msg =
+        'Ada item dari chat WA yang belum cocok dengan menu. Pilih menu yang sesuai atau hapus item bertanda ⚠.';
       setErrorMsg(msg);
       showToast(msg, 'error');
       return;
@@ -674,6 +780,23 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         actor: user?.name || 'Kasir',
       };
 
+      // Link the AI parse log to the saved nota; a failure or timeout must never fail the saved nota
+      if (parseLogId) {
+        const logIdToPatch = parseLogId;
+        setParseLogId(null);
+        const linkResult = await linkParseLogSafely({
+          logId: logIdToPatch,
+          notaId: String(savedTx.id),
+          items: cartItems,
+          total: totalAmount,
+          linkFn: pesananApi.simpanHasil,
+        });
+        if (!linkResult.linked && linkResult.warning) {
+          showToast(linkResult.warning, 'info');
+        }
+      }
+
+      if (!isMountedRef.current) return;
       setCompletedTx(finalRecord);
       if (onSuccess) onSuccess(finalRecord);
 
@@ -1182,16 +1305,81 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                     <span className="font-bold text-xs text-[#1C1635]">
                       Pesanan ({cartItems.length})
                     </span>
-                    {cartItems.length > 0 && (
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setCartItems([])}
-                        className="text-[11px] text-rose-600 hover:text-rose-800 font-medium cursor-pointer"
+                        onClick={() => setShowPaste((v) => !v)}
+                        className="flex items-center gap-1 text-[11px] text-[#3C21B7] hover:text-[#2A1585] font-semibold cursor-pointer"
                       >
-                        Hapus Semua
+                        <ClipboardPaste className="w-3 h-3" />
+                        <span>Tempel chat WA</span>
                       </button>
-                    )}
+                      {cartItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCartItems([]);
+                            setAiInfo(null);
+                            setParseLogId(null);
+                          }}
+                          className="text-[11px] text-rose-600 hover:text-rose-800 font-medium cursor-pointer"
+                        >
+                          Hapus Semua
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Paste WhatsApp chat */}
+                  {showPaste && (
+                    <div className="bg-white p-2 rounded-lg border border-slate-200 space-y-1.5">
+                      <textarea
+                        value={pasteText}
+                        onChange={(e) => setPasteText(e.target.value)}
+                        maxLength={MAX_PASTE_LENGTH}
+                        rows={4}
+                        placeholder="Tempel chat pesanan WhatsApp di sini..."
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B63DA] resize-none"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-slate-400">
+                          {pasteText.length}/{MAX_PASTE_LENGTH}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isReadingOrder || pasteText.trim() === ''}
+                          onClick={handleReadOrder}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          {isReadingOrder && <Loader2 className="w-3 h-3 animate-spin" />}
+                          <span>{isReadingOrder ? 'Membaca...' : 'Baca Pesanan'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {aiError && (
+                    <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-[11px] flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{aiError}</span>
+                    </div>
+                  )}
+
+                  {aiInfo && (aiInfo.unknown.length > 0 || aiInfo.generalNote) && (
+                    <div className="p-2 bg-sky-50 border border-sky-200 rounded-lg text-sky-800 text-[11px] space-y-0.5">
+                      {aiInfo.unknown.length > 0 && (
+                        <p>
+                          <span className="font-semibold">Tidak dikenali:</span>{' '}
+                          {aiInfo.unknown.join(', ')}
+                        </p>
+                      )}
+                      {aiInfo.generalNote && (
+                        <p>
+                          <span className="font-semibold">Catatan umum:</span> {aiInfo.generalNote}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Cart Items List */}
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
@@ -1199,7 +1387,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                       cartItems.map((item, idx) => (
                         <div
                           key={idx}
-                          className="bg-white p-2 rounded-lg border border-slate-200 text-xs space-y-1"
+                          className={`bg-white p-2 rounded-lg border text-xs space-y-1 ${
+                            item.aiReview ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-1">
                             <span className="font-medium text-slate-800 truncate">
@@ -1209,6 +1399,32 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                               Rp {item.subtotalPrice.toLocaleString('id-ID')}
                             </span>
                           </div>
+
+                          {item.aiReview && (
+                            <div className="text-[10.5px] text-amber-700 flex items-start gap-1">
+                              <TriangleAlert className="w-3 h-3 shrink-0 mt-px" />
+                              <span>⚠ {item.aiReview.reason}</span>
+                            </div>
+                          )}
+                          {item.itemNotes && (
+                            <div className="text-[10.5px] text-slate-400 italic">{item.itemNotes}</div>
+                          )}
+                          {item.aiReview?.unresolved && (
+                            <select
+                              value=""
+                              onChange={(e) => handleAssignProduct(idx, e.target.value)}
+                              className="w-full bg-white border border-amber-300 rounded px-1.5 py-1 text-[11px] text-slate-700"
+                            >
+                              <option value="">Pilih menu yang sesuai...</option>
+                              {availableProducts
+                                .filter((p) => p.productKind !== 'topping')
+                                .map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.name}
+                                  </option>
+                                ))}
+                            </select>
+                          )}
 
                           {/* Stepper */}
                           <div className="flex items-center justify-between pt-0.5 text-[11px]">

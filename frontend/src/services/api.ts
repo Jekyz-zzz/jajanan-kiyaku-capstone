@@ -539,3 +539,53 @@ export const aiApi = {
     return unwrap<{ answer: string; contextSummary: any }>(res);
   },
 };
+
+export interface DrafPesananTopping {
+  menu_id: string | null;
+  nama?: string | null;
+  jumlah: number;
+  harga: number | null;
+  subtotal: number | null;
+  perlu_dicek?: boolean;
+  alasan_dicek?: string | null;
+}
+
+export interface DrafPesananItem {
+  menu_id: string | null;
+  nama: string | null;
+  jumlah: number;
+  varian?: string | null;
+  catatan?: string | null;
+  teks_asli?: string | null;
+  perlu_dicek?: boolean;
+  alasan_dicek?: string | null;
+  topping?: DrafPesananTopping[];
+  harga: number | null;
+  harga_dari_topping?: boolean;
+  subtotal: number | null;
+  total: number | null;
+  harga_belum_lengkap?: boolean;
+}
+
+export interface DrafPesanan {
+  items: DrafPesananItem[];
+  tidak_dikenali: Array<string | { teks?: string; [key: string]: unknown }>;
+  catatan_umum: string | null;
+  model_version: string;
+  total: number;
+  harga_belum_lengkap: boolean;
+}
+
+export const pesananApi = {
+  async baca(text: string, outletId?: string) {
+    const res = await apiClient.post('/pesanan/baca', {
+      text,
+      ...(outletId ? { outletId } : {}),
+    });
+    return unwrap<{ logId: string; draf: DrafPesanan }>(res);
+  },
+  async simpanHasil(logId: string, payload: { hasilFinal: Record<string, unknown>; notaId?: string }) {
+    const res = await apiClient.patch(`/pesanan/baca/${logId}`, payload);
+    return unwrap<any>(res);
+  },
+};
