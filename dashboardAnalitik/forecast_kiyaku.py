@@ -91,7 +91,7 @@ def train_from_dataframe(
         "lag_1", "lag_7", "rolling_mean_7", "rolling_std_7",
     ]
 
-    # 1. Evaluasi cepat 80/20 untuk memperbarui tabel metrik di dashboard
+    # Evaluasi cepat 80/20 untuk memperbarui tabel metrik di dashboard
     split_idx = int(len(ts_df) * 0.80)
     train_df = ts_df.iloc[:split_idx].copy()
     test_df = ts_df.iloc[split_idx:].copy()
@@ -117,7 +117,7 @@ def train_from_dataframe(
             **_hitung_metrik(test_df["omzet"], pred_eval),
         })
 
-    # 2. Latih ulang model produksi pada 100% data historis terbaru
+    #  Latih ulang model produksi pada 100% data historis terbaru
     sarimax_final = SARIMAX(
         ts_df["omzet"],
         exog=ts_df[exog_cols],

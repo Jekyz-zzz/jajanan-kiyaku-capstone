@@ -7,22 +7,41 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import gdown
 from forecast_kiyaku import HARI_INDONESIA, load_artifact, prediksi_n_hari, train_from_dataframe
-
 
 BASE_DIR = Path(__file__).resolve().parent
 
 DEFAULT_FILES = [
-    BASE_DIR / "dataset_final_kiyaku.csv",
+    BASE_DIR / "dataset_dummy_kiyaku.csv",
 ]
 
 MODEL_PATH = BASE_DIR / "model_forecasting_kiyaku.joblib"
+DEFAULT_GDRIVE_ID = "1E0bJ6wbbGmFmQadI5h64O4bVVpnnc9Jz"
+
+
+def _get_gdrive_model_id() -> str:
+    try:
+        return st.secrets.get("GDRIVE_MODEL_ID", DEFAULT_GDRIVE_ID)
+    except Exception:
+        return DEFAULT_GDRIVE_ID
+    
 
 @st.cache_resource
 def get_forecast_artifact():
-    """Memuat model_forecasting_kiyaku.joblib """
+    # Unduh otomatis dari Google Drive jika file model belum ada di disk
+    if not MODEL_PATH.exists():
+        file_id = _get_gdrive_model_id()
+        url = f"https://drive.google.com/uc?id={file_id}"
+        try:
+            with st.spinner("Mengunduh model forecasting dari Google Drive..."):
+                gdown.download(url, str(MODEL_PATH), quiet=True)
+        except Exception as e:
+            st.warning(f"Gagal mengunduh model dari Google Drive: {e}")
+
     if MODEL_PATH.exists():
         return load_artifact(MODEL_PATH)
+
     return None
 
 # KONFIGURASI HALAMAN
