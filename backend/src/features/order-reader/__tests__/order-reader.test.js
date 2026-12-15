@@ -460,3 +460,88 @@ describe('Migration 010: RLS & kiyaku_app least-privilege grants', () => {
     expect(sql).toMatch(/TO kiyaku_app/i);
   });
 });
+
+describe('Order reader: outlet availability filtering & RBAC', () => {
+  it('passes outletId to findActiveMenu and allows assigned KASIR', async () => {
+    const findActiveMenu = vi.fn(async () => MENU_ROWS);
+    const repo = {
+      ...createInMemoryRepo(),
+      findActiveMenu,
+      findOutletById: vi.fn(async (id) => ({ id, isActive: true })),
+    };
+    const { app } = buildApp({
+      repo,
+      findAssignment: async (userId, outletId) =>
+        userId === '10' && outletId === '1' ? { isOutletAdmin: false } : null,
+    });
+
+    const res = await request(app)
+      .post('/api/v1/pesanan/baca')
+      .set('Authorization', `Bearer ${makeToken('KASIR', '10', ['1'])}`)
+      .send({ text: '1x Mie Nyemek', outletId: '1' });
+
+    expect(res.status).toBe(200);
+    expect(findActiveMenu).toHaveBeenCalledWith({ outletId: '1', userId: '10', role: 'KASIR' });
+  });
+
+  it('forbids KASIR from querying an unassigned outlet (403) and allows ADMIN_PUSAT', async () => {
+    const repo = {
+      ...createInMemoryRepo(),
+      findOutletById: vi.fn(async (id) => ({ id, isActive: true })),
+    };
+    const { app } = buildApp({
+      repo,
+      findAssignment: async (userId, outletId) =>
+        userId === '10' && outletId === '1' ? { isOutletAdmin: false } : null,
+    });
+
+    const kasirRes = await request(app)
+      .post('/api/v1/pesanan/baca')
+      .set('Authorization', `Bearer ${makeToken('KASIR', '10', ['1'])}`)
+      .send({ text: '1x Mie Nyemek', outletId: '2' });
+    expect(kasirRes.status).toBe(403);
+
+    const adminRes = await request(app)
+      .post('/api/v1/pesanan/baca')
+      .set('Authorization', `Bearer ${makeToken('ADMIN_PUSAT', '1', [])}`)
+      .send({ text: '1x Mie Nyemek', outletId: '2' });
+    expect(adminRes.status).toBe(200);
+  });
+
+  it('returns 404 when outletId is unknown or inactive, and 409 when outlet has no available products', async () => {
+    const repoInactive = {
+      ...createInMemoryRepo(),
+      findOutletById: vi.fn(async () => ({ id: '99', isActive: false })),
+    };
+    const { app: appInactive } = buildApp({ repo: repoInactive });
+    const res404 = await request(appInactive)
+      .post('/api/v1/pesanan/baca')
+      .set('Authorization', `Bearer ${makeToken('ADMIN_PUSAT', '1', [])}`)
+      .send({ text: '1x Mie Nyemek', outletId: '99' });
+    expect(res404.status).toBe(404);
+
+    const repoEmpty = {
+      ...createInMemoryRepo({ menu: [] }),
+      findOutletById: vi.fn(async (id) => ({ id, isActive: true })),
+    };
+    const { app: appEmpty } = buildApp({ repo: repoEmpty });
+    const res409 = await request(appEmpty)
+      .post('/api/v1/pesanan/baca')
+      .set('Authorization', `Bearer ${makeToken('ADMIN_PUSAT', '1', [])}`)
+      .send({ text: '1x Mie Nyemek', outletId: '1' });
+    expect(res409.status).toBe(409);
+  });
+
+  it('filters outlet_products with is_available = TRUE and active outlets in repository SQL', async () => {
+    const repoPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../order-reader.repository.js'
+    );
+    const src = fs.readFileSync(repoPath, 'utf8');
+    expect(src).toMatch(/FROM public\.outlet_products op/);
+    expect(src).toMatch(/op\.is_available = TRUE/);
+    expect(src).toMatch(/o\.is_active = TRUE/);
+    expect(src).toMatch(/op\.outlet_id = \$1::bigint/);
+    expect(src).toMatch(/uo\.user_id = \$1::bigint/);
+  });
+});

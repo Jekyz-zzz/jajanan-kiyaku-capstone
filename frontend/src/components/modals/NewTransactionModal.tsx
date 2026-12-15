@@ -60,8 +60,8 @@ import {
 } from '../../utils/transactionCalculations';
 import {
   AI_UNAVAILABLE_MESSAGE,
-  buildHasilFinal,
   drafToCartItems,
+  linkParseLogSafely,
 } from '../../utils/orderDraft';
 
 const MAX_PASTE_LENGTH = 1000;
@@ -189,8 +189,16 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   // UI Flow State
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitLockRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // 7. Paste WhatsApp order (AI order reader) State
   const [showPaste, setShowPaste] = useState<boolean>(false);
@@ -498,7 +506,11 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     setAiError(null);
     setErrorMsg(null);
     try {
-      const { logId, draf } = await pesananApi.baca(text);
+      const matchedOutlet = storeOutlets.find(
+        (o) => o.id === selectedOutlet || o.name.toLowerCase() === selectedOutlet.toLowerCase()
+      );
+      const outletId = matchedOutlet?.id;
+      const { logId, draf } = await pesananApi.baca(text, outletId);
       const rows = drafToCartItems(draf, products, channelCategory);
       setCartItems((prev) => [...prev, ...rows]);
       setParseLogId(String(logId));
@@ -768,20 +780,23 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         actor: user?.name || 'Kasir',
       };
 
-      // Link the AI parse log to the saved nota; a failure here must never affect the nota
+      // Link the AI parse log to the saved nota; a failure or timeout must never fail the saved nota
       if (parseLogId) {
         const logIdToPatch = parseLogId;
-        pesananApi
-          .simpanHasil(logIdToPatch, {
-            hasilFinal: buildHasilFinal(cartItems, totalAmount),
-            notaId: String(savedTx.id),
-          })
-          .catch((patchErr) => {
-            console.warn('Gagal menautkan log baca pesanan ke nota:', patchErr);
-          });
         setParseLogId(null);
+        const linkResult = await linkParseLogSafely({
+          logId: logIdToPatch,
+          notaId: String(savedTx.id),
+          items: cartItems,
+          total: totalAmount,
+          linkFn: pesananApi.simpanHasil,
+        });
+        if (!linkResult.linked && linkResult.warning) {
+          showToast(linkResult.warning, 'info');
+        }
       }
 
+      if (!isMountedRef.current) return;
       setCompletedTx(finalRecord);
       if (onSuccess) onSuccess(finalRecord);
 

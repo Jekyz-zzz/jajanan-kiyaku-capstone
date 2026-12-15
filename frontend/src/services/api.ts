@@ -577,8 +577,11 @@ export interface DrafPesanan {
 }
 
 export const pesananApi = {
-  async baca(text: string) {
-    const res = await apiClient.post('/pesanan/baca', { text });
+  async baca(text: string, outletId?: string) {
+    const res = await apiClient.post('/pesanan/baca', {
+      text,
+      ...(outletId ? { outletId } : {}),
+    });
     return unwrap<{ logId: string; draf: DrafPesanan }>(res);
   },
   async simpanHasil(logId: string, payload: { hasilFinal: Record<string, unknown>; notaId?: string }) {

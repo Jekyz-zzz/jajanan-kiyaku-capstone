@@ -147,3 +147,39 @@ export function buildHasilFinal(items: TransactionItem[], total: number): Record
     total,
   };
 }
+
+export const PATCH_LINK_WARNING_MESSAGE =
+  'Nota tersimpan, namun log baca pesanan gagal ditautkan ke nota.';
+
+/**
+ * Safely link an AI parse log to a saved nota with a bounded timeout.
+ * Never throws and never retries automatically so a saved SALE is never
+ * treated as failed or duplicated.
+ */
+export async function linkParseLogSafely(args: {
+  logId: string;
+  notaId: string;
+  items: TransactionItem[];
+  total: number;
+  linkFn: (logId: string, payload: { hasilFinal: Record<string, unknown>; notaId?: string }) => Promise<unknown>;
+  timeoutMs?: number;
+}): Promise<{ linked: boolean; warning?: string }> {
+  const timeoutMs = args.timeoutMs ?? 4000;
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const payload = {
+      hasilFinal: buildHasilFinal(args.items, args.total),
+      notaId: String(args.notaId),
+    };
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timerId = setTimeout(() => reject(new Error('PATCH parse log timeout')), timeoutMs);
+    });
+    await Promise.race([args.linkFn(args.logId, payload), timeoutPromise]);
+    return { linked: true };
+  } catch (err) {
+    console.warn('Gagal menautkan log baca pesanan ke nota:', err);
+    return { linked: false, warning: PATCH_LINK_WARNING_MESSAGE };
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
+  }
+}
