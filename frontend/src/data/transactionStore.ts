@@ -137,6 +137,8 @@ export interface TransactionItem {
   subtotalHpp: number;
   toppings?: TransactionToppingItem[];
   itemNotes?: string;
+  /** Set when the item came from a pasted WhatsApp order and needs cashier review. */
+  aiReview?: { reason: string; unresolved: boolean };
 }
 
 export interface PaymentDetails {
