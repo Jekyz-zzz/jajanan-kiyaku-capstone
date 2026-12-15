@@ -1,8 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../app.js';
 import { signAccessToken } from '../../../shared/auth.middleware.js';
-import { hitungHarga, toMenuPayload } from '../order-reader.service.js';
+import { callOrderReader, hitungHarga, toMenuPayload } from '../order-reader.service.js';
 
 const TEST_SECRET = 'test-jwt-secret-minimum-16-chars';
 
@@ -421,5 +424,39 @@ describe('hitungHarga / toMenuPayload units', () => {
     expect(
       toMenuPayload([{ id: '1', nama: 'X', jenis: 'MENU', kelompok: null, varian: null, harga: '3500.00' }])
     ).toEqual([{ id: '1', nama: 'X', jenis: 'MENU', kelompok: '', harga: 3500, varian: '' }]);
+  });
+});
+
+describe('callOrderReader: X-API-Key header', () => {
+  const okFetch = () =>
+    vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => '{}' }));
+
+  it('sends X-API-Key when an API key is configured', async () => {
+    const fetchImpl = okFetch();
+    await callOrderReader('x', [], { fetchImpl, url: 'http://order-reader.test/p', apiKey: 'dummy-key' }).catch(() => {});
+    expect(fetchImpl.mock.calls[0][1].headers['X-API-Key']).toBe('dummy-key');
+  });
+
+  it('omits X-API-Key when the API key is empty', async () => {
+    const fetchImpl = okFetch();
+    await callOrderReader('x', [], { fetchImpl, url: 'http://order-reader.test/p', apiKey: '' }).catch(() => {});
+    expect(fetchImpl.mock.calls[0][1].headers).not.toHaveProperty('X-API-Key');
+  });
+});
+
+describe('Migration 010: RLS & kiyaku_app least-privilege grants', () => {
+  it('enables RLS, revokes public/anon/authenticated, and grants SELECT/INSERT/UPDATE + policy to kiyaku_app', () => {
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const sqlPath = path.resolve(__dirname, '../../../../../database/migrations/010_log_parse_pesanan.sql');
+    const sql = fs.readFileSync(sqlPath, 'utf8');
+
+    expect(sql).toMatch(/ALTER TABLE public\.log_parse_pesanan ENABLE ROW LEVEL SECURITY;/i);
+    expect(sql).toMatch(/REVOKE ALL ON TABLE public\.log_parse_pesanan FROM PUBLIC;/i);
+    expect(sql).toMatch(/REVOKE ALL ON TABLE public\.log_parse_pesanan FROM anon;/i);
+    expect(sql).toMatch(/REVOKE ALL ON TABLE public\.log_parse_pesanan FROM authenticated;/i);
+    expect(sql).toMatch(/GRANT SELECT, INSERT, UPDATE ON public\.log_parse_pesanan TO kiyaku_app;/i);
+    expect(sql).not.toMatch(/GRANT\s+[^;]*\b(DELETE|TRUNCATE)\b[^;]*ON\s+public\.log_parse_pesanan/i);
+    expect(sql).toMatch(/CREATE POLICY log_parse_pesanan_kiyaku_app_all/i);
+    expect(sql).toMatch(/TO kiyaku_app/i);
   });
 });

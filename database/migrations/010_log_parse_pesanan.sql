@@ -30,15 +30,52 @@ CREATE INDEX IF NOT EXISTS idx_log_parse_pesanan_nota
 CREATE INDEX IF NOT EXISTS idx_log_parse_pesanan_pengguna_dibuat
     ON public.log_parse_pesanan (pengguna_id, dibuat_pada DESC);
 
--- Runtime role (no DDL rights) needs CRUD on the new table when it exists.
+-- Lock down direct public/PostgREST access, enable RLS, and grant least-privilege
+-- CRUD (SELECT, INSERT, UPDATE — no DELETE/TRUNCATE) + RLS policy to kiyaku_app.
+ALTER TABLE public.log_parse_pesanan ENABLE ROW LEVEL SECURITY;
+
 DO $$
+DECLARE
+    seq_name TEXT := pg_get_serial_sequence('public.log_parse_pesanan', 'id');
 BEGIN
+    REVOKE ALL ON TABLE public.log_parse_pesanan FROM PUBLIC;
+    IF seq_name IS NOT NULL THEN
+        EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM PUBLIC', seq_name);
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON TABLE public.log_parse_pesanan FROM anon;
+        IF seq_name IS NOT NULL THEN
+            EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM anon', seq_name);
+        END IF;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON TABLE public.log_parse_pesanan FROM authenticated;
+        IF seq_name IS NOT NULL THEN
+            EXECUTE format('REVOKE ALL ON SEQUENCE %s FROM authenticated', seq_name);
+        END IF;
+    END IF;
+
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'kiyaku_app') THEN
         GRANT SELECT, INSERT, UPDATE ON public.log_parse_pesanan TO kiyaku_app;
-        EXECUTE format(
-            'GRANT USAGE, SELECT ON SEQUENCE %s TO kiyaku_app',
-            pg_get_serial_sequence('public.log_parse_pesanan', 'id')
-        );
+        IF seq_name IS NOT NULL THEN
+            EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE %s TO kiyaku_app', seq_name);
+        END IF;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_policies
+            WHERE schemaname = 'public'
+              AND tablename = 'log_parse_pesanan'
+              AND policyname = 'log_parse_pesanan_kiyaku_app_all'
+        ) THEN
+            CREATE POLICY log_parse_pesanan_kiyaku_app_all
+                ON public.log_parse_pesanan
+                FOR ALL
+                TO kiyaku_app
+                USING (true)
+                WITH CHECK (true);
+        END IF;
     END IF;
 END $$;
 
