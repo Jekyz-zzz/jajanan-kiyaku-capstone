@@ -12,6 +12,7 @@ import {
   Bot,
   ArrowRight,
 } from 'lucide-react';
+import { aiApi } from '../services/api';
 import { aiRecommendationBridge, HppRecommendation } from '../data/aiRecommendationBridge';
 import { useProfileStore } from '../hooks/useProfileStore';
 
@@ -149,112 +150,33 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     setInput('');
     setIsTyping(true);
 
-    setTimeout(() => {
-      let aiResponse: ChatMessage;
-      const lower = userText.toLowerCase();
-
-      // Operational & financial analytics queries (not yet connected to live analytics engine)
-      const isAnalyticsQuery =
-        lower.includes('penjualan') ||
-        lower.includes('terlaris') ||
-        lower.includes('banyak terjual') ||
-        lower.includes('pengeluaran') ||
-        lower.includes('outlet') ||
-        lower.includes('cabang') ||
-        lower.includes('omzet');
-
-      // Check for HPP Recommendation triggers (only when not an operational analytics query)
-      const isHppQuery =
-        !isAnalyticsQuery &&
-        (lower.includes('hpp') ||
-          lower.includes('rekomendasi') ||
-          lower.includes('harga') ||
-          lower.includes('hitung') ||
-          lower.includes('dimsum') ||
-          lower.includes('udang') ||
-          lower.includes('takoyaki') ||
-          lower.includes('matcha') ||
-          lower.includes('cireng'));
-
-      if (isAnalyticsQuery) {
-        aiResponse = {
-          id: `ai-${Date.now()}`,
-          sender: 'ai',
-          text: 'Asisten Usaha belum terhubung ke analisis data penjualan, pengeluaran, produk terlaris, maupun performa outlet secara langsung. Untuk melihat data aktual saat ini, silakan periksa ringkasan di Dashboard, halaman Transaksi, Keuangan, atau Laporan.',
-          suggestions: [
-            'Rekomendasi HPP Dimsum Mentai',
-            'Rekomendasi HPP Udang Keju',
-          ],
-        };
-      } else if (isHppQuery) {
-        let matchedRec: HppRecommendation = MOCK_RECOMMENDATIONS.dimsum;
-
-        if (lower.includes('udang')) {
-          matchedRec = MOCK_RECOMMENDATIONS.udang;
-        } else if (lower.includes('takoyaki')) {
-          matchedRec = MOCK_RECOMMENDATIONS.takoyaki;
-        } else if (lower.includes('matcha') || lower.includes('minum') || lower.includes('cokelat')) {
-          matchedRec = MOCK_RECOMMENDATIONS.matcha;
-        } else if (lower.includes('cireng')) {
-          matchedRec = MOCK_RECOMMENDATIONS.cireng;
-        } else if (lower.includes('dimsum')) {
-          matchedRec = MOCK_RECOMMENDATIONS.dimsum;
-        } else {
-          // Dynamic fallback for custom product queries
-          const cleanName = userText
-            .replace(/rekomendasi|hpp|harga jual|hitung|tolong|berapa/gi, '')
-            .trim();
-          const customName = cleanName.length > 2 ? cleanName : 'Menu Camilan Spesial';
-
-          matchedRec = {
-            productName: customName,
-            category: lower.includes('es') || lower.includes('minum') ? 'Minuman' : 'Makanan',
-            hpp: 4800,
-            recommendedPrice: 13000,
-            profit: 8200,
-            margin: 63.1,
-            suggestedOnlinePrice: 16500,
-            recipeNote: 'Kalkulasi simulasi modal bahan per porsi dengan target margin 60%.',
-          };
-        }
-
-        aiResponse = {
-          id: `ai-${Date.now()}`,
-          sender: 'ai',
-          text: `Berikut simulasi rekomendasi harga jual berbasis HPP resep untuk target margin 55% - 63%:`,
-          recommendation: matchedRec,
-          suggestions: [
-            'Rekomendasi HPP Udang Keju',
-            'Rekomendasi HPP Takoyaki',
-            'Simulasi HPP Bahan Baku',
-          ],
-        };
-      } else if (lower.includes('stok') || lower.includes('bahan') || lower.includes('resep') || lower.includes('komposisi')) {
-        aiResponse = {
-          id: `ai-${Date.now()}`,
-          sender: 'ai',
-          text: 'Perhitungan komposisi bahan dan resep dikelola di modul Produk & HPP. Perbarui harga beli bahan utama secara berkala agar estimasi HPP tetap sesuai.',
-          suggestions: [
-            'Rekomendasi HPP Udang Keju',
-            'Rekomendasi HPP Dimsum Mentai',
-          ],
-        };
-      } else {
-        aiResponse = {
-          id: `ai-${Date.now()}`,
-          sender: 'ai',
-          text: 'Pertanyaan Anda telah diterima. Saat ini asisten baru mendukung simulasi rekomendasi HPP dan harga jual menu:',
-          suggestions: [
-            'Rekomendasi HPP Dimsum Mentai',
-            'Rekomendasi HPP Udang Keju',
-            'Rekomendasi HPP Takoyaki',
-          ],
-        };
+    void (async () => {
+      try {
+        const res = await aiApi.ask({ question: userText });
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-${Date.now()}`,
+            sender: 'ai',
+            text: res.answer,
+          },
+        ]);
+      } catch (err: any) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-${Date.now()}`,
+            sender: 'ai',
+            text:
+              err?.code === 'ERR_AI_001'
+                ? 'Asisten AI belum dikonfigurasi pada server (GEMINI_API_KEY belum tersedia).'
+                : err?.message || 'Asisten AI tidak tersedia saat ini.',
+          },
+        ]);
+      } finally {
+        setIsTyping(false);
       }
-
-      setMessages((prev) => [...prev, aiResponse]);
-      setIsTyping(false);
-    }, 450);
+    })();
   };
 
   return (

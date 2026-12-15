@@ -1,3 +1,4 @@
+import { outletsApi } from '../services/api';
 import { TransactionRecord, transactionStore } from './transactionStore';
 
 export type OutletType =
@@ -183,40 +184,20 @@ class OutletStore {
   }
 
   private loadFromStorage() {
+    this.outlets = [];
     try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          this.outlets = parsed;
-        } else {
-          this.outlets = [...INITIAL_OUTLETS];
-        }
-      } else {
-        this.outlets = [...INITIAL_OUTLETS];
-      }
-
-      // Load active outlet ID
       const savedActive = localStorage.getItem(ACTIVE_OUTLET_STORAGE_KEY);
-      if (savedActive) {
-        this.activeOutletId = savedActive;
-      } else {
-        this.activeOutletId = 'all';
-      }
-    } catch (e) {
-      console.warn('Failed to parse stored outlets, using initial defaults:', e);
-      this.outlets = [...INITIAL_OUTLETS];
+      this.activeOutletId = savedActive || 'all';
+    } catch {
       this.activeOutletId = 'all';
     }
-    this.saveToStorage();
   }
 
   private saveToStorage() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.outlets));
       localStorage.setItem(ACTIVE_OUTLET_STORAGE_KEY, this.activeOutletId);
     } catch (e) {
-      console.error('Failed to save outlets to localStorage:', e);
+      console.error('Failed to save active outlet to localStorage:', e);
     }
     this.notify();
   }
@@ -461,6 +442,91 @@ class OutletStore {
   public resetToDefaults() {
     this.outlets = [...INITIAL_OUTLETS];
     this.saveToStorage();
+  }
+
+  public async syncFromBackend(): Promise<OutletItem[]> {
+    const outlets = await outletsApi.list();
+    if (Array.isArray(outlets)) {
+      this.outlets = outlets.map((o: any) => ({
+        id: String(o.id),
+        name: String(o.name),
+        type: o.outletType === 'CENTRAL' ? 'Outlet Tetap' : 'Outlet Cabang',
+        address: o.address ?? '-',
+        city: o.code ?? 'Garut',
+        managerName: o.adminOutletName ?? '-',
+        managerPhone: undefined,
+        description: `Kode gerai: ${o.code ?? o.id}`,
+        status: o.isActive ? 'Aktif' : 'Nonaktif',
+        createdAt: o.createdAt ?? new Date().toISOString(),
+        updatedAt: o.updatedAt,
+      }));
+      this.saveToStorage();
+    }
+    return [...this.outlets];
+  }
+
+  public async addAsync(data: Omit<OutletItem, 'id' | 'createdAt'>): Promise<OutletItem> {
+    const outletType = data.type === 'Outlet Tetap' || data.type === 'Gerai Tetap' ? 'CENTRAL' : 'BRANCH';
+    const created = await outletsApi.create({
+      name: data.name,
+      outletType,
+      address: data.address && data.address !== '-' ? data.address : null,
+      isActive: data.status === 'Aktif',
+    });
+    await this.syncFromBackend();
+    return this.getById(String(created.id)) ?? {
+      ...data,
+      id: String(created.id),
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  public async updateAsync(
+    id: string,
+    data: Partial<Omit<OutletItem, 'id' | 'createdAt'>>
+  ): Promise<OutletItem | null> {
+    const payload: Record<string, any> = {};
+    if (data.name !== undefined) payload.name = data.name;
+    if (data.type !== undefined) {
+      payload.outletType = data.type === 'Outlet Tetap' || data.type === 'Gerai Tetap' ? 'CENTRAL' : 'BRANCH';
+    }
+    if (data.address !== undefined) {
+      payload.address = data.address && data.address !== '-' ? data.address : null;
+    }
+    if (data.status !== undefined) {
+      payload.isActive = data.status === 'Aktif';
+    }
+    const updated = await outletsApi.update(id, payload);
+    await this.syncFromBackend();
+    return this.getById(String(updated.id)) ?? null;
+  }
+
+  public async toggleStatusAsync(id: string, forceStatus?: OutletStatus): Promise<OutletItem | null> {
+    const target = this.getById(id);
+    if (!target) return null;
+    const nextIsActive = forceStatus ? forceStatus === 'Aktif' : target.status !== 'Aktif';
+    const updated = await outletsApi.updateStatus(id, nextIsActive);
+    await this.syncFromBackend();
+    return this.getById(String(updated.id)) ?? null;
+  }
+
+  public async deleteOutletAsync(id: string): Promise<OutletDeleteResult> {
+    try {
+      await outletsApi.remove(id);
+      if (this.activeOutletId === id) {
+        this.activeOutletId = 'all';
+      }
+      await this.syncFromBackend();
+      return { ok: true };
+    } catch (err: any) {
+      const msg = err?.response?.data?.error?.message || err?.message || 'Gagal menghapus outlet.';
+      const status = err?.response?.status;
+      return {
+        ok: false,
+        blockedByRelation: status === 409,
+        error: msg,
+      };
+    }
   }
 }
 

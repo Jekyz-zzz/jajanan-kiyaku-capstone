@@ -22,9 +22,15 @@ import {
 } from 'lucide-react';
 import { OUTLETS } from '../../data/mockData';
 import { useOutletStore } from '../../hooks/useOutletStore';
+import { useAuthStore } from '../../hooks/useAuthStore';
 import { ProductItem } from '../../data/productHppData';
 import { useProductStore } from '../../hooks/useProductStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import {
+  cashSessionsApi,
+  referencesApi,
+  transactionsApi,
+} from '../../services/api';
 import { CustomDropdown } from '../common/CustomDropdown';
 import { useToast } from '../../contexts/ToastContext';
 import {
@@ -79,7 +85,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   onSuccess,
   initialDraft,
 }) => {
-  const { createTransaction, updateDraft, normalizePhoneNumber } = useTransactionStore();
+  const { normalizePhoneNumber } = useTransactionStore();
+  const { outlets: storeOutlets } = useOutletStore();
+  const { user, isAdminPusat } = useAuthStore();
   const { showToast } = useToast();
 
   const { products } = useProductStore();
@@ -469,7 +477,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   };
 
   // Common Submission Logic
-  const executeSave = (mode: 'draft' | 'transaksi' | 'transaksi_cetak') => {
+  const executeSave = async (mode: 'draft' | 'transaksi' | 'transaksi_cetak') => {
     if (submitLockRef.current || isSubmitting) return;
     setErrorMsg(null);
 
@@ -564,47 +572,118 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     submitLockRef.current = true;
     setIsSubmitting(true);
     try {
-      const txPayload = {
+      const matchedOutlet = storeOutlets.find(
+        (o) => o.id === selectedOutlet || o.name.toLowerCase() === selectedOutlet.toLowerCase()
+      );
+      const outletId = matchedOutlet?.id || user?.outlets?.[0]?.id || '1';
+
+      const openSession = await cashSessionsApi.current(outletId);
+      if (!openSession?.id) {
+        const msg = 'Sesi kas belum dibuka untuk outlet ini. Silakan buka sesi kas terlebih dahulu.';
+        setErrorMsg(msg);
+        showToast(msg, 'error');
+        return;
+      }
+
+      const [channels, paymentMethods] = await Promise.all([
+        referencesApi.salesChannels(),
+        referencesApi.paymentMethods(),
+      ]);
+
+      const sourceLower = (channelCategory === 'Online Store' ? onlineOrigin : 'OFFLINE').toLowerCase();
+      const matchedChannel =
+        channels.find((c) => sourceLower.includes(c.code.toLowerCase())) ||
+        channels.find((c) => c.code === 'OFFLINE') ||
+        channels[0];
+
+      const pmTargetCode =
+        paymentMethod === 'qris' ? 'QRIS' : paymentMethod === 'transfer' ? 'TRANSFER' : 'CASH';
+      const matchedPm =
+        paymentMethods.find((p) => p.code.toUpperCase() === pmTargetCode) || paymentMethods[0];
+
+      const accountId =
+        paymentMethod === 'transfer' ? '2' : paymentMethod === 'qris' ? '3' : '1';
+
+      const isWhatsapp = matchedChannel?.code === 'WHATSAPP';
+      const itemsPayload = cartItems.map((item) => ({
+        productId: String(item.productId),
+        quantity: item.quantity,
+        customComponentIds: [],
+      }));
+
+      let savedTx: any;
+      if (initialDraft && initialDraft.status === 'draft' && /^\d+$/.test(initialDraft.id)) {
+        savedTx = await transactionsApi.updateSale(initialDraft.id, {
+          salesChannelId: matchedChannel.id,
+          items: itemsPayload,
+          shippingFee: isWhatsapp ? extraFee.toFixed(2) : '0.00',
+          shippingSubsidy: '0.00',
+          notes: generalNotes || undefined,
+        });
+      } else {
+        savedTx = await transactionsApi.createSale({
+          outletId,
+          cashSessionId: String(openSession.id),
+          salesChannelId: matchedChannel.id,
+          items: itemsPayload,
+          shippingFee: isWhatsapp ? extraFee.toFixed(2) : '0.00',
+          shippingSubsidy: '0.00',
+          notes: generalNotes || undefined,
+        });
+      }
+
+      if (statusToSave !== 'draft') {
+        savedTx = await transactionsApi.completeSale(String(savedTx.id), {
+          paymentMethodId: matchedPm.id,
+          accountId,
+          notes: generalNotes || undefined,
+        });
+      }
+
+      const { transactionStore } = await import('../../data/transactionStore');
+      await transactionStore.syncFromBackend(isAdminPusat);
+
+      const createdIso = savedTx.transactionDate || savedTx.createdAt || new Date().toISOString();
+      const finalRecord: TransactionRecord = {
+        id: String(savedTx.id),
+        code: savedTx.transactionNumber,
+        createdAt: createdIso,
+        updatedAt: savedTx.updatedAt || createdIso,
         channel: channelVal,
         channelCategory,
         orderSource: orderSourceVal,
         shippingInfo,
-        extraFee: extraFee > 0 ? extraFee : undefined,
-        outlet: selectedOutlet,
+        extraFee: Number(savedTx.shippingFeeExact ?? extraFee),
+        outlet: matchedOutlet?.name || selectedOutlet,
         customerName: customerName || undefined,
         customerPhone: customerPhone || undefined,
         items: cartItems,
+        itemsSummary: cartItems.map((i) => `${i.quantity}x ${i.productName}`).join(', '),
         generalNotes: generalNotes || undefined,
         discountType,
         discountValue: pricingValidation.discountValue,
         discountReason: discountReason || undefined,
-        status: statusToSave,
+        discountAmount: 0,
+        subtotal: Number(savedTx.grossAmountExact ?? 0) - Number(savedTx.shippingFeeExact ?? 0),
+        totalAmount: Number(savedTx.grossAmountExact ?? 0),
+        totalHpp: 0,
+        grossProfit: Number(savedTx.netAmountExact ?? 0),
+        grossMarginPct: 0,
+        status: savedTx.status === 'COMPLETED' ? 'selesai' : 'draft',
         payment: paymentDetails,
-        actor: 'Kasir Utama',
-        customDate: txDate ? new Date(txDate).toISOString() : undefined,
+        actor: user?.name || 'Kasir',
       };
 
-      const finalRecord =
-        initialDraft && initialDraft.status === 'draft'
-          ? updateDraft(initialDraft.id, txPayload)
-          : createTransaction(txPayload);
+      setCompletedTx(finalRecord);
+      if (onSuccess) onSuccess(finalRecord);
 
-      if (finalRecord) {
-        setCompletedTx(finalRecord);
-        if (onSuccess) onSuccess(finalRecord);
-
-        if (mode === 'transaksi_cetak') {
-          setTimeout(() => {
-            window.print();
-          }, 300);
-        }
-      } else {
-        const msg = 'Draft tidak ditemukan atau sudah difinalisasi.';
-        setErrorMsg(msg);
-        showToast(msg, 'error');
+      if (mode === 'transaksi_cetak') {
+        setTimeout(() => {
+          window.print();
+        }, 300);
       }
     } catch (err: any) {
-      const msg = err?.message || 'Gagal menyimpan transaksi.';
+      const msg = err?.message || 'Gagal menyimpan transaksi ke server.';
       setErrorMsg(msg);
       showToast(msg, 'error');
     } finally {

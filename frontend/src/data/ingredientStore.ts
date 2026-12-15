@@ -1,3 +1,4 @@
+import { ingredientsApi } from '../services/api';
 import { IngredientCategory, IngredientItem, MASTER_INGREDIENTS } from './productHppData';
 import { productStore, HppRecalculationResult } from './productStore';
 import { calculateBaseUnitCost, normalizeUnit } from '../utils/unitConverter';
@@ -146,80 +147,11 @@ class IngredientStore {
   }
 
   private loadFromStorage() {
-    try {
-      if (typeof localStorage === 'undefined') {
-        this.ingredients = deduplicateIngredients(MASTER_INGREDIENTS);
-        this.priceHistory = [];
-        return;
-      }
-
-      const saved = localStorage.getItem(STORAGE_KEY_INGREDIENTS);
-      let isFreshSeed = false;
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          this.ingredients = deduplicateIngredients(parsed);
-        } else {
-          this.ingredients = deduplicateIngredients(MASTER_INGREDIENTS);
-          localStorage.setItem(STORAGE_KEY_INGREDIENTS, JSON.stringify(this.ingredients));
-          isFreshSeed = true;
-        }
-      } else {
-        this.ingredients = deduplicateIngredients(MASTER_INGREDIENTS);
-        localStorage.setItem(STORAGE_KEY_INGREDIENTS, JSON.stringify(this.ingredients));
-        isFreshSeed = true;
-      }
-
-      const savedHistory = localStorage.getItem(STORAGE_KEY_INGREDIENT_PRICE_HISTORY);
-      if (savedHistory !== null) {
-        const parsedHistory = JSON.parse(savedHistory);
-        this.priceHistory = Array.isArray(parsedHistory) ? deduplicateHistory(parsedHistory) : [];
-      } else if (isFreshSeed) {
-        const seedTime = new Date().toISOString();
-        this.priceHistory = this.ingredients.map((ing, idx) => ({
-          id: `ph-seed-${ing.id}-${idx}`,
-          ingredientId: ing.id,
-          purchasePrice: ing.purchasePrice ?? ing.unitPrice,
-          purchaseQuantity: ing.purchaseQuantity ?? 1,
-          purchaseUnit: normalizeUnit(ing.purchaseUnit || ing.unit) || ing.unit,
-          baseUnit: normalizeUnit(ing.baseUnit || ing.unit) || ing.unit,
-          baseUnitCost: ing.unitPrice,
-          purchaseNominalChange: 0,
-          baseUnitNominalChange: 0,
-          percentageChange: null,
-          changedAt: seedTime,
-          source: 'initial',
-        }));
-        localStorage.setItem(
-          STORAGE_KEY_INGREDIENT_PRICE_HISTORY,
-          JSON.stringify(this.priceHistory)
-        );
-      } else {
-        // Legacy storage without history key: remain compatible without forcing synthetic duplicates
-        this.priceHistory = [];
-        localStorage.setItem(
-          STORAGE_KEY_INGREDIENT_PRICE_HISTORY,
-          JSON.stringify(this.priceHistory)
-        );
-      }
-    } catch {
-      this.ingredients = deduplicateIngredients(MASTER_INGREDIENTS);
-      this.priceHistory = [];
-    }
+    this.ingredients = [];
+    this.priceHistory = [];
   }
 
   private persist() {
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(STORAGE_KEY_INGREDIENTS, JSON.stringify(this.ingredients));
-        localStorage.setItem(
-          STORAGE_KEY_INGREDIENT_PRICE_HISTORY,
-          JSON.stringify(this.priceHistory)
-        );
-      }
-    } catch {
-      // localStorage fallback
-    }
     this.notify();
   }
 
@@ -621,6 +553,125 @@ class IngredientStore {
       source: 'initial',
     }));
     this.persist();
+  }
+
+  public async syncFromBackend(): Promise<IngredientItem[]> {
+    const res = await ingredientsApi.list({ limit: 100 });
+    if (Array.isArray(res.items)) {
+      this.ingredients = res.items.map((ing: any) => ({
+        id: String(ing.id),
+        code: ing.code,
+        name: ing.name,
+        category: 'Bahan Baku',
+        unit: ing.unit,
+        baseUnit: ing.unit,
+        unitPrice: Number(ing.latestUnitCost ?? 0),
+        purchasePrice: Number(ing.latestUnitCost ?? 0),
+        purchaseQuantity: 1,
+        purchaseUnit: ing.unit,
+        stockQuantity: 0,
+        minStock: 0,
+        supplier: '-',
+        isActive: Boolean(ing.isActive),
+        lastUpdated: ing.updatedAt ? String(ing.updatedAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
+      }));
+      this.persist();
+    }
+    return this.getIngredients({ includeInactive: true });
+  }
+
+  public async addIngredientAsync(input: IngredientInput): Promise<IngredientMutationResult> {
+    const cleanName = input.name.trim();
+    if (!cleanName) return { ok: false, error: 'Nama bahan baku wajib diisi.' };
+    const purchaseUnit = normalizeUnit(input.purchaseUnit) || input.purchaseUnit.trim();
+    const baseUnit = normalizeUnit(input.baseUnit || purchaseUnit) || purchaseUnit;
+    const calc = calculateBaseUnitCost(input.purchasePrice, input.purchaseQuantity, purchaseUnit, baseUnit);
+    if (!calc.ok) return { ok: false, error: calc.error || 'Satuan tidak valid.' };
+
+    try {
+      const created = await ingredientsApi.create({
+        code: input.code,
+        name: cleanName,
+        unit: calc.normalizedBaseUnit,
+        latestUnitCost: calc.baseUnitCost.toFixed(4),
+        isActive: input.isActive ?? true,
+      });
+      await this.syncFromBackend();
+      const item = this.getIngredientById(String(created.id));
+      return { ok: true, ingredient: item };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.response?.data?.error?.message || err?.message || 'Gagal menambah bahan baku.',
+      };
+    }
+  }
+
+  public async updateIngredientAsync(
+    id: string,
+    updates: Partial<IngredientInput>
+  ): Promise<IngredientMutationResult> {
+    const existing = this.getIngredientById(id);
+    if (!existing) return { ok: false, error: 'Bahan baku tidak ditemukan.' };
+
+    const payload: Record<string, any> = {};
+    if (updates.name !== undefined) payload.name = updates.name.trim();
+    if (updates.isActive !== undefined) payload.isActive = updates.isActive;
+
+    const hasPriceOrUnitUpdate =
+      updates.purchasePrice !== undefined ||
+      updates.purchaseQuantity !== undefined ||
+      updates.purchaseUnit !== undefined ||
+      updates.baseUnit !== undefined;
+
+    if (hasPriceOrUnitUpdate) {
+      const purchaseUnit =
+        normalizeUnit(updates.purchaseUnit ?? existing.purchaseUnit ?? existing.unit) || existing.unit;
+      const baseUnit =
+        normalizeUnit(updates.baseUnit ?? existing.baseUnit ?? purchaseUnit) || purchaseUnit;
+      const purchasePrice = updates.purchasePrice ?? existing.purchasePrice ?? existing.unitPrice;
+      const purchaseQuantity = updates.purchaseQuantity ?? existing.purchaseQuantity ?? 1;
+      const calc = calculateBaseUnitCost(purchasePrice, purchaseQuantity, purchaseUnit, baseUnit);
+      if (!calc.ok) return { ok: false, error: calc.error || 'Satuan tidak valid.' };
+      payload.unit = calc.normalizedBaseUnit;
+      payload.latestUnitCost = calc.baseUnitCost.toFixed(4);
+    }
+
+    try {
+      const prevPrice = existing.unitPrice;
+      const updated = await ingredientsApi.update(id, payload);
+      await this.syncFromBackend();
+      const item = this.getIngredientById(String(updated.id));
+      const priceChanged = item ? Math.abs(item.unitPrice - prevPrice) > 0.0001 : false;
+      return { ok: true, ingredient: item, priceChanged };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.response?.data?.error?.message || err?.message || 'Gagal memperbarui bahan baku.',
+      };
+    }
+  }
+
+  public async updateIngredientPriceAsync(
+    id: string,
+    priceInput: IngredientPriceUpdateInput
+  ): Promise<IngredientMutationResult> {
+    return this.updateIngredientAsync(id, priceInput);
+  }
+
+  public async deleteIngredientAsync(id: string): Promise<IngredientDeleteResult> {
+    try {
+      await ingredientsApi.remove(id);
+      await this.syncFromBackend();
+      return { ok: true };
+    } catch (err: any) {
+      const msg = err?.response?.data?.error?.message || err?.message || 'Gagal menghapus bahan baku.';
+      return {
+        ok: false,
+        blockedByRelation: err?.response?.status === 409,
+        error: msg,
+      };
+    }
   }
 }
 

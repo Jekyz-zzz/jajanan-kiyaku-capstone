@@ -15,9 +15,9 @@ export const LogoutConfirmModal: React.FC<LogoutConfirmModalProps> = ({
   return (
     <ConfirmDialog
       isOpen={isOpen}
-      variant="danger"
-      title="Yakin ingin keluar dari akun?"
-      message="Sesi aktif Anda akan diakhiri dan Anda harus masuk kembali untuk mengakses POS Kiyaku."
+      variant="primary"
+      minimal
+      title="Anda yakin ingin keluar?"
       confirmLabel="Keluar"
       cancelLabel="Batal"
       zIndexClass="z-[70]"

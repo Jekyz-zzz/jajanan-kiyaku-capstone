@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { HeaderBar } from '../components/dashboard/HeaderBar';
 import { MetricCards } from '../components/dashboard/MetricCards';
@@ -8,6 +8,9 @@ import { TransactionsSummaryCard } from '../components/dashboard/TransactionsSum
 import { ReceiptDetailModal } from '../components/modals/ReceiptDetailModal';
 import { ExportReportModal } from '../components/modals/ExportReportModal';
 import { useTransactionStore } from '../hooks/useTransactionStore';
+import { useAuthStore } from '../hooks/useAuthStore';
+import { transactionStore } from '../data/transactionStore';
+import { outletStore } from '../data/outletStore';
 import { DashboardPeriodFilter } from '../types/dashboard';
 import {
   computeDashboardPeriodRange,
@@ -22,6 +25,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenAiAssistant,
 }) => {
   const { transactions } = useTransactionStore();
+  const { isAdminPusat } = useAuthStore();
+
+  useEffect(() => {
+    void outletStore.syncFromBackend().catch(() => {});
+    void transactionStore.syncFromBackend(isAdminPusat).catch(() => {});
+  }, [isAdminPusat]);
 
   const [periodFilter, setPeriodFilter] = useState<DashboardPeriodFilter>(() => {
     const todayStr = toLocalDateString(new Date());
@@ -67,10 +76,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
 
       {/* 3. Responsive Multi-Column Section (Tablet Portrait: Chart full + 2 cols; Desktop/Landscape: 25% : 50% : 25%) */}
       <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-4 lg:gap-5 items-stretch min-h-[380px]">
-        {/* Column 1: AI Assistant Card */}
-        <div className="md:col-span-1 md:order-2 lg:order-1 lg:col-span-3 h-full">
-          <AiInsightsCard onOpenAiAssistant={onOpenAiAssistant} />
-        </div>
+        {/* Column 1: AI Assistant Card (ADMIN_PUSAT only) */}
+        {isAdminPusat && (
+          <div className="md:col-span-1 md:order-2 lg:order-1 lg:col-span-3 h-full">
+            <AiInsightsCard onOpenAiAssistant={onOpenAiAssistant} />
+          </div>
+        )}
 
         {/* Column 2: Operational Completed Sales Chart */}
         <div className="md:col-span-2 md:order-1 lg:order-2 lg:col-span-6 h-full">

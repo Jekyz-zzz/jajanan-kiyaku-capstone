@@ -1,9 +1,21 @@
-const AUTH_STORAGE_KEY = 'kiyaku_auth_session';
+import {
+  authApi,
+  AuthUser,
+  getStoredToken,
+  registerUnauthorizedHandler,
+  setStoredToken,
+} from '../services/api';
+
+const USER_STORAGE_KEY = 'kiyaku_auth_user';
 
 export interface AuthSessionState {
   isLoggedIn: boolean;
+  user: AuthUser | null;
+  token: string | null;
   email?: string;
   loggedInAt?: string;
+  isHydrating: boolean;
+  sessionExpiredMessage: string | null;
 }
 
 class AuthStore {
@@ -12,53 +24,136 @@ class AuthStore {
 
   constructor() {
     this.state = this.load();
+    registerUnauthorizedHandler(() => {
+      this.handleSessionExpired();
+    });
+    if (this.state.token) {
+      void this.refreshMe();
+    }
   }
 
   private load(): AuthSessionState {
+    const token = getStoredToken();
+    if (!token) {
+      this.clearUserCache();
+      return {
+        isLoggedIn: false,
+        user: null,
+        token: null,
+        isHydrating: false,
+        sessionExpiredMessage: null,
+      };
+    }
+
     try {
-      const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (typeof parsed?.isLoggedIn === 'boolean') {
-          return parsed;
-        }
+      const rawUser = sessionStorage.getItem(USER_STORAGE_KEY);
+      const parsedUser = rawUser ? (JSON.parse(rawUser) as AuthUser) : null;
+      return {
+        isLoggedIn: Boolean(parsedUser),
+        user: parsedUser,
+        token,
+        email: parsedUser?.email,
+        isHydrating: !parsedUser,
+        sessionExpiredMessage: null,
+      };
+    } catch {
+      return {
+        isLoggedIn: false,
+        user: null,
+        token,
+        isHydrating: true,
+        sessionExpiredMessage: null,
+      };
+    }
+  }
+
+  private saveUserCache(user: AuthUser | null) {
+    try {
+      if (user) {
+        sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      } else {
+        sessionStorage.removeItem(USER_STORAGE_KEY);
       }
     } catch {
       // Ignore storage errors
     }
-    return { isLoggedIn: true };
   }
 
-  private save() {
-    try {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(this.state));
-    } catch {
-      // Ignore storage errors
-    }
+  private clearUserCache() {
+    this.saveUserCache(null);
   }
 
   public getState(): AuthSessionState {
     return { ...this.state };
   }
 
-  public login(email: string): AuthSessionState {
+  public async loginWithCredentials(email: string, password: string): Promise<AuthSessionState> {
+    const { user, token } = await authApi.login(email.trim(), password);
+    setStoredToken(token);
+    this.saveUserCache(user);
     this.state = {
       isLoggedIn: true,
-      email: email.trim(),
+      user,
+      token,
+      email: user.email,
       loggedInAt: new Date().toISOString(),
+      isHydrating: false,
+      sessionExpiredMessage: null,
     };
-    this.save();
+    this.notify();
+    return this.getState();
+  }
+
+  public async refreshMe(): Promise<AuthUser | null> {
+    const token = getStoredToken();
+    if (!token) {
+      return null;
+    }
+
+    try {
+      const user = await authApi.me();
+      this.saveUserCache(user);
+      this.state = {
+        ...this.state,
+        isLoggedIn: true,
+        user,
+        token,
+        email: user.email,
+        isHydrating: false,
+        sessionExpiredMessage: null,
+      };
+      this.notify();
+      return user;
+    } catch {
+      this.logout();
+      return null;
+    }
+  }
+
+  public handleSessionExpired(): AuthSessionState {
+    setStoredToken(null);
+    this.clearUserCache();
+    this.state = {
+      isLoggedIn: false,
+      user: null,
+      token: null,
+      isHydrating: false,
+      sessionExpiredMessage: 'Sesi Anda telah berakhir. Silakan login kembali.',
+    };
     this.notify();
     return this.getState();
   }
 
   public logout(): AuthSessionState {
-    // Only updates simulated auth session key; business data in localStorage stays intact.
+    setStoredToken(null);
+    this.clearUserCache();
     this.state = {
       isLoggedIn: false,
-      email: this.state.email,
+      user: null,
+      token: null,
+      isHydrating: false,
+      sessionExpiredMessage: null,
     };
-    this.save();
     this.notify();
     return this.getState();
   }

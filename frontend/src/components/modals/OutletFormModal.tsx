@@ -8,7 +8,7 @@ export interface OutletFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   outletToEdit?: OutletItem | null;
-  onSave: (data: Omit<OutletItem, 'id' | 'createdAt'>) => boolean | void;
+  onSave: (data: Omit<OutletItem, 'id' | 'createdAt'>) => Promise<boolean | void> | boolean | void;
 }
 
 const OUTLET_TYPES: OutletType[] = [
@@ -61,17 +61,6 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
     setErrors({});
   }, [outletToEdit, isOpen]);
 
-  if (!isOpen) return null;
-
-  const validate = () => {
-    const errs: { [key: string]: string } = {};
-    if (!name.trim()) errs.name = 'Nama outlet wajib diisi.';
-    if (!address.trim()) errs.address = 'Alamat / lokasi outlet wajib diisi.';
-    if (!managerName.trim()) errs.managerName = 'Nama penanggung jawab wajib diisi.';
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
-
   const [isEditConfirmOpen, setIsEditConfirmOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitLockRef = useRef(false);
@@ -84,6 +73,17 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
       submitLockRef.current = false;
     }
   }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const validate = () => {
+    const errs: { [key: string]: string } = {};
+    if (!name.trim()) errs.name = 'Nama outlet wajib diisi.';
+    if (!address.trim()) errs.address = 'Alamat / lokasi outlet wajib diisi.';
+    if (!managerName.trim()) errs.managerName = 'Nama penanggung jawab wajib diisi.';
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
 
   const buildPayload = (): Omit<OutletItem, 'id' | 'createdAt'> => ({
     name: name.trim(),
@@ -111,13 +111,13 @@ export const OutletFormModal: React.FC<OutletFormModalProps> = ({
     );
   };
 
-  const executeSave = () => {
+  const executeSave = async () => {
     if (submitLockRef.current) return;
     submitLockRef.current = true;
     setIsSubmitting(true);
 
     try {
-      const result = onSave(buildPayload());
+      const result = await onSave(buildPayload());
       setIsEditConfirmOpen(false);
       if (result === false) {
         return;

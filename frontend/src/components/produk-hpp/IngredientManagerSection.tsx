@@ -51,10 +51,10 @@ export const IngredientManagerSection: React.FC<IngredientManagerSectionProps> =
 }) => {
   const {
     ingredients,
-    addIngredient,
-    updateIngredient,
-    updateIngredientPrice,
-    deleteIngredient,
+    addIngredientAsync,
+    updateIngredientAsync,
+    updateIngredientPriceAsync,
+    deleteIngredientAsync,
     getIngredientUsageInfo,
     getPriceHistory,
   } = useIngredientStore({ includeInactive: true });
@@ -162,30 +162,30 @@ export const IngredientManagerSection: React.FC<IngredientManagerSectionProps> =
     setIsFormOpen(true);
   };
 
-  const handleSaveIngredient = (
+  const handleSaveIngredient = async (
     input: IngredientInput,
     editId?: string
-  ): IngredientMutationResult => {
+  ): Promise<IngredientMutationResult> => {
     if (editId) {
-      const res = updateIngredient(editId, input);
+      const res = await updateIngredientAsync(editId, input);
       if (res.ok && res.ingredient) {
         onShowToast('Perubahan berhasil disimpan.', 'success');
       }
       return res;
     }
 
-    const res = addIngredient(input);
+    const res = await addIngredientAsync(input);
     if (res.ok && res.ingredient) {
       onShowToast('Bahan baku berhasil ditambahkan.', 'success');
     }
     return res;
   };
 
-  const handleSaveIngredientPrice = (
+  const handleSaveIngredientPrice = async (
     id: string,
     input: IngredientPriceUpdateInput
-  ): IngredientMutationResult => {
-    const res = updateIngredientPrice(id, input);
+  ): Promise<IngredientMutationResult> => {
+    const res = await updateIngredientPriceAsync(id, input);
     if (res.ok && res.ingredient) {
       if (!res.priceChanged) {
         onShowToast('Harga bahan tidak berubah.', 'info');
@@ -196,13 +196,13 @@ export const IngredientManagerSection: React.FC<IngredientManagerSectionProps> =
     return res;
   };
 
-  const executeToggleActive = (ing: IngredientItem, forceActive?: boolean) => {
+  const executeToggleActive = async (ing: IngredientItem, forceActive?: boolean) => {
     if (actionLockRef.current) return;
     actionLockRef.current = true;
     setIsActionSubmitting(true);
 
     const nextActive = typeof forceActive === 'boolean' ? forceActive : ing.isActive === false;
-    const res = updateIngredient(ing.id, { isActive: nextActive });
+    const res = await updateIngredientAsync(ing.id, { isActive: nextActive });
     if (res.ok) {
       onShowToast(
         nextActive
@@ -223,12 +223,12 @@ export const IngredientManagerSection: React.FC<IngredientManagerSectionProps> =
     setIngredientToToggle(ing);
   };
 
-  const handleConfirmDelete = (id: string) => {
+  const handleConfirmDelete = async (id: string) => {
     if (actionLockRef.current) return;
     actionLockRef.current = true;
     setIsActionSubmitting(true);
 
-    const res = deleteIngredient(id);
+    const res = await deleteIngredientAsync(id);
     if (res.ok) {
       onShowToast('Bahan baku berhasil dihapus.', 'success');
     } else {

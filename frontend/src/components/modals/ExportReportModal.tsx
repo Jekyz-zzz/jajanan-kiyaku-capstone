@@ -12,6 +12,7 @@ import { useTransactionStore } from '../../hooks/useTransactionStore';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { isOutletMatch } from '../../data/outletStore';
 import { isActiveExpense, getTransactionProductSales } from '../../utils/operationalMetrics';
+import { CSV_DELIMITER, escapeCsvText, joinCsvLines, downloadCsvFile } from '../../utils/csvExport';
 import {
   isCompletedTransaction,
   getChannelCategory,
@@ -34,8 +35,6 @@ const escapeHtml = (value: string): string =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-
-const escapeCsv = (value: string): string => `"${value.replace(/"/g, '""')}"`;
 
 export type ExportReportScope = 'semua' | 'penjualan' | 'keuangan';
 
@@ -162,63 +161,88 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
         : selectedOutletObj?.name || selectedOutlet;
 
     if (format === 'csv') {
-      let csv = '\uFEFF'; // UTF-8 BOM for Microsoft Excel compatibility
-      csv += 'JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA\n';
-      csv += `Periode Laporan;${escapeCsv(`${periodLabel} (${effectiveStart.toLocaleDateString('id-ID')} s.d. ${effectiveEnd.toLocaleDateString('id-ID')})`)}\n`;
-      csv += `Outlet Cabang;${escapeCsv(outletName)}\n`;
-      csv += `Tanggal Ekspor;${escapeCsv(dateNowStr)}\n\n`;
+      const d = CSV_DELIMITER;
+      const lines: string[] = [
+        'JAJANAN KIYAKU - LAPORAN AKTIVITAS USAHA',
+        `Periode Laporan${d}${escapeCsvText(`${periodLabel} (${effectiveStart.toLocaleDateString('id-ID')} s.d. ${effectiveEnd.toLocaleDateString('id-ID')})`)}`,
+        `Outlet Cabang${d}${escapeCsvText(outletName)}`,
+        `Tanggal Ekspor${d}${escapeCsvText(dateNowStr)}`,
+        '',
+      ];
 
       // Scope 1: Ringkasan Usaha / Keuangan
       if (scope === 'semua' || scope === 'keuangan') {
-        csv += '=== RINGKASAN USAHA & KEUANGAN ===\n';
-        csv += 'Metrik;Nilai (Rp);Keterangan\n';
-        csv += `Pendapatan Penjualan Produk (Net Diskon);${totalProductSales};Pendapatan produk setelah diskon (tanpa ongkir)\n`;
-        csv += `Pendapatan Ongkir WhatsApp (Operasional Lainnya);${totalExtraFees};Pendapatan ongkir pesanan WhatsApp (bukan pendapatan produk)\n`;
-        csv += `Total Pendapatan Operasional;${totalOmzet};Penjualan produk ditambah pendapatan ongkir\n`;
-        csv += `Total HPP (Harga Pokok Penjualan);${totalHpp};Biaya bahan & kemasan terjual\n`;
-        csv += `Laba Kotor Produk (Gross Profit Produk);${totalGrossProfit};Penjualan produk dikurangi HPP (tidak termasuk ongkir)\n`;
-        csv += `Beban Operasional Usaha;${totalNonHppExpense};Pengeluaran operasional non-HPP termasuk biaya pengantaran aktual\n`;
-        csv += `Laba Setelah Biaya Operasional;${netProfit};Gross profit produk + pendapatan ongkir - beban operasional\n`;
-        csv += `Total Pengeluaran Kas;${totalExpense};Semua transaksi kas keluar\n`;
-        csv += `Jumlah Transaksi Selesai;${totalOrders};Pesanan tercatat\n\n`;
+        lines.push('=== RINGKASAN USAHA & KEUANGAN ===');
+        lines.push(['Metrik', 'Nilai (Rp)', 'Keterangan'].join(d));
+        lines.push(`Pendapatan Penjualan Produk (Net Diskon)${d}${totalProductSales}${d}Pendapatan produk setelah diskon (tanpa ongkir)`);
+        lines.push(`Pendapatan Ongkir WhatsApp (Operasional Lainnya)${d}${totalExtraFees}${d}Pendapatan ongkir pesanan WhatsApp (bukan pendapatan produk)`);
+        lines.push(`Total Pendapatan Operasional${d}${totalOmzet}${d}Penjualan produk ditambah pendapatan ongkir`);
+        lines.push(`Total HPP (Harga Pokok Penjualan)${d}${totalHpp}${d}Biaya bahan & kemasan terjual`);
+        lines.push(`Laba Kotor Produk (Gross Profit Produk)${d}${totalGrossProfit}${d}Penjualan produk dikurangi HPP (tidak termasuk ongkir)`);
+        lines.push(`Beban Operasional Usaha${d}${totalNonHppExpense}${d}Pengeluaran operasional non-HPP termasuk biaya pengantaran aktual`);
+        lines.push(`Laba Setelah Biaya Operasional${d}${netProfit}${d}Gross profit produk + pendapatan ongkir - beban operasional`);
+        lines.push(`Total Pengeluaran Kas${d}${totalExpense}${d}Semua transaksi kas keluar`);
+        lines.push(`Jumlah Transaksi Selesai${d}${totalOrders}${d}Pesanan tercatat`);
+        lines.push('');
 
-        csv += '=== RINCIAN PENGELUARAN KAS ===\n';
-        csv += 'Tanggal;Judul Pengeluaran;Kategori;Akun Bayar;Outlet;Nominal (Rp);PIC;Status\n';
+        lines.push('=== RINCIAN PENGELUARAN KAS ===');
+        lines.push(['Tanggal', 'Judul Pengeluaran', 'Kategori', 'Akun Bayar', 'Outlet', 'Nominal (Rp)', 'PIC', 'Status'].join(d));
         filteredExps.forEach((e) => {
-          csv += `${escapeCsv(new Date(e.date).toLocaleDateString('id-ID'))};${escapeCsv(e.title)};${escapeCsv(e.category)};${escapeCsv(getPaymentAccountLabel(e.paymentAccount))};${escapeCsv(e.outlet || '-')};${e.amount};${escapeCsv(e.pic)};${escapeCsv(e.status)}\n`;
+          lines.push(
+            [
+              escapeCsvText(new Date(e.date).toLocaleDateString('id-ID')),
+              escapeCsvText(e.title),
+              escapeCsvText(e.category),
+              escapeCsvText(getPaymentAccountLabel(e.paymentAccount)),
+              escapeCsvText(e.outlet || '-'),
+              e.amount,
+              escapeCsvText(e.pic),
+              escapeCsvText(e.status),
+            ].join(d)
+          );
         });
-        csv += '\n';
+        lines.push('');
       }
 
       // Scope 2: Penjualan
       if (scope === 'semua' || scope === 'penjualan') {
-        csv += '=== KINERJA PENJUALAN KANAL ===\n';
-        csv += 'Kanal Penjualan;Total Omzet (Rp);Persentase\n';
-        csv += `Offline Store (Dine-In & Takeaway);${offlineSales};${
-          totalOmzet > 0 ? ((offlineSales / totalOmzet) * 100).toFixed(1) : 0
-        }%\n`;
-        csv += `Online Store (GoFood GrabFood WhatsApp);${onlineSales};${
-          totalOmzet > 0 ? ((onlineSales / totalOmzet) * 100).toFixed(1) : 0
-        }%\n\n`;
+        lines.push('=== KINERJA PENJUALAN KANAL ===');
+        lines.push(['Kanal Penjualan', 'Total Omzet (Rp)', 'Persentase'].join(d));
+        lines.push(
+          `Offline Store (Dine-In & Takeaway)${d}${offlineSales}${d}${
+            totalOmzet > 0 ? ((offlineSales / totalOmzet) * 100).toFixed(1) : 0
+          }%`
+        );
+        lines.push(
+          `Online Store (GoFood GrabFood WhatsApp)${d}${onlineSales}${d}${
+            totalOmzet > 0 ? ((onlineSales / totalOmzet) * 100).toFixed(1) : 0
+          }%`
+        );
+        lines.push('');
 
-        csv += '=== RINCIAN PENJUALAN PRODUK ===\n';
-        csv += 'Peringkat;Nama Produk;Kategori;Jumlah Terjual;Total Penjualan (Rp);Kontribusi (%)\n';
+        lines.push('=== RINCIAN PENJUALAN PRODUK ===');
+        lines.push(['Peringkat', 'Nama Produk', 'Kategori', 'Jumlah Terjual', 'Total Penjualan (Rp)', 'Kontribusi (%)'].join(d));
         productSalesList.forEach((p, idx) => {
           const pct = totalOmzet > 0 ? ((p.revenue / totalOmzet) * 100).toFixed(1) : '0';
-          csv += `${idx + 1};${escapeCsv(p.name)};${escapeCsv(p.category)};${p.qty};${p.revenue};${pct}%\n`;
+          lines.push(
+            [
+              idx + 1,
+              escapeCsvText(p.name),
+              escapeCsvText(p.category),
+              p.qty,
+              p.revenue,
+              `${pct}%`,
+            ].join(d)
+          );
         });
-        csv += '\n';
+        lines.push('');
       }
 
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `Laporan_Kiyaku_${scope}_${periodLabel.replace(/\s+/g, '_')}.csv`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      const csv = joinCsvLines(lines);
+      downloadCsvFile(
+        csv,
+        `Laporan_Kiyaku_${scope}_${periodLabel.replace(/\s+/g, '_')}.csv`
+      );
 
       setIsExporting(false);
       setExportSuccess(true);

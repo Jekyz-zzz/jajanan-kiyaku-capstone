@@ -26,6 +26,8 @@ import {
 } from 'recharts';
 import { useTransactionStore } from '../hooks/useTransactionStore';
 import { useOutletStore } from '../hooks/useOutletStore';
+import { useAuthStore } from '../hooks/useAuthStore';
+import { transactionStore } from '../data/transactionStore';
 import {
   TransactionRecord,
   ExpenseRecord,
@@ -127,6 +129,11 @@ export const KeuanganPage: React.FC = () => {
   const ledgerSectionRef = useRef<HTMLDivElement>(null);
 
   const { transactions, expenses, accounts, totalBalance } = useTransactionStore();
+  const { isAdminPusat } = useAuthStore();
+
+  useEffect(() => {
+    void transactionStore.syncFromBackend(isAdminPusat).catch(() => {});
+  }, [isAdminPusat]);
   const {
     activeOutletId,
     activeOutletName,

@@ -61,7 +61,7 @@ interface ProductFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   productToEdit: ProductItem | null;
-  onSave: (product: ProductItem) => boolean | void;
+  onSave: (product: ProductItem) => Promise<boolean | void> | boolean | void;
   initialDraft?: Partial<ProductItem> | null;
 }
 
@@ -97,7 +97,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // 2. BAHAN BAKU & KOMPOSISI PER BATCH
   // ==========================================================================
   const { products: storeProducts } = useProductStore();
-  const { ingredients, addIngredient, updateIngredientPrice } = useIngredientStore({
+  const { ingredients, addIngredientAsync, updateIngredientPriceAsync } = useIngredientStore({
     includeInactive: true,
   });
   const activeIngredients = useMemo(
@@ -449,8 +449,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     setIsQuickAddIngOpen(true);
   };
 
-  const handleSaveQuickIngredient = (input: IngredientInput): IngredientMutationResult => {
-    const res = addIngredient(input);
+  const handleSaveQuickIngredient = async (input: IngredientInput): Promise<IngredientMutationResult> => {
+    const res = await addIngredientAsync(input);
     if (res.ok && res.ingredient) {
       const created = res.ingredient;
       const baseUnit = normalizeUnit(created.baseUnit || created.unit) || created.unit;
@@ -524,11 +524,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     });
   }, [isOpen, ingredientsMap]);
 
-  const handleSaveIngredientPriceFromForm = (
+  const handleSaveIngredientPriceFromForm = async (
     id: string,
     priceInput: IngredientPriceUpdateInput
-  ): IngredientMutationResult => {
-    const res = updateIngredientPrice(id, priceInput);
+  ): Promise<IngredientMutationResult> => {
+    const res = await updateIngredientPriceAsync(id, priceInput);
     if (res.ok && res.ingredient) {
       const updated = res.ingredient;
       const baseUnit = normalizeUnit(updated.baseUnit || updated.unit) || updated.unit;
@@ -761,7 +761,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // ==========================================================================
   // SAVE HANDLER
   // ==========================================================================
-  const executeSaveProduct = () => {
+  const executeSaveProduct = async () => {
     if (!isValid || submitLockRef.current || isSubmitting) return;
 
     submitLockRef.current = true;
@@ -814,7 +814,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         toppings: productKind === 'topping' ? toppings : [],
       };
 
-      const saved = onSave(finalProduct);
+      const saved = await onSave(finalProduct);
       if (saved !== false) {
         setIsEditConfirmOpen(false);
         onClose();
