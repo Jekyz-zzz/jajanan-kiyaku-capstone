@@ -24,7 +24,7 @@ function resolveCaCertificate(hostname, sslMode) {
   }
 
   if (env.DB_SSL_CA_PEM) {
-    return { rejectUnauthorized: true, ca: env.DB_SSL_CA_PEM };
+    return { rejectUnauthorized: true, ca: env.DB_SSL_CA_PEM.replace(/\\n/g, '\n') };
   }
 
   const caPath = configuredPath ?? (fs.existsSync(defaultCaPath) ? defaultCaPath : null);

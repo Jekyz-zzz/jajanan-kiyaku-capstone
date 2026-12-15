@@ -122,9 +122,14 @@ describe('db-connection', () => {
     expect(cfg.ssl).toEqual({ rejectUnauthorized: true });
   });
 
-  it('uses CA from DB_SSL_CA_PEM and leaves localhost without SSL', () => {
-    const withCa = buildClientConfig('postgres://u:p@db.x.supabase.co:5432/postgres', { DB_SSL_CA_PEM: 'PEM' });
-    expect(withCa.ssl).toEqual({ rejectUnauthorized: true, ca: 'PEM' });
+  it('uses CA from DB_SSL_CA_PEM (normalizing escaped \\n) and leaves localhost without SSL', () => {
+    const withCa = buildClientConfig('postgres://u:p@db.x.supabase.co:5432/postgres', {
+      DB_SSL_CA_PEM: '-----BEGIN CERTIFICATE-----\\nABC\\n-----END CERTIFICATE-----',
+    });
+    expect(withCa.ssl).toEqual({
+      rejectUnauthorized: true,
+      ca: '-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----',
+    });
     expect(buildClientConfig('postgres://u:p@localhost:5432/kiyaku_db', {}).ssl).toBeUndefined();
   });
 });

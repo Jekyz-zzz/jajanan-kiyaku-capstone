@@ -43,7 +43,8 @@ export function buildClientConfig(connectionString, env, deps = {}) {
   };
 
   if (wantsSsl && sslMode !== 'disable') {
-    const ca = env.DB_SSL_CA_PEM?.trim() || (env.DB_SSL_CA_PATH ? readFile(env.DB_SSL_CA_PATH) : undefined);
+    const rawPem = env.DB_SSL_CA_PEM?.trim();
+    const ca = rawPem ? rawPem.replace(/\\n/g, '\n') : (env.DB_SSL_CA_PATH ? readFile(env.DB_SSL_CA_PATH) : undefined);
     config.ssl = ca ? { rejectUnauthorized: true, ca } : { rejectUnauthorized: true };
   }
   return config;
