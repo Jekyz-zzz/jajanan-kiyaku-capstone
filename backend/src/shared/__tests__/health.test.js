@@ -1,6 +1,9 @@
+import { Writable } from 'node:stream';
+import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../app.js';
+import { LOG_REDACT_PATHS } from '../logger.js';
 import { parseEnv } from '../env.js';
 
 describe('Environment validation (fail-fast)', () => {
@@ -90,5 +93,45 @@ describe('Health & readiness probes', () => {
         message: 'Route not found',
       },
     });
+  });
+});
+
+describe('Logger redaction', () => {
+  it('redacts ORDER_READER_API_KEY and DB_SSL_CA_PEM without breaking normal logging', () => {
+    const chunks = [];
+    const dest = new Writable({
+      write(chunk, _enc, cb) {
+        chunks.push(chunk.toString());
+        cb();
+      },
+    });
+
+    expect(LOG_REDACT_PATHS).toContain('ORDER_READER_API_KEY');
+    expect(LOG_REDACT_PATHS).toContain('DB_SSL_CA_PEM');
+
+    const testLogger = pino(
+      {
+        level: 'info',
+        redact: { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' },
+      },
+      dest
+    );
+
+    testLogger.info(
+      {
+        ORDER_READER_API_KEY: 'super-secret-api-key',
+        DB_SSL_CA_PEM: '-----BEGIN CERTIFICATE-----\nSECRET\n-----END CERTIFICATE-----',
+        nested: { ORDER_READER_API_KEY: 'nested-secret', DB_SSL_CA_PEM: 'nested-pem' },
+        safeField: 'visible-value',
+      },
+      'redaction check'
+    );
+
+    const parsed = JSON.parse(chunks.join(''));
+    expect(parsed.ORDER_READER_API_KEY).toBe('[REDACTED]');
+    expect(parsed.DB_SSL_CA_PEM).toBe('[REDACTED]');
+    expect(parsed.nested.ORDER_READER_API_KEY).toBe('[REDACTED]');
+    expect(parsed.nested.DB_SSL_CA_PEM).toBe('[REDACTED]');
+    expect(parsed.safeField).toBe('visible-value');
   });
 });

@@ -18,7 +18,13 @@ export function createOrderReaderControllers(repo = orderReaderRepository, aiDep
   return {
     async baca(req, res, next) {
       try {
-        const result = await bacaPesanan(req.body.text, req.user, repo, aiDeps);
+        const result = await bacaPesanan(
+          { text: req.body.text, outletId: req.body.outletId },
+          req.user,
+          repo,
+          aiDeps,
+          accessOpts
+        );
         res.status(200).json({ success: true, data: result });
       } catch (err) {
         next(err);

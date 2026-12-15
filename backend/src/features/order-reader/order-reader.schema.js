@@ -8,6 +8,7 @@ export const MAX_TEXT_LENGTH = 1000;
 export const BacaPesananSchema = z
   .object({
     text: z.string().trim().min(1, 'Teks pesanan kosong').max(MAX_TEXT_LENGTH),
+    outletId: BigIntIdSchema.optional(),
   })
   .strict();
 
