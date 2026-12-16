@@ -2,19 +2,42 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { baselineMigrations, listMigrationFiles, MigrationError, parseArgs, runMigrations, stripOuterTransaction } from '../migrate.js';
-import { buildClientConfig, resolveConnectionString } from '../lib/db-connection.js';
+import {
+  baselineMigrations,
+  listMigrationFiles,
+  main as migrateMain,
+  MigrationError,
+  parseArgs,
+  runMigrations,
+  stripOuterTransaction,
+} from '../migrate.js';
+import {
+  assertAllowedMigrationTarget,
+  buildClientConfig,
+  resolveConnectionString,
+} from '../lib/db-connection.js';
 
-/** Fake pg client: records statements, emulates schema_migrations, can fail on a marker. */
-function createFakeClient({ recorded = [], failOn = null } = {}) {
+/** Fake pg client: records statements, emulates schema_migrations & to_regclass. */
+function createFakeClient({ recorded = [], hasTable = true, failOn = null } = {}) {
   const recordedSet = new Set(recorded);
   const log = [];
+  let tableExists = hasTable;
   return {
     log,
     recorded: recordedSet,
     async query(sql, params) {
-      log.push(sql.trim().split('\n')[0].slice(0, 60));
-      if (/FROM public\.schema_migrations/.test(sql)) return { rows: [...recordedSet].map((filename) => ({ filename })) };
+      log.push(sql.trim().split('\n')[0].slice(0, 80));
+      if (/to_regclass\('public\.schema_migrations'\)/.test(sql)) {
+        return { rows: [{ tbl: tableExists ? 'schema_migrations' : null }] };
+      }
+      if (/CREATE TABLE IF NOT EXISTS public\.schema_migrations/.test(sql)) {
+        tableExists = true;
+        return { rows: [] };
+      }
+      if (/FROM public\.schema_migrations/.test(sql)) {
+        if (!tableExists) throw new Error('relation "public.schema_migrations" does not exist');
+        return { rows: [...recordedSet].map((filename) => ({ filename })) };
+      }
       if (/INSERT INTO public\.schema_migrations/.test(sql)) {
         recordedSet.add(params[0]);
         return { rows: [] };
@@ -57,13 +80,24 @@ describe('migrate helpers', () => {
 });
 
 describe('runMigrations', () => {
-  it('dry-run lists pending files and executes none', async () => {
-    const client = createFakeClient({ recorded: ['003_a.sql'] });
+  it('dry-run lists pending files without CREATE TABLE or any write SQL', async () => {
+    const client = createFakeClient({ recorded: ['003_a.sql'], hasTable: true });
     const out = [];
     const res = await runMigrations({ client, dir, dryRun: true, log: (m) => out.push(m) });
     expect(res.pending).toEqual(['004_c.sql', '010_b.sql']);
-    expect(client.log.some((l) => /^BEGIN|^SELECT [0-9]/.test(l))).toBe(false);
+    expect(res.applied).toEqual([]);
+    expect(client.log.some((l) => /CREATE TABLE|INSERT|UPDATE|DELETE|^BEGIN|^COMMIT|^SELECT [0-9]/i.test(l))).toBe(false);
     expect(out.join('\n')).toContain('pending  004_c.sql');
+  });
+
+  it('dry-run handles missing schema_migrations safely without creating table or crashing', async () => {
+    const client = createFakeClient({ hasTable: false });
+    const out = [];
+    const res = await runMigrations({ client, dir, dryRun: true, log: (m) => out.push(m) });
+    expect(res.pending).toEqual(['003_a.sql', '004_c.sql', '010_b.sql']);
+    expect(res.skipped).toEqual([]);
+    expect(client.log.some((l) => /CREATE TABLE|INSERT|UPDATE|DELETE|^BEGIN|^COMMIT/i.test(l))).toBe(false);
+    expect(out.join('\n')).toContain('schema_migrations does not exist yet');
   });
 
   it('applies pending files in order, each in its own transaction, and records them', async () => {
@@ -109,27 +143,121 @@ describe('baselineMigrations', () => {
   });
 });
 
-describe('db-connection', () => {
-  it('prefers MIGRATION_DATABASE_URL over DATABASE_URL', () => {
+describe('db-connection & target allowlist', () => {
+  it('requires MIGRATION_DATABASE_URL explicitly and refuses silent DATABASE_URL fallback', async () => {
     expect(resolveConnectionString({ MIGRATION_DATABASE_URL: 'a', DATABASE_URL: 'b' })).toBe('a');
-    expect(resolveConnectionString({ DATABASE_URL: 'b' })).toBe('b');
+    expect(resolveConnectionString({ DATABASE_URL: 'b' })).toBeNull();
     expect(resolveConnectionString({})).toBeNull();
+
+    await expect(
+      migrateMain(['--dry-run'], { DATABASE_URL: 'postgres://u:secretpw@aws-1.pooler.supabase.com:5432/postgres' })
+    ).rejects.toThrow(/MIGRATION_DATABASE_URL is required/);
   });
 
-  it('enables verified SSL for Supabase hosts and ignores URL sslmode override', () => {
-    const cfg = buildClientConfig('postgres://u%40x:p%23w@aws-1.pooler.supabase.com:5432/postgres?sslmode=require', {});
-    expect(cfg).toMatchObject({ host: 'aws-1.pooler.supabase.com', port: 5432, user: 'u@x', password: 'p#w', database: 'postgres' });
-    expect(cfg.ssl).toEqual({ rejectUnauthorized: true });
+  it('allows verified testing project ref (pooler or direct) and blocks production/unknown/ambiguous targets without leaking credentials', async () => {
+    const allowedPooler = assertAllowedMigrationTarget(
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:supersecret@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres'
+    );
+    expect(allowedPooler.projectRef).toBe('tqbxzncfpikhkvbvuytj');
+
+    const allowedDirect = assertAllowedMigrationTarget(
+      'postgres://postgres:supersecret@db.tqbxzncfpikhkvbvuytj.supabase.co:5432/postgres'
+    );
+    expect(allowedDirect.projectRef).toBe('tqbxzncfpikhkvbvuytj');
+
+    const prodUrl = 'postgres://postgres.ewkbkekynityjhgsjubr:prodsecret123@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres';
+    await expect(migrateMain(['--dry-run'], { MIGRATION_DATABASE_URL: prodUrl })).rejects.toThrow(/production project.*blocked/);
+    try {
+      assertAllowedMigrationTarget(prodUrl);
+    } catch (err) {
+      expect(err.message).not.toContain('prodsecret123');
+      expect(err.message).not.toContain('postgres://');
+    }
+
+    const unknownUrl = 'postgres://postgres.abcdefghij1234567890:secret999@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres';
+    expect(() => assertAllowedMigrationTarget(unknownUrl)).toThrow(/not in the allowed testing allowlist/);
+
+    const ambiguousUrl = 'postgres://postgres:secret999@localhost:5432/postgres';
+    expect(() => assertAllowedMigrationTarget(ambiguousUrl)).toThrow(/could not be strictly verified/);
   });
 
-  it('uses CA from DB_SSL_CA_PEM (normalizing escaped \\n) and leaves localhost without SSL', () => {
-    const withCa = buildClientConfig('postgres://u:p@db.x.supabase.co:5432/postgres', {
+  it('rejects all adversarial non-Supabase, IP literal, spoofed-suffix, malformed, and unsupported protocol targets even with testing username', () => {
+    const adversarialUrls = [
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:secret@evil.example.com:5432/postgres',
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:secret@127.0.0.1:5432/postgres',
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:secret@[::1]:5432/postgres',
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:secret@fake.supabase.co.evil.com:5432/postgres',
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:secret@db.tqbxzncfpikhkvbvuytj.supabase.co.evil.com:5432/postgres',
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:secret@notdb.tqbxzncfpikhkvbvuytj.supabase.co:5432/postgres',
+      'postgres://postgres.tqbxzncfpikhkvbvuytj:secret@custom.pooler.supabase.com:5432/postgres',
+      'postgres://postgres:secret@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres',
+      'postgres://postgres.ewkbkekynityjhgsjubr:secret@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres',
+      'postgres://postgres:secret@db.ewkbkekynityjhgsjubr.supabase.co:5432/postgres',
+      'postgres://postgres:secret@db.abcdefghij1234567890.supabase.co:5432/postgres',
+      'http://postgres.tqbxzncfpikhkvbvuytj:secret@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres',
+      'not-a-valid-url',
+    ];
+
+    for (const url of adversarialUrls) {
+      expect(() => assertAllowedMigrationTarget(url)).toThrow();
+      try {
+        assertAllowedMigrationTarget(url);
+      } catch (err) {
+        expect(err.message).not.toContain('secret');
+        expect(err.message).not.toContain(url);
+      }
+    }
+  });
+
+  it('enables verified SSL using default CA for Supabase hosts and ignores URL sslmode override', () => {
+    const cfg = buildClientConfig('postgres://u%40tqbxzncfpikhkvbvuytj:p%23w@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres?sslmode=disable', {});
+    expect(cfg).toMatchObject({ host: 'aws-1-ap-northeast-1.pooler.supabase.com', port: 5432, database: 'postgres' });
+    expect(cfg.ssl?.rejectUnauthorized).toBe(true);
+    expect(cfg.ssl?.ca).toContain('BEGIN CERTIFICATE');
+  });
+
+  it('uses DB_SSL_CA_PEM (normalizing escaped \\n), DB_SSL_CA_PATH, and fails safely when CA is missing or invalid', () => {
+    const withPem = buildClientConfig('postgres://u:p@db.tqbxzncfpikhkvbvuytj.supabase.co:5432/postgres', {
       DB_SSL_CA_PEM: '-----BEGIN CERTIFICATE-----\\nABC\\n-----END CERTIFICATE-----',
     });
-    expect(withCa.ssl).toEqual({
+    expect(withPem.ssl).toEqual({
       rejectUnauthorized: true,
       ca: '-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----',
     });
+
+    const withPath = buildClientConfig(
+      'postgres://u:p@db.tqbxzncfpikhkvbvuytj.supabase.co:5432/postgres',
+      { DB_SSL_CA_PATH: './certs/custom.crt' },
+      {
+        existsSync: () => true,
+        readFile: () => '-----BEGIN CERTIFICATE-----\nCUSTOM\n-----END CERTIFICATE-----',
+      }
+    );
+    expect(withPath.ssl?.rejectUnauthorized).toBe(true);
+    expect(withPath.ssl?.ca).toContain('CUSTOM');
+
+    expect(() =>
+      buildClientConfig('postgres://u:p@db.tqbxzncfpikhkvbvuytj.supabase.co:5432/postgres', {
+        DB_SSL_CA_PEM: 'not-a-pem',
+      })
+    ).toThrow(/Invalid DB_SSL_CA_PEM/);
+
+    expect(() =>
+      buildClientConfig(
+        'postgres://u:p@db.tqbxzncfpikhkvbvuytj.supabase.co:5432/postgres',
+        { DB_SSL_CA_PATH: './certs/missing.crt' },
+        { existsSync: () => false }
+      )
+    ).toThrow(/does not exist/);
+
+    expect(() =>
+      buildClientConfig(
+        'postgres://u:p@db.tqbxzncfpikhkvbvuytj.supabase.co:5432/postgres',
+        {},
+        { existsSync: () => false }
+      )
+    ).toThrow(/TLS CA certificate is required/);
+
     expect(buildClientConfig('postgres://u:p@localhost:5432/kiyaku_db', {}).ssl).toBeUndefined();
   });
 });

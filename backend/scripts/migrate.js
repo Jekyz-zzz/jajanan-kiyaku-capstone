@@ -21,7 +21,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildClientConfig, describeTarget, resolveConnectionString } from './lib/db-connection.js';
+import {
+  assertAllowedMigrationTarget,
+  buildClientConfig,
+  describeTarget,
+  resolveConnectionString,
+} from './lib/db-connection.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_MIGRATIONS_DIR = path.resolve(__dirname, '../../database/migrations');
@@ -78,7 +83,19 @@ export class MigrationError extends Error {
   }
 }
 
-async function getApplied(client) {
+async function getAppliedReadOnly(client, log = console.log) {
+  const { rows: tableRows } = await client.query(
+    "SELECT to_regclass('public.schema_migrations') AS tbl"
+  );
+  if (!tableRows[0]?.tbl) {
+    log('info     public.schema_migrations does not exist yet (all migrations are pending).');
+    return new Set();
+  }
+  const { rows } = await client.query('SELECT filename FROM public.schema_migrations');
+  return new Set(rows.map((r) => r.filename));
+}
+
+async function getAppliedOrCreate(client) {
   await client.query(ENSURE_TABLE_SQL);
   const { rows } = await client.query('SELECT filename FROM public.schema_migrations');
   return new Set(rows.map((r) => r.filename));
@@ -91,7 +108,7 @@ async function getApplied(client) {
  */
 export async function runMigrations({ client, dir = DEFAULT_MIGRATIONS_DIR, dryRun = false, log = console.log, fsImpl = fs }) {
   const files = listMigrationFiles(dir, fsImpl);
-  const done = await getApplied(client);
+  const done = dryRun ? await getAppliedReadOnly(client, log) : await getAppliedOrCreate(client);
   const skipped = files.filter((f) => done.has(f));
   const pending = files.filter((f) => !done.has(f));
 
@@ -130,7 +147,7 @@ export async function baselineMigrations({ client, upTo, dir = DEFAULT_MIGRATION
     throw new Error(`--baseline file not found in ${dir}: ${upTo}`);
   }
   const targets = files.filter((f) => f <= upTo);
-  await getApplied(client);
+  await getAppliedOrCreate(client);
   try {
     await client.query('BEGIN');
     for (const filename of targets) {
@@ -148,14 +165,15 @@ export async function baselineMigrations({ client, upTo, dir = DEFAULT_MIGRATION
 
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const args = parseArgs(argv);
-  const connectionString = resolveConnectionString(env);
+  const connectionString = resolveConnectionString(env, { allowDatabaseUrlFallback: false });
   if (!connectionString) {
-    throw new Error('Set MIGRATION_DATABASE_URL or DATABASE_URL (see backend/.env.example).');
+    throw new Error('MIGRATION_DATABASE_URL is required (fallback to DATABASE_URL is disabled for safety).');
   }
+  const target = assertAllowedMigrationTarget(connectionString);
   const config = buildClientConfig(connectionString, env);
   const { default: pg } = await import('pg');
   const client = new pg.Client(config);
-  console.log(`Target: ${describeTarget(config)}${args.dryRun ? ' (dry run)' : ''}`);
+  console.log(`Target: ${describeTarget(config)} [project:${target.projectRef}]${args.dryRun ? ' (dry run)' : ''}`);
   await client.connect();
   try {
     if (args.baseline) {
