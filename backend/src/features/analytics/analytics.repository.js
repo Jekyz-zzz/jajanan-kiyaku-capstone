@@ -6,6 +6,11 @@ const ACTIVE_NON_REVERSED = `
     SELECT 1 FROM public.transactions rev
     WHERE rev.reversal_of_transaction_id = t.id
   )
+  AND NOT EXISTS (
+    SELECT 1 FROM public.transactions rep
+    WHERE rep.corrected_from_transaction_id = t.id
+      AND rep.status = 'COMPLETED'
+  )
 `;
 
 function appendScopeFilters(conditions, params, { outletId, startDate, endDate }) {

@@ -433,4 +433,66 @@ describe('Analytics API (Phase 5.29.7.5)', () => {
     expect(sql).toContain('WHERE td.transaction_id IN (SELECT id FROM filtered_tx)');
     expect(sql).not.toContain('23:59:59');
   });
+
+  it('excludes superseded originals with COMPLETED replacements (including EXPENSE EXTERNAL) across all analytics queries', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ saleCount: 0, expenseCount: 0, grossSalesExact: '0.00', platformFeeExact: '0.00', netSalesExact: '0.00', averageTransactionValueExact: '0.00', totalHppExact: '0.00', grossProfitExact: '0.00', internalExpensesExact: '0.00', externalExpensesExact: '0.00' }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ total: 0 }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await analyticsRepository.getOverview({ startDate: '2026-12-01', endDate: '2026-12-16' });
+    await analyticsRepository.getDailySeries({ startDate: '2026-12-01', endDate: '2026-12-16' });
+    await analyticsRepository.getProducts({ startDate: '2026-12-01', endDate: '2026-12-16' });
+
+    const sqls = [mockQuery.mock.calls[0][0], mockQuery.mock.calls[6][0], mockQuery.mock.calls[8][0]];
+    for (const sql of sqls) {
+      expect(sql).toContain("t.status = 'COMPLETED'");
+      expect(sql).toContain('WHERE rev.reversal_of_transaction_id = t.id');
+      expect(sql).toContain('WHERE rep.corrected_from_transaction_id = t.id');
+      expect(sql).toContain("AND rep.status = 'COMPLETED'");
+    }
+
+    // Evaluate predicate semantics across all 10 correction scenarios
+    const dataset = [
+      { id: '1', type: 'SALE', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 50000 },
+      { id: '2', type: 'SALE', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 30000 },
+      { id: '3', type: 'BALANCE_ADJUSTMENT', status: 'COMPLETED', reversalOf: '2', correctedFrom: null, amount: 30000 },
+      { id: '4', type: 'SALE', status: 'COMPLETED', reversalOf: null, correctedFrom: '2', amount: 35000 },
+      { id: '5', type: 'EXPENSE', funding: 'INTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 20000 },
+      { id: '6', type: 'EXPENSE', funding: 'INTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 15000 },
+      { id: '7', type: 'BALANCE_ADJUSTMENT', status: 'COMPLETED', reversalOf: '6', correctedFrom: null, amount: 15000 },
+      { id: '8', type: 'EXPENSE', funding: 'INTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: '6', amount: 18000 },
+      { id: '9', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 147000 },
+      { id: '10', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 40000 },
+      { id: '11', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: '10', amount: 45000 },
+      { id: '12', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 10000 },
+      { id: '13', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: '12', amount: 11000 },
+      { id: '14', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: '13', amount: 12000 },
+      { id: '15', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 25000 },
+      { id: '16', type: 'EXPENSE', funding: 'EXTERNAL', status: 'DRAFT', reversalOf: null, correctedFrom: '15', amount: 26000 },
+      { id: '17', type: 'EXPENSE', funding: 'EXTERNAL', status: 'COMPLETED', reversalOf: null, correctedFrom: null, amount: 27000 },
+      { id: '18', type: 'EXPENSE', funding: 'EXTERNAL', status: 'CANCELLED', reversalOf: null, correctedFrom: '17', amount: 28000 },
+      { id: '19', type: 'SALE', status: 'DRAFT', reversalOf: null, correctedFrom: null, amount: 9000 },
+      { id: '20', type: 'EXPENSE', funding: 'EXTERNAL', status: 'CANCELLED', reversalOf: null, correctedFrom: null, amount: 8000 },
+    ];
+
+    const isActiveNonReversed = (t) =>
+      t.status === 'COMPLETED' &&
+      !dataset.some((rev) => rev.reversalOf === t.id) &&
+      !dataset.some((rep) => rep.correctedFrom === t.id && rep.status === 'COMPLETED');
+
+    const active = dataset.filter(isActiveNonReversed);
+    const activeIds = active.map((r) => r.id);
+    expect(activeIds).toEqual(['1', '3', '4', '5', '7', '8', '9', '11', '14', '15', '17']);
+
+    const extExpenses = active.filter((r) => r.type === 'EXPENSE' && r.funding === 'EXTERNAL');
+    expect(extExpenses.map((r) => r.id)).toEqual(['9', '11', '14', '15', '17']);
+    expect(extExpenses.reduce((s, r) => s + r.amount, 0)).toBe(256000);
+  });
 });

@@ -1,10 +1,12 @@
 import { Writable } from 'node:stream';
 import pino from 'pino';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../app.js';
 import { signAccessToken } from '../../../shared/auth.middleware.js';
+import { pool } from '../../../shared/db.js';
 import { LOG_REDACT_OPTIONS } from '../../../shared/logger.js';
+import { reportsRepository } from '../reports.repository.js';
 
 const JWT_SECRET = 'test-jwt-secret-minimum-16-chars';
 
@@ -337,5 +339,33 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
 
     expect(aiRes.status).toBe(503);
     expect(aiRes.body.error.code).toBe('ERR_AI_001');
+  });
+
+  it('excludes superseded originals with COMPLETED replacements across all reportsRepository active queries', async () => {
+    const querySpy = vi.spyOn(pool, 'query').mockImplementation(async (sql) => {
+      if (sql.includes('COUNT(*)::int AS total')) return { rows: [{ total: 0 }] };
+      return { rows: [] };
+    });
+
+    try {
+      await reportsRepository.getDashboardSummary({ role: 'ADMIN_PUSAT' });
+      await reportsRepository.getSalesReport({ role: 'ADMIN_PUSAT', limit: 10, offset: 0 });
+      await reportsRepository.getExpensesReport({ role: 'ADMIN_PUSAT', limit: 10, offset: 0 });
+      await reportsRepository.getHppMarginReport({ outletId: '1' });
+      await reportsRepository.getDailySummary({ role: 'ADMIN_PUSAT', date: '2026-12-16' });
+
+      const activeSqlCalls = querySpy.mock.calls
+        .map((c) => c[0])
+        .filter((sql) => sql.includes("t.status = 'COMPLETED'"));
+
+      expect(activeSqlCalls.length).toBeGreaterThanOrEqual(5);
+      for (const sql of activeSqlCalls) {
+        expect(sql).toContain('WHERE rev.reversal_of_transaction_id = t.id');
+        expect(sql).toContain('WHERE rep.corrected_from_transaction_id = t.id');
+        expect(sql).toContain("AND rep.status = 'COMPLETED'");
+      }
+    } finally {
+      querySpy.mockRestore();
+    }
   });
 });
