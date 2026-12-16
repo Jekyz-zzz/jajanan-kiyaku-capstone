@@ -853,3 +853,139 @@ describe('Transactions, POS & Expenses API (Phase 5.16)', () => {
     expect(adminOutletCancel.body.data.status).toBe('CANCELLED');
   });
 });
+
+describe('Phase 5.29.5.3: Seblak Rp0 & Price Authority Server-Side Validation', () => {
+  const CATALOG = new Map([
+    ['25', { id: '25', name: 'Seblak', itemType: 'MENU', categoryId: '15', hppMethod: 'FIXED', isActive: true, isAvailable: true, priceExact: '0.00' }],
+    ['48', { id: '48', name: 'Ceker', itemType: 'TOPPING', categoryId: '15', hppMethod: 'FIXED', isActive: true, isAvailable: true, priceExact: '2000.00' }],
+    ['68', { id: '68', name: 'Add Kikil Sapi', itemType: 'TAMBAHAN', categoryId: '15', hppMethod: 'FIXED', isActive: true, isAvailable: true, priceExact: '3000.00' }],
+    ['82', { id: '82', name: 'Udang Keju', itemType: 'MENU', categoryId: '72', hppMethod: 'FIXED', isActive: true, isAvailable: true, priceExact: '12000.00' }],
+    ['901', { id: '901', name: 'Topping Nonaktif', itemType: 'TOPPING', categoryId: '15', hppMethod: 'FIXED', isActive: false, isAvailable: true, priceExact: '2000.00' }],
+    ['902', { id: '902', name: 'Topping Tanpa Harga', itemType: 'TOPPING', categoryId: '15', hppMethod: 'FIXED', isActive: true, isAvailable: true, priceExact: null }],
+    ['903', { id: '903', name: 'Topping Rp0', itemType: 'TOPPING', categoryId: '15', hppMethod: 'FIXED', isActive: true, isAvailable: true, priceExact: '0.00' }],
+    ['904', { id: '904', name: 'Topping Outlet Lain', itemType: 'TOPPING', categoryId: '15', hppMethod: 'FIXED', isActive: true, isAvailable: false, priceExact: '2000.00' }],
+    ['26', { id: '26', name: 'Extra Cabe', itemType: 'TAMBAHAN', categoryId: '15', hppMethod: 'FIXED', isActive: true, isAvailable: true, priceExact: null }],
+  ]);
+
+  function makePricingClient() {
+    return {
+      query: async (sql, params) => {
+        if (/FROM public\.sales_channels/.test(sql)) {
+          return { rows: [{ id: '1', code: 'OFFLINE', name: 'Penjualan Offline', isOnline: false, isActive: true }] };
+        }
+        if (/FROM public\.products p/.test(sql)) {
+          const ids = params[2] || [];
+          return { rows: ids.map((id) => CATALOG.get(String(id))).filter(Boolean) };
+        }
+        return { rows: [] };
+      },
+    };
+  }
+
+  it('rejects Seblak Rp0 without topping', async () => {
+    await expect(
+      transactionsRepository.resolveSalePricing(makePricingClient(), {
+        outletId: '1',
+        salesChannelId: '1',
+        items: [{ productId: '25', quantity: '1.000', customComponentIds: [] }],
+      })
+    ).rejects.toThrow(ValidationError);
+  });
+
+  it('accepts Seblak Rp0 with valid active TOPPING and computes DB subtotal', async () => {
+    const res = await transactionsRepository.resolveSalePricing(makePricingClient(), {
+      outletId: '1',
+      salesChannelId: '1',
+      items: [
+        { productId: '25', quantity: '1.000', customComponentIds: [] },
+        { productId: '48', quantity: '1.000', customComponentIds: [] },
+      ],
+    });
+    expect(res.itemsSubtotalCents).toBe(200000n);
+    expect(res.resolvedItems[0].unitPriceExact).toBe('0.00');
+    expect(res.resolvedItems[1].unitPriceExact).toBe('2000.00');
+  });
+
+  it('rejects Seblak Rp0 paired with TAMBAHAN, another MENU, inactive/unpriced/Rp0/other-outlet TOPPING', async () => {
+    for (const badId of ['68', '82', '901', '902', '903', '904', '26']) {
+      await expect(
+        transactionsRepository.resolveSalePricing(makePricingClient(), {
+          outletId: '1',
+          salesChannelId: '1',
+          items: [
+            { productId: '25', quantity: '1.000', customComponentIds: [] },
+            { productId: badId, quantity: '1.000', customComponentIds: [] },
+          ],
+        })
+      ).rejects.toThrow(ValidationError);
+    }
+  });
+
+  it('enforces aggregate quantity: rejects insufficient topping qty and accepts sufficient qty', async () => {
+    // 2 Seblak with only 1 Ceker -> rejected
+    await expect(
+      transactionsRepository.resolveSalePricing(makePricingClient(), {
+        outletId: '1',
+        salesChannelId: '1',
+        items: [
+          { productId: '25', quantity: '2.000', customComponentIds: [] },
+          { productId: '48', quantity: '1.000', customComponentIds: [] },
+        ],
+      })
+    ).rejects.toThrow(ValidationError);
+
+    // 2 Seblak with 2 Ceker -> accepted (4000.00)
+    const twoQty = await transactionsRepository.resolveSalePricing(makePricingClient(), {
+      outletId: '1',
+      salesChannelId: '1',
+      items: [
+        { productId: '25', quantity: '2.000', customComponentIds: [] },
+        { productId: '48', quantity: '2.000', customComponentIds: [] },
+      ],
+    });
+    expect(twoQty.itemsSubtotalCents).toBe(400000n);
+
+    // Multiple Seblak rows (1 + 1) with aggregate topping qty 2 -> accepted
+    const multiRow = await transactionsRepository.resolveSalePricing(makePricingClient(), {
+      outletId: '1',
+      salesChannelId: '1',
+      items: [
+        { productId: '25', quantity: '1.000', customComponentIds: [] },
+        { productId: '25', quantity: '1.000', customComponentIds: [] },
+        { productId: '48', quantity: '2.000', customComponentIds: [] },
+      ],
+    });
+    expect(multiRow.itemsSubtotalCents).toBe(400000n);
+  });
+
+  it('rejects client-supplied unitPrice/subtotal manipulation via strict CreateSaleSchema and preserves regular & standalone TOPPING SALE', async () => {
+    const repo = createInMemoryTransactionsRepo();
+    const app = createApp({
+      authDeps: { jwtSecret: TEST_SECRET },
+      transactionsDeps: { repo, accessOpts: makeAccessOpts() },
+    });
+
+    const tampered = await request(app)
+      .post('/api/v1/transactions')
+      .set('Authorization', `Bearer ${makeToken('KASIR', '10', ['1'])}`)
+      .send({
+        outletId: '1',
+        cashSessionId: '50',
+        salesChannelId: '1',
+        items: [{ productId: '101', quantity: 1, unitPrice: 0, subtotal: 0 }],
+      });
+    expect(tampered.status).toBe(400);
+    expect(tampered.body.error.code).toBe('ERR_VAL_001');
+
+    // Regular MENU and standalone TOPPING still pass resolveSalePricing
+    const regular = await transactionsRepository.resolveSalePricing(makePricingClient(), {
+      outletId: '1',
+      salesChannelId: '1',
+      items: [
+        { productId: '82', quantity: '1.000', customComponentIds: [] },
+        { productId: '48', quantity: '1.000', customComponentIds: [] },
+      ],
+    });
+    expect(regular.itemsSubtotalCents).toBe(1400000n);
+  });
+});
