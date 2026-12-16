@@ -1,4 +1,5 @@
 import {
+  analyticsSessionApi,
   authApi,
   AuthUser,
   getStoredToken,
@@ -18,11 +19,24 @@ export interface AuthSessionState {
   sessionExpiredMessage: string | null;
 }
 
-class AuthStore {
+export class AuthStore {
   private state: AuthSessionState;
   private listeners: Set<() => void> = new Set();
+  private logoutInFlight: Promise<AuthSessionState> | null = null;
+  private revokeAnalyticsSessionFn: () => Promise<unknown>;
 
-  constructor() {
+  constructor(options: { skipInit?: boolean; revokeAnalyticsSession?: () => Promise<unknown> } = {}) {
+    this.revokeAnalyticsSessionFn = options.revokeAnalyticsSession ?? (() => analyticsSessionApi.revokeSession());
+    if (options.skipInit) {
+      this.state = {
+        isLoggedIn: false,
+        user: null,
+        token: null,
+        isHydrating: false,
+        sessionExpiredMessage: null,
+      };
+      return;
+    }
     this.state = this.load();
     registerUnauthorizedHandler(() => {
       this.handleSessionExpired();
@@ -144,18 +158,46 @@ class AuthStore {
     return this.getState();
   }
 
-  public logout(): AuthSessionState {
-    setStoredToken(null);
-    this.clearUserCache();
-    this.state = {
-      isLoggedIn: false,
-      user: null,
-      token: null,
-      isHydrating: false,
-      sessionExpiredMessage: null,
-    };
-    this.notify();
-    return this.getState();
+  public setAuthenticatedSessionForTest(state: AuthSessionState): void {
+    this.state = state;
+  }
+
+  public async logout(): Promise<AuthSessionState> {
+    if (this.logoutInFlight) {
+      return this.logoutInFlight;
+    }
+
+    if (!this.state.isLoggedIn && !this.state.token) {
+      return this.getState();
+    }
+
+    const shouldRevokeAnalytics =
+      this.state.user?.role === 'ADMIN_PUSAT' && Boolean(this.state.token);
+
+    this.logoutInFlight = (async () => {
+      try {
+        if (shouldRevokeAnalytics) {
+          await this.revokeAnalyticsSessionFn();
+        }
+      } catch {
+        // Local logout must still complete even if network/revoke fails
+      } finally {
+        setStoredToken(null);
+        this.clearUserCache();
+        this.state = {
+          isLoggedIn: false,
+          user: null,
+          token: null,
+          isHydrating: false,
+          sessionExpiredMessage: null,
+        };
+        this.logoutInFlight = null;
+        this.notify();
+      }
+      return this.getState();
+    })();
+
+    return this.logoutInFlight;
   }
 
   public subscribe(listener: () => void): () => void {
