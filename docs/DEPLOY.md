@@ -98,12 +98,21 @@ Lalu buka FE, login, dan pastikan tab Network tidak menampilkan error CORS.
 | `JWT_EXPIRES_IN` | Render | tidak | Default `1d` |
 | `CORS_ORIGINS` | Render | ya | Origin FE persis, dipisah koma |
 | `GEMINI_API_KEY` | Render | tidak | Asisten AI; tanpa ini fitur AI tidak aktif |
-| `ORDER_READER_URL`, `ORDER_READER_API_KEY` | Render | setelah merge `fitur/tempel-pesanan` | Layanan pembaca pesanan; belum dibaca kode di branch ini |
+| `ORDER_READER_URL`, `ORDER_READER_API_KEY` | Render (`kiyaku-api`) | opsional | Layanan pembaca pesanan WhatsApp |
+| `ANALYTICS_GATEWAY_ENABLED` | Render (`kiyaku-api`) | ya (`true`/`false`) | Aktifkan gateway `/analytics` (set `false` jika sidecar Streamlit belum diprovision) |
+| `ANALYTICS_INTERNAL_URL` | Render (`kiyaku-api`) | ya jika gateway aktif | URL internal privat `kiyaku-analytics` (`http://<private-host>:<port>`) |
+| `ANALYTICS_SESSION_TTL_SECONDS` | Render (`kiyaku-api`) | tidak | Default `900` (60–3600 detik) |
+| `ANALYTICS_COOKIE_SAMESITE` | Render (`kiyaku-api`) | ya | `lax` (same-origin) atau `none` (HTTPS cross-site) |
+| `ANALYTICS_SESSION_SECRET`, `ANALYTICS_SERVICE_SECRET` | Render (`kiyaku-api`) | ya di Production | Min. 16 karakter acak; `ANALYTICS_SERVICE_SECRET` harus sama dengan `kiyaku-analytics` |
+| `ANALYTICS_MODE`, `ANALYTICS_DATA_SOURCE` | Render (`kiyaku-analytics`) | ya | Production wajib `production` & `api` (Preview memakai `preview` & `preview_dataset` tanpa DB/secret) |
+| `KIYAKU_BACKEND_INTERNAL_URL` | Render (`kiyaku-analytics`) | ya | URL internal `kiyaku-api` (`http://<private-host>:<port>`); jangan isi `DATABASE_URL` |
 | `LOG_LEVEL` | Render | tidak | Default pino |
 | `MIGRATION_DATABASE_URL` | lokal / CI | untuk migrasi | Role owner; hanya untuk `db:migrate` dan `seed:master`, jangan di Render |
 | `DB_SSL_CA_PATH` | lokal | alternatif | Path file CA (alternatif `DB_SSL_CA_PEM`) |
 | `VITE_API_BASE_URL` | Vercel | ya | URL API lengkap, berakhiran `/api/v1`, dibaca saat build |
-| `VITE_ANALYTICS_DASHBOARD_URL` | Vercel | tidak | URL Streamlit untuk `/analitik` |
+| `VITE_ANALYTICS_GATEWAY_URL`, `VITE_ANALYTICS_DASHBOARD_URL` | Vercel | tidak | Default `/analytics/` (same-origin gateway); jangan arahkan ke URL publik Streamlit |
+
+> **Catatan Arsitektur Private Streamlit Sidecar (`type: pserv`):** Service `kiyaku-analytics` berjalan privat tanpa URL publik dan hanya dapat diakses melalui gateway `/analytics` milik `kiyaku-api` (`ADMIN_PUSAT` only + HMAC nonce + WebSocket). Render `type: pserv` memerlukan plan `starter` ke atas. Untuk lingkungan **Preview/Development**, jalankan Streamlit terpisah dengan `ANALYTICS_MODE=preview` dan `ANALYTICS_DATA_SOURCE=preview_dataset` tanpa `DATABASE_URL` maupun `ANALYTICS_SERVICE_SECRET`.
 
 ## Troubleshooting singkat
 
