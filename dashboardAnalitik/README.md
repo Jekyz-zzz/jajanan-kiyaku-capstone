@@ -1,23 +1,30 @@
-# Dashboard Analitik Kiyaku (Streamlit)
+# Dashboard Analitik Kiyaku (Streamlit — Private Gateway Mode)
 
-Modul visualisasi dan analitik keuangan Jajanan Kiyaku berbasis **Python + Streamlit** (`app.py`), yang membaca data historis dari tabel `public.analytics_financial_entries` melalui `db.py` (dengan opsi unggah manual CSV/XLSX pada sidebar).
+Modul visualisasi dan analitik keuangan Jajanan Kiyaku berbasis **Python + Streamlit** (`app.py`) yang berjalan pada host/port privat di belakang **Backend Authentication Gateway** (`/analytics`).
 
-> Untuk panduan setup database PostgreSQL, migrasi `003_analytics_historical_tables.sql`, dan impor CSV, lihat [README.md](../README.md) dan [database/README.md](../database/README.md).
+## Arsitektur & Keamanan
 
-## Integrasi dengan Frontend React (`/analitik`)
+- **Akses Terbatas (`ADMIN_PUSAT` only):** Dashboard hanya dapat diakses oleh user `ADMIN_PUSAT` melalui halaman `/analitik` pada frontend React dan Backend Authentication Gateway (`/analytics/*`). Port Streamlit tidak boleh diekspos ke publik.
+- **Sumber Data Tunggal (Dedicated Analytics API):** Seluruh data diambil secara *read-only* melalui `api_client.py` ke:
+  - `GET /api/v1/analytics/overview`
+  - `GET /api/v1/analytics/daily-series`
+  - `GET /api/v1/analytics/products`
+- **Zero Direct PostgreSQL Access:** `db.py` menonaktifkan koneksi PostgreSQL langsung (`DatabaseAccessDisabledError`). Streamlit tidak menggunakan `DATABASE_URL` dan tidak mengakses tabel `analytics_financial_entries` secara langsung.
+- **Autentikasi Internal:** Setiap request dari Streamlit ke Dedicated Analytics API ditandatangani dengan `X-Analytics-Service-Signature` + one-time nonce (`X-Analytics-Service-Nonce`) + `X-Analytics-Gateway-Assertion`.
+- **Production Read-Only Policy:** Tidak ada fallback ke dataset dummy, tidak ada upload CSV/XLSX, dan tidak ada retraining model dari UI.
+- **Status Forecasting:** Modul forecasting (`forecast_kiyaku.py` / `Model_Prediksi_Kiyaku.ipynb`) saat ini **dinonaktifkan** dan tidak memanggil `joblib.load()` hingga verifikasi provenance artifact, SHA-256 resmi, dan kompatibilitas dependency dari tim Data Science selesai (Phase 5.29.7.2).
 
-Halaman `/analitik` pada frontend React menampilkan dashboard ini melalui `<iframe>` menggunakan variabel environment `VITE_ANALYTICS_DASHBOARD_URL` pada `frontend/.env`:
+## Environment Variables (Dual Data Source — Fail-Closed)
 
-- **Pengembangan Lokal:**
-  ```env
-  VITE_ANALYTICS_DASHBOARD_URL=http://localhost:8501
-  ```
-- **Streamlit Community Cloud:**
-  Gunakan URL aplikasi `.streamlit.app` dengan parameter `?embed=true` agar embed iframe berjalan normal tanpa redirect loop `share.streamlit.app` / `share.streamlit.io`:
-  ```env
-  VITE_ANALYTICS_DASHBOARD_URL=https://<nama-app>.streamlit.app/?embed=true
-  ```
+- `ANALYTICS_MODE`: `production` (default, fail-closed), `development`, atau `preview`
+- `ANALYTICS_DATA_SOURCE`: `api` (default, wajib untuk Production) atau `preview_dataset` (khusus Preview/Development menggunakan `dataset_dummy_kiyaku.csv` tanpa PII & tanpa koneksi DB/API)
+- `KIYAKU_BACKEND_INTERNAL_URL`: URL internal Express Backend untuk mode `api` (default `http://127.0.0.1:5700`)
+- `ANALYTICS_SERVICE_SECRET`: Secret HMAC service-to-service untuk mode `api` (minimal 16 karakter pada `ANALYTICS_MODE=production`)
 
-### Catatan Penting
-- **Restart Vite:** Setiap kali mengubah `frontend/.env`, hentikan dan jalankan ulang server Vite (`npm run dev`) agar nilai environment terbaru terbaca oleh aplikasi React.
-- **Keamanan `.env`:** File `.env` lokal (`frontend/.env` maupun `dashboardAnalitik/.env`) **tidak boleh** di-commit ke Git karena dapat berisi connection string, password, atau konfigurasi sensitif lainnya. Gunakan `.env.example` sebagai template bersama.
+> **Aturan Fail-Closed:** `ANALYTICS_MODE=production` menolak `preview_dataset`, dan `preview_dataset` menolak keberadaan `DATABASE_URL`, `TEST_DATABASE_URL`, `ANALYTICS_SERVICE_SECRET`, maupun `KIYAKU_BACKEND_INTERNAL_URL`. Tidak ada fallback otomatis antara API dan dataset preview.
+
+## Menjalankan Secara Lokal (Di Belakang Gateway)
+
+```bash
+streamlit run dashboardAnalitik/app.py --server.address 127.0.0.1 --server.port 8501 --server.baseUrlPath analytics --server.headless true
+```
