@@ -86,6 +86,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // ==========================================================================
   const { categories, addCategory } = useProductCategories();
   const [name, setName] = useState('');
+  const [variant, setVariant] = useState('');
   const [category, setCategory] = useState<ProductCategory>('Makanan');
   const [productKind, setProductKind] = useState<ProductKind>('fixed');
   const [salesUnit, setSalesUnit] = useState('porsi');
@@ -242,6 +243,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             ? productToEdit.yieldQuantity
             : 1;
         setName(productToEdit.name);
+        setVariant(productToEdit.variant ?? '');
         setCategory((productToEdit.category as ProductCategory) || 'Makanan');
         setProductKind(productToEdit.productKind || 'fixed');
         setSalesUnit(productToEdit.salesUnit || 'porsi');
@@ -358,6 +360,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       } else {
         // Fresh blank product
         setName('');
+        setVariant('');
         setCategory('Makanan');
         setProductKind('fixed');
         setSalesUnit('porsi');
@@ -788,9 +791,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         };
       });
 
+      const trimmedVariant = variant.trim();
       const finalProduct: ProductItem = {
         id: productToEdit?.id || `prod-${Date.now()}`,
         name: name.trim(),
+        itemType: productToEdit?.itemType ?? initialDraft?.itemType ?? 'MENU',
+        variant: trimmedVariant.length > 0 ? trimmedVariant : null,
         category,
         status,
         productKind,
@@ -992,6 +998,21 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       {validationErrors.name}
                     </p>
                   )}
+                </div>
+
+                {/* Varian Produk */}
+                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Varian <span className="font-normal text-slate-400">(opsional, maks 150 karakter)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={150}
+                    value={variant}
+                    onChange={(e) => setVariant(e.target.value)}
+                    placeholder="Contoh: Original, Jumbo, 12rb"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] transition-all"
+                  />
                 </div>
 
                 {/* Kategori & Jenis Produk */}

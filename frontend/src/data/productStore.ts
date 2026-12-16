@@ -1,5 +1,5 @@
-import { productsApi } from '../services/api';
-import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping, ProductKind } from './productHppData';
+import { productsApi, ProductApiRecord, normalizeProductItemType, normalizeProductVariant } from '../services/api';
+import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping, ProductKind, ProductItemType } from './productHppData';
 import { calculateIngredientUsageCost, normalizeUnit } from '../utils/unitConverter';
 import { transactionStore } from './transactionStore';
 
@@ -189,6 +189,58 @@ export function calculateBatchHppSummary(
 
 const STORAGE_KEY_PRODUCTS = 'kiyaku_products_v2';
 
+export function normalizeProductItem(product: ProductItem): ProductItem {
+  return {
+    ...product,
+    itemType: normalizeProductItemType(product.itemType),
+    variant: normalizeProductVariant(product.variant),
+  };
+}
+
+/**
+ * Find a product by name with optional variant disambiguation.
+ * - When `variant` is provided (string or null), matches that exact variant.
+ * - When `variant` is omitted (`undefined`), returns the match only if unambiguous
+ *   (never arbitrarily picks one among multiple variants sharing the same name).
+ */
+export function findProductByName(
+  products: ProductItem[],
+  name: string,
+  variant?: string | null
+): ProductItem | undefined {
+  const normalizedName = name.trim().toLowerCase();
+  if (!normalizedName) return undefined;
+
+  const nameMatches = products.filter(
+    (p) => p.name.trim().toLowerCase() === normalizedName
+  );
+  if (nameMatches.length === 0) return undefined;
+
+  if (variant !== undefined) {
+    const targetVariant = normalizeProductVariant(variant);
+    if (targetVariant === null) {
+      return nameMatches.find((p) => normalizeProductVariant(p.variant) === null);
+    }
+    const targetLower = targetVariant.toLowerCase();
+    return nameMatches.find(
+      (p) => (normalizeProductVariant(p.variant) ?? '').toLowerCase() === targetLower
+    );
+  }
+
+  if (nameMatches.length === 1) {
+    return nameMatches[0];
+  }
+
+  const distinctVariants = new Set(
+    nameMatches.map((p) => (normalizeProductVariant(p.variant) ?? '').toLowerCase())
+  );
+  if (distinctVariants.size > 1) {
+    return undefined;
+  }
+
+  return nameMatches[0];
+}
+
 class ProductStore {
   private products: ProductItem[] = [];
   private listeners: Set<() => void> = new Set();
@@ -226,6 +278,10 @@ class ProductStore {
     return this.products.find((p) => p.id === id);
   }
 
+  public findProductByName(name: string, variant?: string | null): ProductItem | undefined {
+    return findProductByName(this.products, name, variant);
+  }
+
   public getProductUsageInfo(id: string): ProductUsageInfo {
     const product = this.getProductById(id);
     const productNameLower = product?.name?.trim().toLowerCase() || '';
@@ -257,11 +313,11 @@ class ProductStore {
 
   public addProduct(productData: Omit<ProductItem, 'id'>): ProductItem {
     const newId = `prod-${Date.now()}`;
-    const newProduct: ProductItem = {
+    const newProduct: ProductItem = normalizeProductItem({
       ...productData,
       isActive: productData.isActive !== false,
       id: newId,
-    };
+    });
 
     this.products.unshift(newProduct);
     this.persist();
@@ -272,10 +328,10 @@ class ProductStore {
     const idx = this.products.findIndex((p) => p.id === id);
     if (idx === -1) return false;
 
-    this.products[idx] = {
+    this.products[idx] = normalizeProductItem({
       ...this.products[idx],
       ...updates,
-    };
+    });
 
     this.persist();
     return true;
@@ -557,7 +613,7 @@ class ProductStore {
    * Reset to initial products (used during data reset)
    */
   public resetToInitial() {
-    this.products = INITIAL_PRODUCTS;
+    this.products = INITIAL_PRODUCTS.map(normalizeProductItem);
     this.persist();
   }
 
@@ -568,7 +624,7 @@ class ProductStore {
     }
 
     const mapped = await Promise.all(
-      res.items.map(async (p: any): Promise<ProductItem> => {
+      res.items.map(async (p: ProductApiRecord): Promise<ProductItem> => {
         let offlinePrice = 0;
         let onlinePrice = 0;
         try {
@@ -655,13 +711,15 @@ class ProductStore {
         const grossMargin =
           offlinePrice > 0 ? Math.round(((offlinePrice - hpp) / offlinePrice) * 1000) / 10 : 0;
 
-        return {
+        return normalizeProductItem({
           id: String(p.id),
           name: p.name,
           category: p.categoryName || 'Makanan',
           status: p.isActive ? 'Tersedia' : 'Stok Kritis',
           isActive: Boolean(p.isActive),
           productKind: (p.hppMethod === 'CUSTOM' ? 'topping' : 'fixed') as ProductKind,
+          itemType: p.itemType as ProductItemType,
+          variant: p.variant,
           salesUnit: p.unit || 'pcs',
           sellingPriceOffline: offlinePrice,
           sellingPriceOnline: onlinePrice || offlinePrice,
@@ -679,7 +737,7 @@ class ProductStore {
           totalBatchCost: Math.round(hpp * yieldQuantity),
           recipe: recipeItems,
           toppings,
-        };
+        });
       })
     );
 
@@ -712,6 +770,8 @@ class ProductStore {
       categoryName: productData.category?.trim() || 'Makanan',
       unit: productData.salesUnit || 'pcs',
       hppMethod,
+      itemType: normalizeProductItemType(productData.itemType),
+      variant: normalizeProductVariant(productData.variant),
       isActive: productData.isActive ?? true,
       prices: this.buildPricesPayload(productData),
     });
@@ -758,12 +818,27 @@ class ProductStore {
   }
 
   public async updateProductAsync(id: string, updates: Partial<ProductItem>): Promise<ProductItem | null> {
-    const payload: Record<string, any> = {};
+    const payload: {
+      name?: string;
+      categoryName?: string;
+      unit?: string;
+      hppMethod?: 'FIXED' | 'CUSTOM';
+      itemType?: ProductItemType;
+      variant?: string | null;
+      isActive?: boolean;
+      prices?: Array<{ salesChannelCode: string; price: string }>;
+    } = {};
     if (updates.name !== undefined) payload.name = updates.name.trim();
     if (updates.category !== undefined) payload.categoryName = updates.category.trim() || 'Makanan';
     if (updates.salesUnit !== undefined) payload.unit = updates.salesUnit;
     if (updates.productKind !== undefined) {
       payload.hppMethod = updates.productKind === 'topping' ? 'CUSTOM' : 'FIXED';
+    }
+    if (updates.itemType !== undefined) {
+      payload.itemType = normalizeProductItemType(updates.itemType);
+    }
+    if (updates.variant !== undefined) {
+      payload.variant = normalizeProductVariant(updates.variant);
     }
     if (updates.isActive !== undefined) payload.isActive = updates.isActive;
     const prices = this.buildPricesPayload(updates);

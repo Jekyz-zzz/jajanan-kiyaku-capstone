@@ -65,6 +65,8 @@ export const productsRepository = {
          p.name,
          p.unit,
          p.hpp_method AS "hppMethod",
+         p.item_type AS "itemType",
+         p.variant AS variant,
          p.is_active AS "isActive"
        FROM public.products p
        LEFT JOIN public.categories c ON c.id = p.category_id
@@ -111,6 +113,8 @@ export const productsRepository = {
          p.name,
          p.unit,
          p.hpp_method AS "hppMethod",
+         p.item_type AS "itemType",
+         p.variant AS variant,
          p.is_active AS "isActive"
        FROM public.products p
        LEFT JOIN public.categories c ON c.id = p.category_id
@@ -147,22 +151,45 @@ export const productsRepository = {
     return rows;
   },
 
-  async findProductByName(name, excludeId = null) {
+  async findProductByName(name, excludeId = null, variant = undefined) {
     const params = [name.trim()];
-    let excludeClause = '';
+    const conditions = ['LOWER(TRIM(name)) = LOWER(TRIM($1))'];
+
     if (excludeId) {
       params.push(String(excludeId));
-      excludeClause = `AND id <> $${params.length}::bigint`;
+      conditions.push(`id <> $${params.length}::bigint`);
     }
+
+    if (variant !== undefined) {
+      if (variant === null) {
+        conditions.push('variant IS NULL');
+      } else {
+        params.push(String(variant).trim());
+        conditions.push(`LOWER(TRIM(COALESCE(variant, ''))) = LOWER(TRIM($${params.length}))`);
+      }
+
+      const { rows } = await query(
+        `SELECT id::text AS id, name, variant, item_type AS "itemType"
+         FROM public.products
+         WHERE ${conditions.join(' AND ')}
+         LIMIT 1`,
+        params
+      );
+      return rows[0] ?? null;
+    }
+
     const { rows } = await query(
-      `SELECT id::text AS id, name
+      `SELECT id::text AS id, name, variant, item_type AS "itemType"
        FROM public.products
-       WHERE LOWER(TRIM(name)) = LOWER(TRIM($1))
-         ${excludeClause}
-       LIMIT 1`,
+       WHERE ${conditions.join(' AND ')}
+       LIMIT 2`,
       params
     );
-    return rows[0] ?? null;
+
+    if (rows.length !== 1) {
+      return null;
+    }
+    return rows[0];
   },
 
   async resolveCategoryId(client, { categoryId, categoryName }) {
@@ -214,7 +241,19 @@ export const productsRepository = {
     }
   },
 
-  async createProduct({ sku, name, categoryId, categoryName, unit, hppMethod, isActive = true, prices = [], outletIds }) {
+  async createProduct({
+    sku,
+    name,
+    categoryId,
+    categoryName,
+    unit,
+    hppMethod,
+    itemType = 'MENU',
+    variant = null,
+    isActive = true,
+    prices = [],
+    outletIds,
+  }) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -231,10 +270,10 @@ export const productsRepository = {
       }
 
       const { rows } = await client.query(
-        `INSERT INTO public.products (category_id, sku, name, unit, hpp_method, is_active)
-         VALUES ($1::bigint, $2, $3, $4, $5, $6)
+        `INSERT INTO public.products (category_id, sku, name, unit, hpp_method, item_type, variant, is_active)
+         VALUES ($1::bigint, $2, $3, $4, $5, $6, $7, $8)
          RETURNING id::text AS id`,
-        [resolvedCategoryId, sku, name, unit, hppMethod, Boolean(isActive)]
+        [resolvedCategoryId, sku, name, unit, hppMethod, itemType, variant ?? null, Boolean(isActive)]
       );
       const productId = rows[0].id;
 
@@ -310,6 +349,14 @@ export const productsRepository = {
       if (fields.hppMethod !== undefined) {
         params.push(fields.hppMethod);
         sets.push(`hpp_method = $${params.length}`);
+      }
+      if (fields.itemType !== undefined) {
+        params.push(fields.itemType);
+        sets.push(`item_type = $${params.length}`);
+      }
+      if (fields.variant !== undefined) {
+        params.push(fields.variant);
+        sets.push(`variant = $${params.length}`);
       }
       if (fields.isActive !== undefined) {
         params.push(Boolean(fields.isActive));
