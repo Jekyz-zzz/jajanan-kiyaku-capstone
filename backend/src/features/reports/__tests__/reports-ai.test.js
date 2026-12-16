@@ -257,7 +257,7 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     expect(aiRes.body.data.answer).toContain('200.000');
     expect(aiRes.body.data.contextSummary.netProfit).toBe(200000);
     expect(capturedUrl).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
     );
     expect(capturedUrl).not.toContain('key=');
     expect(capturedUrl).not.toContain('mock-gemini-key');
@@ -307,7 +307,7 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     testLogger.info({ 'x-goog-api-key': sentinel }, 'case-b');
     testLogger.info({ req: { headers: { 'x-goog-api-key': sentinel } } }, 'case-c');
     testLogger.info({ headers: { 'x-goog-api-key': sentinel } }, 'case-d');
-    testLogger.info({ method: 'POST', model: 'gemini-2.5-flash' }, 'case-e');
+    testLogger.info({ method: 'POST', model: 'gemini-3.5-flash-lite' }, 'case-e');
 
     const rawOutput = lines.join('');
     expect(rawOutput).not.toContain(sentinel);
@@ -318,7 +318,7 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     expect(parsed[2].req.headers['x-goog-api-key']).toBe('[REDACTED]');
     expect(parsed[3].headers['x-goog-api-key']).toBe('[REDACTED]');
     expect(parsed[4].method).toBe('POST');
-    expect(parsed[4].model).toBe('gemini-2.5-flash');
+    expect(parsed[4].model).toBe('gemini-3.5-flash-lite');
   });
 
   it('returns 503 ERR_AI_001 when GEMINI_API_KEY is not configured instead of dummy data', async () => {

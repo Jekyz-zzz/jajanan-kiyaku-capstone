@@ -602,7 +602,7 @@ export const reportsApi = {
 
 export const aiApi = {
   async ask(payload: { question: string; date?: string; outletId?: string }) {
-    const res = await apiClient.post('/ai/ask', payload);
+    const res = await apiClient.post('/ai/ask', payload, { timeout: 25000 });
     return unwrap<{ answer: string; contextSummary: any }>(res);
   },
 };
