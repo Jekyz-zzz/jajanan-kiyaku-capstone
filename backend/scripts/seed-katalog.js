@@ -8,6 +8,7 @@
  *
  * Usage (from backend/):
  *   npm run seed:katalog                 # dry-run: show the differences only
+ *   npm run seed:katalog -- --dry-run    # explicit dry-run: show the differences only
  *   npm run seed:katalog -- --apply      # insert the BARU rows in one transaction
  *   npm run seed:katalog -- --file <path.csv>
  *   npm run seed:katalog -- --apply --outlet <id>
@@ -15,22 +16,58 @@
  *       Insert-only: existing links are never changed. Without --outlet nothing is linked.
  *
  * Prereq: migration 011_menu_item_type_variant.sql applied.
+ * Target: TEST_DATABASE_URL only (strict Supabase testing allowlist, no DATABASE_URL fallback).
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { pool } from '../src/shared/db.js';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import pg from 'pg';
+import {
+  assertAllowedMigrationTarget,
+  buildClientConfig,
+  describeTarget,
+} from './lib/db-connection.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CSV = path.resolve(__dirname, '../../database/seeds/katalog_kiyaku.csv');
 const VALID_JENIS = new Set(['MENU', 'TOPPING', 'TAMBAHAN']);
 const REQUIRED_COLUMNS = ['id', 'nama', 'jenis', 'kelompok', 'harga', 'satuan', 'varian', 'catatan'];
 
+/**
+ * Resolve seed target connection string from TEST_DATABASE_URL only.
+ * Never falls back to DATABASE_URL or MIGRATION_DATABASE_URL.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function resolveSeedConnectionString(env = process.env) {
+  return env.TEST_DATABASE_URL?.trim() || null;
+}
+
+/**
+ * Fail-closed target validation before creating any DB pool or socket.
+ * Reuses strict Supabase hostname & testing project ref allowlist.
+ * @param {string} connectionString
+ */
+export function assertAllowedSeedTarget(connectionString) {
+  if (!connectionString || typeof connectionString !== 'string') {
+    throw new Error('TEST_DATABASE_URL is required (fallback to DATABASE_URL is disabled for safety).');
+  }
+  return assertAllowedMigrationTarget(connectionString);
+}
+
 export function parseArgs(argv) {
-  const args = { apply: false, file: DEFAULT_CSV, outletId: null };
+  const args = { apply: false, dryRun: true, file: DEFAULT_CSV, outletId: null };
+  let sawApply = false;
+  let sawDryRun = false;
+
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--apply') {
+      sawApply = true;
       args.apply = true;
+      args.dryRun = false;
+    } else if (argv[i] === '--dry-run') {
+      sawDryRun = true;
+      args.apply = false;
+      args.dryRun = true;
     } else if (argv[i] === '--file') {
       if (!argv[i + 1]) throw new Error('--file requires a path');
       args.file = path.resolve(argv[++i]);
@@ -41,6 +78,10 @@ export function parseArgs(argv) {
     } else {
       throw new Error(`Unknown argument: ${argv[i]}`);
     }
+  }
+
+  if (sawApply && sawDryRun) {
+    throw new Error('--dry-run and --apply cannot be combined');
   }
   return args;
 }
@@ -195,10 +236,10 @@ export function classify(csvRows, existing) {
   return { result, onlyInDb };
 }
 
-function printReport({ result, onlyInDb }, apply) {
+function printReport({ result, onlyInDb }, apply, log = console.log) {
   const fmt = (r) =>
     `${r.row.sku.padEnd(4)} ${r.row.jenis.padEnd(8)} ${r.row.nama}${r.row.varian ? ` [${r.row.varian}]` : ''}` +
-    ` (${r.row.kelompok}, ${r.row.harga ?? 'harga kosong'})`;
+    ` (${r.row.kelompok}, ${r.row.harga === null ? 'harga kosong - perlu konfirmasi kasir' : r.row.harga})`;
   const groups = [
     ['BARU', apply ? 'akan ditambahkan' : 'akan ditambahkan dengan --apply'],
     ['SAMA_BEDA', 'sudah ada, BEDA dengan CSV (tidak diubah)'],
@@ -207,21 +248,31 @@ function printReport({ result, onlyInDb }, apply) {
   ];
   for (const [status, label] of groups) {
     const rows = result.filter((r) => r.status === status);
-    console.log(`\n== ${status}: ${rows.length} — ${label}`);
+    log(`\n== ${status}: ${rows.length} — ${label}`);
     for (const r of rows) {
-      console.log(`  ${fmt(r)}${r.productId ? ` -> product #${r.productId}` : ''}`);
-      for (const d of r.diffs) console.log(`      - ${d}`);
+      log(`  ${fmt(r)}${r.productId ? ` -> product #${r.productId}` : ''}`);
+      for (const d of r.diffs) log(`      - ${d}`);
     }
   }
-  console.log(`\n== HANYA_DI_DB: ${onlyInDb.length} — produk DB yang tidak ada di CSV (tidak diubah)`);
+  const baruWithPrice = result.filter((r) => r.status === 'BARU' && r.row.harga !== null);
+  const baruNeedsPrice = result.filter((r) => r.status === 'BARU' && r.row.harga === null);
+  log(`\n== RINGKASAN_HARGA_BARU: ${baruWithPrice.length} siap dengan harga OFFLINE, ${baruNeedsPrice.length} tanpa harga (perlu konfirmasi)`);
+  for (const r of baruNeedsPrice) {
+    log(`  ! ${r.row.sku} ${r.row.jenis} ${r.row.nama} — harga kosong (tidak masuk product_prices OFFLINE)`);
+  }
+  log(`\n== HANYA_DI_DB: ${onlyInDb.length} — produk DB yang tidak ada di CSV (tidak diubah)`);
   for (const p of onlyInDb) {
-    console.log(`  #${p.id} ${p.sku} ${p.itemType} ${p.name}${p.variant ? ` [${p.variant}]` : ''}`);
+    log(`  #${p.id} ${p.sku} ${p.itemType} ${p.name}${p.variant ? ` [${p.variant}]` : ''}`);
   }
 }
 
-async function assertOutletExists(client, outletId) {
-  const { rows } = await client.query(`SELECT name FROM public.outlets WHERE id = $1::bigint`, [outletId]);
+export async function assertOutletExists(client, outletId) {
+  const { rows } = await client.query(
+    `SELECT name, is_active AS "isActive" FROM public.outlets WHERE id = $1::bigint`,
+    [outletId]
+  );
   if (rows.length === 0) throw new Error(`Outlet #${outletId} not found`);
+  if (rows[0].isActive !== true) throw new Error(`Outlet #${outletId} is inactive`);
   return rows[0].name;
 }
 
@@ -265,50 +316,69 @@ export async function applyInserts(client, rows, outletId = null) {
   }
 }
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  const csvRows = readCatalog(args.file);
-  console.log(`CSV: ${args.file} (${csvRows.length} baris) — mode: ${args.apply ? 'APPLY' : 'DRY-RUN'}`);
+export async function main(
+  argv = process.argv.slice(2),
+  env = process.env,
+  deps = {}
+) {
+  const log = deps.log ?? console.log;
+  const args = parseArgs(argv);
+  const connectionString = resolveSeedConnectionString(env);
+  if (!connectionString) {
+    throw new Error('TEST_DATABASE_URL is required (fallback to DATABASE_URL is disabled for safety).');
+  }
+  const target = assertAllowedSeedTarget(connectionString);
+  const config = buildClientConfig(connectionString, env);
 
-  const client = await pool.connect();
+  const csvRows = readCatalog(args.file);
+  log(`Target: ${describeTarget(config)} [project:${target.projectRef}]`);
+  log(`CSV: ${args.file} (${csvRows.length} baris) — mode: ${args.apply ? 'APPLY' : 'DRY-RUN'}`);
+
+  const createPool = deps.createPool ?? ((cfg) => new pg.Pool(cfg));
+  const seedPool = createPool(config);
+  let client;
   try {
+    client = await seedPool.connect();
     let outletName = null;
     if (args.outletId !== null) {
       outletName = await assertOutletExists(client, args.outletId);
-      console.log(`Outlet: #${args.outletId} ${outletName} — produk BARU akan dihubungkan ke outlet ini`);
+      log(`Outlet: #${args.outletId} ${outletName} — produk BARU akan dihubungkan ke outlet ini`);
     }
     const existing = await loadExisting(client);
-    console.log(`DB : ${existing.length} produk`);
+    log(`DB : ${existing.length} produk`);
     const report = classify(csvRows, existing);
-    printReport(report, args.apply);
+    printReport(report, args.apply, log);
 
     const toInsert = report.result.filter((r) => r.status === 'BARU').map((r) => r.row);
     if (!args.apply) {
-      console.log(`\nDry-run selesai. Tidak ada perubahan. Jalankan dengan --apply untuk menambah ${toInsert.length} produk${
+      log(
+        `\nDry-run selesai. Tidak ada perubahan. Jalankan dengan --apply untuk menambah ${toInsert.length} produk${
           outletName ? ` dan menghubungkannya ke outlet #${args.outletId}` : ''
         }.`
       );
-      return;
+      return { mode: 'dry-run', toInsertCount: toInsert.length, report };
     }
     if (toInsert.length === 0) {
-      console.log('\nTidak ada produk baru untuk ditambahkan.');
-      return;
+      log('\nTidak ada produk baru untuk ditambahkan.');
+      return { mode: 'apply', toInsertCount: 0, report };
     }
     await applyInserts(client, toInsert, args.outletId);
-    console.log(
+    log(
       `\nSelesai: ${toInsert.length} produk ditambahkan (harga disimpan di saluran OFFLINE)` +
         (outletName ? `, dihubungkan ke outlet #${args.outletId} ${outletName}.` : '.')
     );
+    return { mode: 'apply', toInsertCount: toInsert.length, report };
   } finally {
-    client.release();
-    await pool.end();
+    if (client) client.release();
+    await seedPool.end();
   }
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectRun) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { default: dotenv } = await import('dotenv');
+  dotenv.config({ path: path.resolve(__dirname, '../.env'), quiet: true });
   main().catch((err) => {
-    console.error(err.message);
+    console.error(`ERROR ${err.message}`);
     process.exitCode = 1;
   });
 }
