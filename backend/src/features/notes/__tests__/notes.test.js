@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../app.js';
 import { signAccessToken } from '../../../shared/auth.middleware.js';
+import { createNote, addItemsToNote } from '../notes.service.js';
 import { parseWhatsappOrder } from '../whatsapp-parser.js';
 
 const JWT_SECRET = 'test-jwt-secret-minimum-16-chars';
@@ -93,13 +94,48 @@ describe('FR-002: WhatsApp Regex Parser', () => {
   });
 });
 
-describe('FR-002: Order Notes API', () => {
-  const employeeToken = signAccessToken(
-    { id: '22222222-2222-4222-8222-222222222222', username: 'kasir', role: 'employee' },
+describe('FR-002: Legacy Order Notes Isolation & Compatibility', () => {
+  const legacyEmployeeToken = signAccessToken(
+    { id: '22222222-2222-4222-8222-222222222222', name: 'kasir', email: 'kasir@legacy.local', role: 'employee' },
+    { jwtSecret: JWT_SECRET }
+  );
+  const legacyOwnerToken = signAccessToken(
+    { id: '11111111-1111-4111-8111-111111111111', name: 'owner', email: 'owner@legacy.local', role: 'owner' },
+    { jwtSecret: JWT_SECRET }
+  );
+  const kasirToken = signAccessToken(
+    { id: '2', name: 'Kasir', email: 'kasir@kiyaku.local', role: 'KASIR', outlets: [{ id: '1' }] },
+    { jwtSecret: JWT_SECRET }
+  );
+  const adminPusatToken = signAccessToken(
+    { id: '1', name: 'Admin Pusat', email: 'admin@kiyaku.local', role: 'ADMIN_PUSAT', outlets: [{ id: '1' }] },
     { jwtSecret: JWT_SECRET }
   );
 
-  it('previews WhatsApp order via POST /api/v1/notes/parse-whatsapp', async () => {
+  it('rejects legacy employee and owner JWT tokens with 401 ERR_AUTH_001', async () => {
+    const repo = createInMemoryNotesRepo();
+    const app = createApp({
+      checkDb: async () => {},
+      authDeps: { jwtSecret: JWT_SECRET },
+      notesDeps: { repo },
+    });
+
+    const empRes = await request(app)
+      .post('/api/v1/notes/parse-whatsapp')
+      .set('Authorization', `Bearer ${legacyEmployeeToken}`)
+      .send({ text: '1x Seblak Komplit lv 2 + ceker' });
+
+    const ownerRes = await request(app)
+      .get('/api/v1/notes')
+      .set('Authorization', `Bearer ${legacyOwnerToken}`);
+
+    expect(empRes.status).toBe(401);
+    expect(empRes.body.error.code).toBe('ERR_AUTH_001');
+    expect(ownerRes.status).toBe(401);
+    expect(ownerRes.body.error.code).toBe('ERR_AUTH_001');
+  });
+
+  it('rejects unauthenticated requests to legacy notes endpoints with 401 ERR_AUTH_001', async () => {
     const repo = createInMemoryNotesRepo();
     const app = createApp({
       checkDb: async () => {},
@@ -108,17 +144,14 @@ describe('FR-002: Order Notes API', () => {
     });
 
     const res = await request(app)
-      .post('/api/v1/notes/parse-whatsapp')
-      .set('Authorization', `Bearer ${employeeToken}`)
-      .send({ text: '1x Seblak Komplit lv 2 + ceker' });
+      .post('/api/v1/notes')
+      .send({ items: [{ productId: '10000000-0000-4000-8000-000000000001', quantity: 1 }] });
 
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.data.items).toHaveLength(1);
-    expect(res.body.data.items[0].estimatedSubtotal).toBe(22000);
+    expect(res.status).toBe(401);
+    expect(res.body.error.code).toBe('ERR_AUTH_001');
   });
 
-  it('creates an unpaid order note and allows adding items later', async () => {
+  it('blocks valid KASIR tokens from isolated legacy notes endpoints (403 ERR_AUTH_002)', async () => {
     const repo = createInMemoryNotesRepo();
     const app = createApp({
       checkDb: async () => {},
@@ -128,43 +161,14 @@ describe('FR-002: Order Notes API', () => {
 
     const createRes = await request(app)
       .post('/api/v1/notes')
-      .set('Authorization', `Bearer ${employeeToken}`)
-      .send({
-        customerName: 'Budi',
-        source: 'whatsapp',
-        items: [
-          {
-            productId: '10000000-0000-4000-8000-000000000001',
-            spiceLevel: 'Level 2',
-            toppings: ['20000000-0000-4000-8000-000000000001'],
-            quantity: 2,
-          },
-        ],
-      });
+      .set('Authorization', `Bearer ${kasirToken}`)
+      .send({ items: [{ productId: '10000000-0000-4000-8000-000000000001', quantity: 1 }] });
 
-    expect(createRes.status).toBe(201);
-    expect(createRes.body.data.status).toBe('unpaid');
-    expect(createRes.body.data.totalAmount).toBe(32000);
-
-    const noteId = createRes.body.data.id;
-    const addRes = await request(app)
-      .post(`/api/v1/notes/${noteId}/items`)
-      .set('Authorization', `Bearer ${employeeToken}`)
-      .send({
-        items: [
-          {
-            productId: '30000000-0000-4000-8000-000000000001',
-            quantity: 1,
-          },
-        ],
-      });
-
-    expect(addRes.status).toBe(200);
-    expect(addRes.body.data.totalAmount).toBe(37000);
-    expect(addRes.body.data.items).toHaveLength(2);
+    expect(createRes.status).toBe(403);
+    expect(createRes.body.error.code).toBe('ERR_AUTH_002');
   });
 
-  it('rejects note creation with unknown keys (400 ERR_VAL_001)', async () => {
+  it('blocks valid ADMIN_PUSAT tokens from isolated legacy notes endpoints (403 ERR_AUTH_002)', async () => {
     const repo = createInMemoryNotesRepo();
     const app = createApp({
       checkDb: async () => {},
@@ -172,60 +176,43 @@ describe('FR-002: Order Notes API', () => {
       notesDeps: { repo },
     });
 
-    const res = await request(app)
-      .post('/api/v1/notes')
-      .set('Authorization', `Bearer ${employeeToken}`)
-      .send({
-        items: [{ productId: '10000000-0000-4000-8000-000000000001', quantity: 1 }],
-        unknownField: true,
-      });
+    const listRes = await request(app)
+      .get('/api/v1/notes')
+      .set('Authorization', `Bearer ${adminPusatToken}`);
+    const parseRes = await request(app)
+      .post('/api/v1/notes/parse-whatsapp')
+      .set('Authorization', `Bearer ${adminPusatToken}`)
+      .send({ text: '1x Seblak Original' });
 
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('ERR_VAL_001');
+    expect(listRes.status).toBe(403);
+    expect(listRes.body.error.code).toBe('ERR_AUTH_002');
+    expect(parseRes.status).toBe(403);
+    expect(parseRes.body.error.code).toBe('ERR_AUTH_002');
   });
 
-  it('rejects note creation when no cash session is open (409 ERR_CONFLICT_001)', async () => {
-    const repo = createInMemoryNotesRepo({ hasOpenSession: false });
-    const app = createApp({
-      checkDb: async () => {},
-      authDeps: { jwtSecret: JWT_SECRET },
-      notesDeps: { repo },
-    });
+  it('preserves service-level cash session and settled-note guards without bypassing checks', async () => {
+    const closedRepo = createInMemoryNotesRepo({ hasOpenSession: false });
+    await expect(
+      createNote(
+        { items: [{ productId: '10000000-0000-4000-8000-000000000001', toppings: [], quantity: 1 }] },
+        { id: '2' },
+        closedRepo
+      )
+    ).rejects.toThrow('No open cash session found');
 
-    const res = await request(app)
-      .post('/api/v1/notes')
-      .set('Authorization', `Bearer ${employeeToken}`)
-      .send({
-        items: [{ productId: '10000000-0000-4000-8000-000000000001', quantity: 1 }],
-      });
-
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('ERR_CONFLICT_001');
-  });
-
-  it('rejects adding items to an already paid note (409 ERR_CONFLICT_001)', async () => {
-    const repo = createInMemoryNotesRepo();
-    repo.notes.set('80000000-0000-4000-8000-000000000099', {
+    const paidRepo = createInMemoryNotesRepo();
+    paidRepo.notes.set('80000000-0000-4000-8000-000000000099', {
       id: '80000000-0000-4000-8000-000000000099',
       status: 'paid',
       totalAmount: 12000,
       items: [],
     });
-
-    const app = createApp({
-      checkDb: async () => {},
-      authDeps: { jwtSecret: JWT_SECRET },
-      notesDeps: { repo },
-    });
-
-    const res = await request(app)
-      .post('/api/v1/notes/80000000-0000-4000-8000-000000000099/items')
-      .set('Authorization', `Bearer ${employeeToken}`)
-      .send({
-        items: [{ productId: '30000000-0000-4000-8000-000000000001', quantity: 1 }],
-      });
-
-    expect(res.status).toBe(409);
-    expect(res.body.error.code).toBe('ERR_CONFLICT_001');
+    await expect(
+      addItemsToNote(
+        '80000000-0000-4000-8000-000000000099',
+        { items: [{ productId: '30000000-0000-4000-8000-000000000001', toppings: [], quantity: 1 }] },
+        paidRepo
+      )
+    ).rejects.toThrow('Cannot add items to a paid order note');
   });
 });
