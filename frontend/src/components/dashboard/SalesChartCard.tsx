@@ -23,6 +23,7 @@ import {
 import { DashboardPeriodFilter } from '../../types/dashboard';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
+import { CSV_DELIMITER, escapeCsvText, joinCsvLines, downloadCsvFile } from '../../utils/csvExport';
 import { computeDashboardPeriodRange } from '../keuangan/FinanceControlBar';
 import {
   computeRupiahAxisScale,
@@ -107,21 +108,17 @@ export const SalesChartCard: React.FC<SalesChartCardProps> = ({
   }, [chartData]);
 
   const handleExportCsv = () => {
-    const csvContent =
-      'data:text/csv;charset=utf-8,Periode,Penjualan Selesai (Rp),Jumlah Transaksi Selesai\n' +
-      chartData
-        .map((d) => `"${d.label}",${Math.round(d.revenue)},${d.orders}`)
-        .join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
+    const lines = [
+      ['Periode', 'Penjualan Selesai (Rp)', 'Jumlah Transaksi Selesai'].join(CSV_DELIMITER),
+      ...chartData.map((d) =>
+        [escapeCsvText(d.label), Math.round(d.revenue), d.orders].join(CSV_DELIMITER)
+      ),
+    ];
+    const csvContent = joinCsvLines(lines);
+    downloadCsvFile(
+      csvContent,
       `Kiyaku_Rekap_Penjualan_${periodRange.customStartDate}_${periodRange.customEndDate}.csv`
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   return (

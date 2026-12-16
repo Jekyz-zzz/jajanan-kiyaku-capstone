@@ -1,0 +1,6 @@
+node_modules/
+notes-api-web-server.pem
+.env
+.env.*
+!.env.example
+.prod.env

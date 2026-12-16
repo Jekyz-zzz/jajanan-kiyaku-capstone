@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../../../app.js';
+import { signAccessToken } from '../../../shared/auth.middleware.js';
+
+const JWT_SECRET = 'test-jwt-secret-minimum-16-chars';
+
+function makeAccessOpts() {
+  return {
+    findAssignment: async (userId, outletId) =>
+      userId === '2' && outletId === '1' ? { isOutletAdmin: false } : null,
+  };
+}
+
+function createInMemoryReportsRepo() {
+  return {
+    async getDashboardSummary({ role, outletId } = {}) {
+      return {
+        saleCount: role === 'ADMIN_PUSAT' && !outletId ? 5 : 2,
+        expenseCount: 1,
+        totalTransactions: role === 'ADMIN_PUSAT' && !outletId ? 6 : 3,
+        totalGrossSalesExact: role === 'ADMIN_PUSAT' && !outletId ? '250000.00' : '100000.00',
+        totalRevenueExact: role === 'ADMIN_PUSAT' && !outletId ? '245000.00' : '100000.00',
+        totalExpenseExact: '50000.00',
+        byOutlet: [],
+        byPaymentMethod: [],
+      };
+    },
+    async getSalesReport() {
+      return {
+        items: [{ id: '10', netAmountExact: '100000.00' }],
+        totals: { totalCount: 1, totalGrossExact: '100000.00', totalPlatformFeeExact: '0.00', totalNetExact: '100000.00' },
+      };
+    },
+    async getExpensesReport() {
+      return {
+        items: [{ id: '11', fundingSource: 'INTERNAL', amountExact: '50000.00' }],
+        byCategory: [],
+        byFundingSource: [{ fundingSource: 'INTERNAL', count: 1, totalAmountExact: '50000.00' }],
+        totals: { totalCount: 1, totalAmountExact: '50000.00' },
+      };
+    },
+    async getFinancialReport() {
+      return {
+        balances: [{ accountId: '1', accountCode: 'KAS_TUNAI', currentBalanceExact: '150000.00' }],
+        cashFlowSummary: { totalInExact: '250000.00', totalOutExact: '50000.00', netCashFlowExact: '200000.00' },
+        mutations: [],
+      };
+    },
+    async getHppMarginReport() {
+      return {
+        productPerformance: [
+          {
+            productId: '1',
+            productName: 'Seblak Original',
+            totalFinalHppExact: '6500.00',
+            totalPackagingHppExact: '1000.00',
+            totalOperationalHppExact: '500.00',
+            grossMarginExact: '5500.00',
+          },
+        ],
+        channelPricingAndHpp: [],
+      };
+    },
+    async getDailySummary({ date, role, outletId } = {}) {
+      return {
+        date: date || '2026-12-08',
+        totalIncome: role === 'ADMIN_PUSAT' && !outletId ? 250000 : 100000,
+        totalIncomeExact: role === 'ADMIN_PUSAT' && !outletId ? '250000.00' : '100000.00',
+        totalExpense: 50000,
+        totalExpenseExact: '50000.00',
+        cashIncome: 170000,
+        qrisIncome: 80000,
+        saleCount: 2,
+        expenseCount: 1,
+        discrepancyHistory: [
+          {
+            id: '9001',
+            cashDiscrepancy: -5000,
+            qrisDiscrepancy: 0,
+            totalDiscrepancy: -5000,
+          },
+        ],
+      };
+    },
+    async getProductsHpp() {
+      return [
+        {
+          id: '1',
+          name: 'Seblak Original',
+          category: 'seblak',
+          sellingPrice: 12000,
+          hppCost: 6500,
+        },
+      ];
+    },
+  };
+}
+
+describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
+  const adminToken = signAccessToken(
+    {
+      id: '1',
+      name: 'Admin Pusat',
+      email: 'pusat@kiyaku.id',
+      role: 'ADMIN_PUSAT',
+      roleName: 'Admin Pusat',
+      outlets: [{ id: '1' }],
+    },
+    { jwtSecret: JWT_SECRET }
+  );
+  const kasirToken = signAccessToken(
+    {
+      id: '2',
+      name: 'Kasir Cabang',
+      email: 'kasir@kiyaku.id',
+      role: 'KASIR',
+      roleName: 'Kasir',
+      outlets: [{ id: '1' }],
+    },
+    { jwtSecret: JWT_SECRET }
+  );
+
+  it('returns daily, dashboard, sales, expenses, financial, and hpp-margin reports for ADMIN_PUSAT', async () => {
+    const reportsRepo = createInMemoryReportsRepo();
+    const app = createApp({
+      checkDb: async () => {},
+      authDeps: { jwtSecret: JWT_SECRET },
+      reportsDeps: { repo: reportsRepo, accessOpts: makeAccessOpts() },
+    });
+
+    const dailyRes = await request(app)
+      .get('/api/v1/reports/daily?date=2026-12-08')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(dailyRes.status).toBe(200);
+    expect(dailyRes.body.data.totalIncome).toBe(250000);
+    expect(dailyRes.body.data.netProfit).toBe(200000);
+
+    const dashRes = await request(app)
+      .get('/api/v1/reports/dashboard')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(dashRes.status).toBe(200);
+    expect(dashRes.body.data.saleCount).toBe(5);
+
+    const salesRes = await request(app)
+      .get('/api/v1/reports/sales')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(salesRes.status).toBe(200);
+
+    const expRes = await request(app)
+      .get('/api/v1/reports/expenses')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(expRes.status).toBe(200);
+
+    const finRes = await request(app)
+      .get('/api/v1/reports/financial')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(finRes.status).toBe(200);
+    expect(finRes.body.data.balances[0].currentBalanceExact).toBe('150000.00');
+
+    const hppRes = await request(app)
+      .get('/api/v1/reports/hpp-margin')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(hppRes.status).toBe(200);
+    expect(hppRes.body.data.productPerformance[0].totalFinalHppExact).toBe('6500.00');
+  });
+
+  it('enforces KASIR outlet isolation on operational reports and blocks KASIR from financial, hpp-margin, and AI', async () => {
+    const reportsRepo = createInMemoryReportsRepo();
+    const app = createApp({
+      checkDb: async () => {},
+      authDeps: { jwtSecret: JWT_SECRET },
+      reportsDeps: { repo: reportsRepo, accessOpts: makeAccessOpts() },
+    });
+
+    const allowedDaily = await request(app)
+      .get('/api/v1/reports/daily?outletId=1')
+      .set('Authorization', `Bearer ${kasirToken}`);
+    expect(allowedDaily.status).toBe(200);
+
+    const forbiddenDaily = await request(app)
+      .get('/api/v1/reports/daily?outletId=2')
+      .set('Authorization', `Bearer ${kasirToken}`);
+    expect(forbiddenDaily.status).toBe(403);
+
+    const finKasir = await request(app)
+      .get('/api/v1/reports/financial')
+      .set('Authorization', `Bearer ${kasirToken}`);
+    expect(finKasir.status).toBe(403);
+    expect(finKasir.body.error.code).toBe('ERR_AUTH_002');
+
+    const hppKasir = await request(app)
+      .get('/api/v1/reports/hpp-margin')
+      .set('Authorization', `Bearer ${kasirToken}`);
+    expect(hppKasir.status).toBe(403);
+    expect(hppKasir.body.error.code).toBe('ERR_AUTH_002');
+
+    const aiKasirRes = await request(app)
+      .post('/api/v1/ai/ask')
+      .set('Authorization', `Bearer ${kasirToken}`)
+      .send({ question: 'Berapa laba hari ini?' });
+    expect(aiKasirRes.status).toBe(403);
+    expect(aiKasirRes.body.error.code).toBe('ERR_AUTH_002');
+
+    const unauthRes = await request(app)
+      .get('/api/v1/reports/daily')
+      .set('Authorization', 'Bearer invalid.jwt.token');
+    expect(unauthRes.status).toBe(401);
+    expect(unauthRes.body.error.code).toBe('ERR_AUTH_001');
+  });
+
+  it('answers ADMIN_PUSAT question grounded in authorized data via mocked Gemini API', async () => {
+    const reportsRepo = createInMemoryReportsRepo();
+    let capturedPrompt = '';
+    const mockFetch = async (_url, options) => {
+      const payload = JSON.parse(options.body);
+      capturedPrompt = payload.contents[0].parts[0].text;
+      return {
+        ok: true,
+        async json() {
+          return {
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: 'Laba bersih harian tercatat Rp 200.000.' }],
+                },
+              },
+            ],
+          };
+        },
+      };
+    };
+
+    const app = createApp({
+      checkDb: async () => {},
+      authDeps: { jwtSecret: JWT_SECRET },
+      reportsDeps: { repo: reportsRepo, accessOpts: makeAccessOpts() },
+      aiDeps: {
+        apiKey: 'mock-gemini-key',
+        fetchImpl: mockFetch,
+      },
+    });
+
+    const aiRes = await request(app)
+      .post('/api/v1/ai/ask')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ question: 'Berapa laba bersih harian dan produk margin tertinggi?' });
+
+    expect(aiRes.status).toBe(200);
+    expect(aiRes.body.data.answer).toContain('200.000');
+    expect(aiRes.body.data.contextSummary.netProfit).toBe(200000);
+    expect(capturedPrompt).toContain('Seblak Original');
+    expect(capturedPrompt).toContain('KAS_TUNAI');
+    expect(capturedPrompt).not.toContain('mock-gemini-key');
+  });
+
+  it('returns 503 ERR_AI_001 when GEMINI_API_KEY is not configured instead of dummy data', async () => {
+    const reportsRepo = createInMemoryReportsRepo();
+    const app = createApp({
+      checkDb: async () => {},
+      authDeps: { jwtSecret: JWT_SECRET },
+      reportsDeps: { repo: reportsRepo, accessOpts: makeAccessOpts() },
+      aiDeps: { apiKey: '' },
+    });
+
+    const aiRes = await request(app)
+      .post('/api/v1/ai/ask')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ question: 'Ringkasan hari ini?' });
+
+    expect(aiRes.status).toBe(503);
+    expect(aiRes.body.error.code).toBe('ERR_AI_001');
+  });
+});

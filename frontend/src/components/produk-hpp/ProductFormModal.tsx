@@ -61,7 +61,7 @@ interface ProductFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   productToEdit: ProductItem | null;
-  onSave: (product: ProductItem) => boolean | void;
+  onSave: (product: ProductItem) => Promise<boolean | void> | boolean | void;
   initialDraft?: Partial<ProductItem> | null;
 }
 
@@ -86,6 +86,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // ==========================================================================
   const { categories, addCategory } = useProductCategories();
   const [name, setName] = useState('');
+  const [variant, setVariant] = useState('');
   const [category, setCategory] = useState<ProductCategory>('Makanan');
   const [productKind, setProductKind] = useState<ProductKind>('fixed');
   const [salesUnit, setSalesUnit] = useState('porsi');
@@ -97,7 +98,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // 2. BAHAN BAKU & KOMPOSISI PER BATCH
   // ==========================================================================
   const { products: storeProducts } = useProductStore();
-  const { ingredients, addIngredient, updateIngredientPrice } = useIngredientStore({
+  const { ingredients, addIngredientAsync, updateIngredientPriceAsync } = useIngredientStore({
     includeInactive: true,
   });
   const activeIngredients = useMemo(
@@ -242,6 +243,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
             ? productToEdit.yieldQuantity
             : 1;
         setName(productToEdit.name);
+        setVariant(productToEdit.variant ?? '');
         setCategory((productToEdit.category as ProductCategory) || 'Makanan');
         setProductKind(productToEdit.productKind || 'fixed');
         setSalesUnit(productToEdit.salesUnit || 'porsi');
@@ -358,6 +360,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
       } else {
         // Fresh blank product
         setName('');
+        setVariant('');
         setCategory('Makanan');
         setProductKind('fixed');
         setSalesUnit('porsi');
@@ -449,8 +452,8 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     setIsQuickAddIngOpen(true);
   };
 
-  const handleSaveQuickIngredient = (input: IngredientInput): IngredientMutationResult => {
-    const res = addIngredient(input);
+  const handleSaveQuickIngredient = async (input: IngredientInput): Promise<IngredientMutationResult> => {
+    const res = await addIngredientAsync(input);
     if (res.ok && res.ingredient) {
       const created = res.ingredient;
       const baseUnit = normalizeUnit(created.baseUnit || created.unit) || created.unit;
@@ -524,11 +527,11 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     });
   }, [isOpen, ingredientsMap]);
 
-  const handleSaveIngredientPriceFromForm = (
+  const handleSaveIngredientPriceFromForm = async (
     id: string,
     priceInput: IngredientPriceUpdateInput
-  ): IngredientMutationResult => {
-    const res = updateIngredientPrice(id, priceInput);
+  ): Promise<IngredientMutationResult> => {
+    const res = await updateIngredientPriceAsync(id, priceInput);
     if (res.ok && res.ingredient) {
       const updated = res.ingredient;
       const baseUnit = normalizeUnit(updated.baseUnit || updated.unit) || updated.unit;
@@ -761,7 +764,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   // ==========================================================================
   // SAVE HANDLER
   // ==========================================================================
-  const executeSaveProduct = () => {
+  const executeSaveProduct = async () => {
     if (!isValid || submitLockRef.current || isSubmitting) return;
 
     submitLockRef.current = true;
@@ -788,9 +791,12 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         };
       });
 
+      const trimmedVariant = variant.trim();
       const finalProduct: ProductItem = {
         id: productToEdit?.id || `prod-${Date.now()}`,
         name: name.trim(),
+        itemType: productToEdit?.itemType ?? initialDraft?.itemType ?? 'MENU',
+        variant: trimmedVariant.length > 0 ? trimmedVariant : null,
         category,
         status,
         productKind,
@@ -814,7 +820,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
         toppings: productKind === 'topping' ? toppings : [],
       };
 
-      const saved = onSave(finalProduct);
+      const saved = await onSave(finalProduct);
       if (saved !== false) {
         setIsEditConfirmOpen(false);
         onClose();
@@ -992,6 +998,21 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                       {validationErrors.name}
                     </p>
                   )}
+                </div>
+
+                {/* Varian Produk */}
+                <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Varian <span className="font-normal text-slate-400">(opsional, maks 150 karakter)</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={150}
+                    value={variant}
+                    onChange={(e) => setVariant(e.target.value)}
+                    placeholder="Contoh: Original, Jumbo, 12rb"
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#1C1635] focus:outline-none focus:ring-2 focus:ring-[#6C47FF]/20 focus:border-[#6C47FF] transition-all"
+                  />
                 </div>
 
                 {/* Kategori & Jenis Produk */}

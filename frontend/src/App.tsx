@@ -12,14 +12,17 @@ import { KeuanganPage } from './pages/KeuanganPage';
 import { LaporanPage } from './pages/LaporanPage';
 import { AnalitikPage } from './pages/AnalitikPage';
 import { KelolaGeraiPage } from './pages/KelolaGeraiPage';
+import { ManajemenAkunPage } from './pages/ManajemenAkunPage';
 import { LoginPage } from './pages/LoginPage';
+import { ActivateAccountPage } from './pages/ActivateAccountPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant';
 import { NewTransactionModal } from './components/modals/NewTransactionModal';
 import { TransactionRecord } from './data/transactionStore';
 import { useAuthStore } from './hooks/useAuthStore';
 
-const AuthenticatedApp: React.FC = () => {
-  const { isLoggedIn } = useAuthStore();
+export const AuthenticatedApp: React.FC = () => {
+  const { isLoggedIn, isAdminPusat } = useAuthStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Modals & Assistant States
@@ -35,16 +38,7 @@ const AuthenticatedApp: React.FC = () => {
     showToast(label, 'success');
   };
 
-  if (!isLoggedIn) {
-    return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    );
-  }
-
-  return (
+  const OperationalShell = (
     <PageContainer>
       {/* Floating Horizontal Navigation Bar */}
       <TopNavigation
@@ -78,7 +72,6 @@ const AuthenticatedApp: React.FC = () => {
 
       {/* Main Routed Content */}
       <Routes>
-        <Route path="/login" element={<Navigate to="/dashboard" replace />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/dashboard"
@@ -112,10 +105,16 @@ const AuthenticatedApp: React.FC = () => {
             />
           }
         />
-        <Route path="/keuangan" element={<KeuanganPage />} />
+        <Route
+          path="/keuangan"
+          element={isAdminPusat ? <KeuanganPage /> : <Navigate to="/dashboard" replace />}
+        />
         <Route path="/inventaris" element={<Navigate to="/produk-hpp" replace />} />
         <Route path="/laporan" element={<LaporanPage />} />
-        <Route path="/analitik" element={<AnalitikPage />} />
+        <Route
+          path="/analitik"
+          element={isAdminPusat ? <AnalitikPage /> : <Navigate to="/dashboard" replace />}
+        />
         <Route
           path="/kelola-gerai"
           element={<KelolaGeraiPage onShowToast={showToast} />}
@@ -124,18 +123,24 @@ const AuthenticatedApp: React.FC = () => {
           path="/kelola-outlet"
           element={<KelolaGeraiPage onShowToast={showToast} />}
         />
+        <Route
+          path="/manajemen-akun"
+          element={isAdminPusat ? <ManajemenAkunPage /> : <Navigate to="/dashboard" replace />}
+        />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
 
       {/* Floating Action Toast Notification rendered by ToastProvider */}
 
-      {/* Floating AI Assistant Chat Bubble fixed at bottom-right */}
-      <FloatingAiAssistant
-        isOpen={isFloatingAiOpen}
-        setIsOpen={setIsFloatingAiOpen}
-        initialPrompt={pendingAiPrompt}
-        onConsumeInitialPrompt={() => setPendingAiPrompt(null)}
-      />
+      {/* Floating AI Assistant Chat Bubble fixed at bottom-right (ADMIN_PUSAT only) */}
+      {isAdminPusat && (
+        <FloatingAiAssistant
+          isOpen={isFloatingAiOpen}
+          setIsOpen={setIsFloatingAiOpen}
+          initialPrompt={pendingAiPrompt}
+          onConsumeInitialPrompt={() => setPendingAiPrompt(null)}
+        />
+      )}
 
       {/* Quick New Transaction / POS Modal */}
       <NewTransactionModal
@@ -148,6 +153,21 @@ const AuthenticatedApp: React.FC = () => {
         initialDraft={selectedDraftToOpen}
       />
     </PageContainer>
+  );
+
+  return (
+    <Routes>
+      <Route
+        path="/login"
+        element={isLoggedIn ? <Navigate to="/dashboard" replace /> : <LoginPage />}
+      />
+      <Route path="/activate-account" element={<ActivateAccountPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route
+        path="*"
+        element={isLoggedIn ? OperationalShell : <Navigate to="/login" replace />}
+      />
+    </Routes>
   );
 };
 

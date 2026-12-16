@@ -34,11 +34,22 @@ export function useIngredientStore(options?: { includeInactive?: boolean }) {
     return ingredientStore.addIngredient(input);
   };
 
+  const addIngredientAsync = (input: IngredientInput): Promise<IngredientMutationResult> => {
+    return ingredientStore.addIngredientAsync(input);
+  };
+
   const updateIngredient = (
     id: string,
     updates: Partial<IngredientInput>
   ): IngredientMutationResult => {
     return ingredientStore.updateIngredient(id, updates);
+  };
+
+  const updateIngredientAsync = (
+    id: string,
+    updates: Partial<IngredientInput>
+  ): Promise<IngredientMutationResult> => {
+    return ingredientStore.updateIngredientAsync(id, updates);
   };
 
   const updateIngredientPrice = (
@@ -48,8 +59,19 @@ export function useIngredientStore(options?: { includeInactive?: boolean }) {
     return ingredientStore.updateIngredientPrice(id, priceInput);
   };
 
+  const updateIngredientPriceAsync = (
+    id: string,
+    priceInput: IngredientPriceUpdateInput
+  ): Promise<IngredientMutationResult> => {
+    return ingredientStore.updateIngredientPriceAsync(id, priceInput);
+  };
+
   const deleteIngredient = (id: string): IngredientDeleteResult => {
     return ingredientStore.deleteIngredient(id);
+  };
+
+  const deleteIngredientAsync = (id: string): Promise<IngredientDeleteResult> => {
+    return ingredientStore.deleteIngredientAsync(id);
   };
 
   const getIngredientUsageInfo = (id: string): IngredientUsageInfo => {
@@ -72,9 +94,13 @@ export function useIngredientStore(options?: { includeInactive?: boolean }) {
     ingredients,
     priceHistory,
     addIngredient,
+    addIngredientAsync,
     updateIngredient,
+    updateIngredientAsync,
     updateIngredientPrice,
+    updateIngredientPriceAsync,
     deleteIngredient,
+    deleteIngredientAsync,
     getIngredientUsageInfo,
     getIngredientById,
     findIngredientByName,

@@ -30,7 +30,7 @@ interface IngredientFormModalProps {
   onSave: (
     input: IngredientInput,
     editId?: string
-  ) => IngredientMutationResult;
+  ) => Promise<IngredientMutationResult> | IngredientMutationResult;
 }
 
 const DEFAULT_INGREDIENT_CATEGORIES = [
@@ -246,7 +246,7 @@ export const IngredientFormModal: React.FC<IngredientFormModalProps> = ({
 
   if (!isOpen) return null;
 
-  const executeSaveIngredient = () => {
+  const executeSaveIngredient = async () => {
     if (submitLockRef.current || isSubmitting) return;
 
     const calc = calculateBaseUnitCost(
@@ -266,7 +266,7 @@ export const IngredientFormModal: React.FC<IngredientFormModalProps> = ({
     setIsSubmitting(true);
 
     try {
-      const result = onSave(
+      const result = await onSave(
         {
           name: name.trim(),
           category: category.trim() || 'Bahan Baku',

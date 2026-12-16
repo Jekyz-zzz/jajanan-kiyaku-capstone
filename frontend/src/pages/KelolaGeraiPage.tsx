@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Store,
   Plus,
@@ -20,6 +20,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { useOutletStore } from '../hooks/useOutletStore';
+import { outletStore } from '../data/outletStore';
 import { OutletItem, OutletType, OutletStatus } from '../data/outletStore';
 import { OutletFormModal } from '../components/modals/OutletFormModal';
 import { OutletDetailModal } from '../components/modals/OutletDetailModal';
@@ -36,13 +37,17 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
   const {
     outlets,
     activeOutlets,
-    addOutlet,
-    updateOutlet,
-    toggleOutletStatus,
+    addOutletAsync,
+    updateOutletAsync,
+    toggleOutletStatusAsync,
     getOutletUsageInfo,
-    deleteOutlet,
+    deleteOutletAsync,
     getStats,
   } = useOutletStore();
+
+  useEffect(() => {
+    void outletStore.syncFromBackend().catch(() => {});
+  }, []);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,26 +99,32 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
   const { showToast: contextShowToast } = useToast();
   const notify = onShowToast ?? contextShowToast;
 
-  const handleSaveOutlet = (data: Omit<OutletItem, 'id' | 'createdAt'>): boolean => {
-    if (editingOutlet) {
-      const updated = updateOutlet(editingOutlet.id, data);
-      if (!updated) {
-        notify('Gagal menyimpan data.', 'error');
-        return false;
+  const handleSaveOutlet = async (data: Omit<OutletItem, 'id' | 'createdAt'>): Promise<boolean> => {
+    try {
+      if (editingOutlet) {
+        const updated = await updateOutletAsync(editingOutlet.id, data);
+        if (!updated) {
+          notify('Gagal menyimpan data.', 'error');
+          return false;
+        }
+        if (detailOutlet && detailOutlet.id === updated.id) {
+          setDetailOutlet(updated);
+        }
+        notify('Perubahan berhasil disimpan.', 'success');
+        return true;
+      } else {
+        const added = await addOutletAsync(data);
+        if (!added) {
+          notify('Gagal menyimpan data.', 'error');
+          return false;
+        }
+        notify('Outlet berhasil ditambahkan.', 'success');
+        return true;
       }
-      if (detailOutlet && detailOutlet.id === updated.id) {
-        setDetailOutlet(updated);
-      }
-      notify('Perubahan berhasil disimpan.', 'success');
-      return true;
-    } else {
-      const added = addOutlet(data);
-      if (!added) {
-        notify('Gagal menyimpan data.', 'error');
-        return false;
-      }
-      notify('Outlet berhasil ditambahkan.', 'success');
-      return true;
+    } catch (err: any) {
+      const msg = err?.response?.data?.error?.message || err?.message || 'Gagal menyimpan data outlet.';
+      notify(msg, 'error');
+      return false;
     }
   };
 
@@ -126,38 +137,42 @@ export const KelolaGeraiPage: React.FC<KelolaGeraiPageProps> = ({ onShowToast })
     setOutletToToggle(target);
   };
 
-  const executeToggleStatus = (target: OutletItem, forceStatus?: OutletStatus) => {
+  const executeToggleStatus = async (target: OutletItem, forceStatus?: OutletStatus) => {
     if (isTogglingStatus) return;
     setIsTogglingStatus(true);
-    const res = forceStatus
-      ? updateOutlet(target.id, { status: forceStatus })
-      : toggleOutletStatus(target.id);
-    if (res) {
-      notify(
-        res.status === 'Nonaktif'
-          ? 'Gerai berhasil dinonaktifkan.'
-          : 'Gerai berhasil diaktifkan kembali.',
-        'success'
-      );
-      if (detailOutlet && detailOutlet.id === res.id) {
-        setDetailOutlet(res);
+    try {
+      const res = await toggleOutletStatusAsync(target.id, forceStatus);
+      if (res) {
+        notify(
+          res.status === 'Nonaktif'
+            ? 'Gerai berhasil dinonaktifkan.'
+            : 'Gerai berhasil diaktifkan kembali.',
+          'success'
+        );
+        if (detailOutlet && detailOutlet.id === res.id) {
+          setDetailOutlet(res);
+        }
+      } else {
+        notify('Gagal mengubah status gerai.', 'error');
       }
-    } else {
-      notify('Gagal mengubah status gerai.', 'error');
+    } catch (err: any) {
+      const msg = err?.response?.data?.error?.message || err?.message || 'Gagal mengubah status gerai.';
+      notify(msg, 'error');
+    } finally {
+      setIsTogglingStatus(false);
+      setOutletToToggle(null);
     }
-    setIsTogglingStatus(false);
-    setOutletToToggle(null);
   };
 
   const handleConfirmToggleStatus = () => {
     if (!outletToToggle) return;
-    executeToggleStatus(outletToToggle);
+    void executeToggleStatus(outletToToggle);
   };
 
-  const handleConfirmDeleteOutlet = () => {
+  const handleConfirmDeleteOutlet = async () => {
     if (!outletToDelete || isDeletingOutlet) return;
     setIsDeletingOutlet(true);
-    const res = deleteOutlet(outletToDelete.id);
+    const res = await deleteOutletAsync(outletToDelete.id);
     if (res.ok) {
       if (detailOutlet && detailOutlet.id === outletToDelete.id) {
         setIsDetailOpen(false);

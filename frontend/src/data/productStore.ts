@@ -1,4 +1,5 @@
-import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping } from './productHppData';
+import { productsApi, ProductApiRecord, normalizeProductItemType, normalizeProductVariant } from '../services/api';
+import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping, ProductKind, ProductItemType } from './productHppData';
 import { calculateIngredientUsageCost, normalizeUnit } from '../utils/unitConverter';
 import { transactionStore } from './transactionStore';
 
@@ -188,6 +189,58 @@ export function calculateBatchHppSummary(
 
 const STORAGE_KEY_PRODUCTS = 'kiyaku_products_v2';
 
+export function normalizeProductItem(product: ProductItem): ProductItem {
+  return {
+    ...product,
+    itemType: normalizeProductItemType(product.itemType),
+    variant: normalizeProductVariant(product.variant),
+  };
+}
+
+/**
+ * Find a product by name with optional variant disambiguation.
+ * - When `variant` is provided (string or null), matches that exact variant.
+ * - When `variant` is omitted (`undefined`), returns the match only if unambiguous
+ *   (never arbitrarily picks one among multiple variants sharing the same name).
+ */
+export function findProductByName(
+  products: ProductItem[],
+  name: string,
+  variant?: string | null
+): ProductItem | undefined {
+  const normalizedName = name.trim().toLowerCase();
+  if (!normalizedName) return undefined;
+
+  const nameMatches = products.filter(
+    (p) => p.name.trim().toLowerCase() === normalizedName
+  );
+  if (nameMatches.length === 0) return undefined;
+
+  if (variant !== undefined) {
+    const targetVariant = normalizeProductVariant(variant);
+    if (targetVariant === null) {
+      return nameMatches.find((p) => normalizeProductVariant(p.variant) === null);
+    }
+    const targetLower = targetVariant.toLowerCase();
+    return nameMatches.find(
+      (p) => (normalizeProductVariant(p.variant) ?? '').toLowerCase() === targetLower
+    );
+  }
+
+  if (nameMatches.length === 1) {
+    return nameMatches[0];
+  }
+
+  const distinctVariants = new Set(
+    nameMatches.map((p) => (normalizeProductVariant(p.variant) ?? '').toLowerCase())
+  );
+  if (distinctVariants.size > 1) {
+    return undefined;
+  }
+
+  return nameMatches[0];
+}
+
 class ProductStore {
   private products: ProductItem[] = [];
   private listeners: Set<() => void> = new Set();
@@ -197,27 +250,10 @@ class ProductStore {
   }
 
   private loadFromStorage() {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_PRODUCTS);
-      if (saved) {
-        this.products = JSON.parse(saved).map((p: any) => ({
-          ...p,
-          category: p.category?.trim() || 'Makanan',
-        }));
-      } else {
-        this.products = INITIAL_PRODUCTS;
-      }
-    } catch {
-      this.products = INITIAL_PRODUCTS;
-    }
+    this.products = [];
   }
 
   private persist() {
-    try {
-      localStorage.setItem(STORAGE_KEY_PRODUCTS, JSON.stringify(this.products));
-    } catch {
-      // localStorage fallback
-    }
     this.notify();
   }
 
@@ -240,6 +276,10 @@ class ProductStore {
 
   public getProductById(id: string): ProductItem | undefined {
     return this.products.find((p) => p.id === id);
+  }
+
+  public findProductByName(name: string, variant?: string | null): ProductItem | undefined {
+    return findProductByName(this.products, name, variant);
   }
 
   public getProductUsageInfo(id: string): ProductUsageInfo {
@@ -273,11 +313,11 @@ class ProductStore {
 
   public addProduct(productData: Omit<ProductItem, 'id'>): ProductItem {
     const newId = `prod-${Date.now()}`;
-    const newProduct: ProductItem = {
+    const newProduct: ProductItem = normalizeProductItem({
       ...productData,
       isActive: productData.isActive !== false,
       id: newId,
-    };
+    });
 
     this.products.unshift(newProduct);
     this.persist();
@@ -288,10 +328,10 @@ class ProductStore {
     const idx = this.products.findIndex((p) => p.id === id);
     if (idx === -1) return false;
 
-    this.products[idx] = {
+    this.products[idx] = normalizeProductItem({
       ...this.products[idx],
       ...updates,
-    };
+    });
 
     this.persist();
     return true;
@@ -573,8 +613,309 @@ class ProductStore {
    * Reset to initial products (used during data reset)
    */
   public resetToInitial() {
-    this.products = INITIAL_PRODUCTS;
+    this.products = INITIAL_PRODUCTS.map(normalizeProductItem);
     this.persist();
+  }
+
+  public async syncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+    const res = await productsApi.list({ limit: 100 });
+    if (!Array.isArray(res.items)) {
+      return this.getProducts();
+    }
+
+    const mapped = await Promise.all(
+      res.items.map(async (p: ProductApiRecord): Promise<ProductItem> => {
+        let offlinePrice = 0;
+        let onlinePrice = 0;
+        try {
+          const priceRes = await productsApi.getPrices(String(p.id));
+          for (const pr of priceRes.prices || []) {
+            if (pr.salesChannelCode === 'OFFLINE') offlinePrice = Number(pr.price ?? 0);
+            if (pr.salesChannelCode === 'SHOPEEFOOD' || pr.salesChannelCode === 'GOFOOD') {
+              onlinePrice = Math.max(onlinePrice, Number(pr.price ?? 0));
+            }
+          }
+        } catch {
+          // Ignore per-product price fetch error
+        }
+
+        let hpp = 0;
+        let ingredientsCost = 0;
+        let packagingCost = 0;
+        let operationalCost = 0;
+        let batchPackagingCost = 0;
+        let batchOperationalCost = 0;
+        let yieldQuantity = 1;
+        let yieldUnit = p.unit || 'pcs';
+        let recipeItems: RecipeIngredient[] = [];
+        let toppings: ProductTopping[] = [];
+
+        if (isAdminPusat) {
+          try {
+            const hppRes = await productsApi.getHpp(String(p.id));
+            ingredientsCost = Number(hppRes.baseHpp ?? 0);
+            packagingCost = Number(hppRes.packagingHpp ?? 0);
+            operationalCost = Number(hppRes.operationalHpp ?? 0);
+            hpp = Number(hppRes.finalHpp ?? hppRes.baseHpp ?? 0);
+            batchPackagingCost = Number(hppRes.batchPackagingCostExact ?? 0);
+            batchOperationalCost = Number(hppRes.batchOperationalCostExact ?? 0);
+            yieldQuantity = Number(hppRes.yieldQuantityExact ?? 1) || 1;
+          } catch {
+            // Ignore per-product HPP fetch error
+          }
+
+          try {
+            const recipesRes = await productsApi.getRecipes(String(p.id));
+            const activeRecipe =
+              (recipesRes.recipes || []).find((r: any) => r.isActive) ||
+              (recipesRes.recipes || [])[0];
+            if (activeRecipe) {
+              yieldQuantity = Number(activeRecipe.yieldQuantity ?? yieldQuantity) || 1;
+              yieldUnit = activeRecipe.yieldUnit || yieldUnit;
+              batchPackagingCost = Number(activeRecipe.batchPackagingCost ?? batchPackagingCost);
+              batchOperationalCost = Number(activeRecipe.batchOperationalCost ?? batchOperationalCost);
+              const detailRes = await productsApi.getRecipeDetail(String(p.id), String(activeRecipe.id));
+              recipeItems = (detailRes.details || []).map((d: any) => ({
+                ingredientId: String(d.ingredientId),
+                name: d.name,
+                quantity: Number(d.quantity ?? 0),
+                unit: d.unit || 'pcs',
+                costPerUnit: 0,
+                subtotal: 0,
+              }));
+            }
+          } catch {
+            // Ignore per-product recipe fetch error
+          }
+
+          if (p.hppMethod === 'CUSTOM') {
+            try {
+              const compRes = await productsApi.getCustomComponents(String(p.id));
+              toppings = (compRes.components || [])
+                .filter((c: any) => c.isActive !== false)
+                .map((c: any) => ({
+                  id: String(c.id),
+                  ingredientId: c.ingredientId ? String(c.ingredientId) : undefined,
+                  name: c.componentName,
+                  unit: c.unit || 'pcs',
+                  hpp: Number(c.unitCost ?? 0),
+                  sellingPrice: Number(c.unitCost ?? 0),
+                  isActive: c.isActive !== false,
+                }));
+            } catch {
+              // Ignore per-product custom components fetch error
+            }
+          }
+        }
+
+        const grossMargin =
+          offlinePrice > 0 ? Math.round(((offlinePrice - hpp) / offlinePrice) * 1000) / 10 : 0;
+
+        return normalizeProductItem({
+          id: String(p.id),
+          name: p.name,
+          category: p.categoryName || 'Makanan',
+          status: p.isActive ? 'Tersedia' : 'Stok Kritis',
+          isActive: Boolean(p.isActive),
+          productKind: (p.hppMethod === 'CUSTOM' ? 'topping' : 'fixed') as ProductKind,
+          itemType: p.itemType as ProductItemType,
+          variant: p.variant,
+          salesUnit: p.unit || 'pcs',
+          sellingPriceOffline: offlinePrice,
+          sellingPriceOnline: onlinePrice || offlinePrice,
+          hpp,
+          grossMargin,
+          portionVolume: 0,
+          imageUrl: '',
+          ingredientsCost,
+          packagingCost,
+          operationalCost,
+          yieldQuantity,
+          yieldUnit,
+          batchPackagingCost,
+          batchOperationalCost,
+          totalBatchCost: Math.round(hpp * yieldQuantity),
+          recipe: recipeItems,
+          toppings,
+        });
+      })
+    );
+
+    this.products = mapped;
+    this.persist();
+    return this.getProducts();
+  }
+
+  private buildPricesPayload(product: Partial<ProductItem>) {
+    const prices: Array<{ salesChannelCode: string; price: string }> = [];
+    if (product.sellingPriceOffline !== undefined) {
+      prices.push({
+        salesChannelCode: 'OFFLINE',
+        price: Number(product.sellingPriceOffline || 0).toFixed(2),
+      });
+    }
+    if (product.sellingPriceOnline !== undefined) {
+      const online = Number(product.sellingPriceOnline || product.sellingPriceOffline || 0).toFixed(2);
+      prices.push({ salesChannelCode: 'GOFOOD', price: online });
+      prices.push({ salesChannelCode: 'GRABFOOD', price: online });
+      prices.push({ salesChannelCode: 'SHOPEEFOOD', price: online });
+    }
+    return prices;
+  }
+
+  public async addProductAsync(productData: Omit<ProductItem, 'id'>): Promise<ProductItem> {
+    const hppMethod = productData.productKind === 'topping' ? 'CUSTOM' : 'FIXED';
+    const created = await productsApi.create({
+      name: productData.name.trim(),
+      categoryName: productData.category?.trim() || 'Makanan',
+      unit: productData.salesUnit || 'pcs',
+      hppMethod,
+      itemType: normalizeProductItemType(productData.itemType),
+      variant: normalizeProductVariant(productData.variant),
+      isActive: productData.isActive ?? true,
+      prices: this.buildPricesPayload(productData),
+    });
+
+    const recipeItems = (productData.recipe || [])
+      .filter((r) => /^\d+$/.test(String(r.ingredientId)) && Number(r.quantity) > 0)
+      .map((r) => ({
+        ingredientId: String(r.ingredientId),
+        quantity: Number(r.quantity),
+        unit: r.unit || 'pcs',
+      }));
+
+    if (
+      recipeItems.length > 0 ||
+      Number(productData.batchPackagingCost || 0) > 0 ||
+      Number(productData.batchOperationalCost || 0) > 0 ||
+      Number(productData.yieldQuantity || 1) !== 1
+    ) {
+      await productsApi.saveActiveRecipe(String(created.id), {
+        yieldQuantity: Number(productData.yieldQuantity || 1),
+        yieldUnit: productData.yieldUnit || productData.salesUnit || 'pcs',
+        batchPackagingCost: Number(productData.batchPackagingCost || 0),
+        batchOperationalCost: Number(productData.batchOperationalCost || 0),
+        items: recipeItems,
+      });
+    }
+
+    if (hppMethod === 'CUSTOM' && Array.isArray(productData.toppings) && productData.toppings.length > 0) {
+      await productsApi.syncCustomComponents(
+        String(created.id),
+        productData.toppings.map((t, idx) => ({
+          ingredientId: t.ingredientId && /^\d+$/.test(String(t.ingredientId)) ? String(t.ingredientId) : null,
+          componentName: t.name,
+          unit: t.unit || 'pcs',
+          unitCost: Number(t.hpp ?? t.sellingPrice ?? 0),
+          isActive: true,
+          sortOrder: idx,
+        }))
+      );
+    }
+
+    await this.syncFromBackend(true);
+    return this.getProductById(String(created.id)) ?? { ...productData, id: String(created.id) };
+  }
+
+  public async updateProductAsync(id: string, updates: Partial<ProductItem>): Promise<ProductItem | null> {
+    const payload: {
+      name?: string;
+      categoryName?: string;
+      unit?: string;
+      hppMethod?: 'FIXED' | 'CUSTOM';
+      itemType?: ProductItemType;
+      variant?: string | null;
+      isActive?: boolean;
+      prices?: Array<{ salesChannelCode: string; price: string }>;
+    } = {};
+    if (updates.name !== undefined) payload.name = updates.name.trim();
+    if (updates.category !== undefined) payload.categoryName = updates.category.trim() || 'Makanan';
+    if (updates.salesUnit !== undefined) payload.unit = updates.salesUnit;
+    if (updates.productKind !== undefined) {
+      payload.hppMethod = updates.productKind === 'topping' ? 'CUSTOM' : 'FIXED';
+    }
+    if (updates.itemType !== undefined) {
+      payload.itemType = normalizeProductItemType(updates.itemType);
+    }
+    if (updates.variant !== undefined) {
+      payload.variant = normalizeProductVariant(updates.variant);
+    }
+    if (updates.isActive !== undefined) payload.isActive = updates.isActive;
+    const prices = this.buildPricesPayload(updates);
+    if (prices.length > 0) payload.prices = prices;
+
+    await productsApi.update(id, payload);
+
+    if (
+      updates.recipe !== undefined ||
+      updates.batchPackagingCost !== undefined ||
+      updates.batchOperationalCost !== undefined ||
+      updates.yieldQuantity !== undefined
+    ) {
+      const recipeItems = (updates.recipe || [])
+        .filter((r) => /^\d+$/.test(String(r.ingredientId)) && Number(r.quantity) > 0)
+        .map((r) => ({
+          ingredientId: String(r.ingredientId),
+          quantity: Number(r.quantity),
+          unit: r.unit || 'pcs',
+        }));
+
+      await productsApi.saveActiveRecipe(id, {
+        yieldQuantity: Number(updates.yieldQuantity || 1),
+        yieldUnit: updates.yieldUnit || updates.salesUnit || 'pcs',
+        batchPackagingCost: Number(updates.batchPackagingCost || 0),
+        batchOperationalCost: Number(updates.batchOperationalCost || 0),
+        items: recipeItems,
+      });
+    }
+
+    if (updates.toppings !== undefined) {
+      await productsApi.syncCustomComponents(
+        id,
+        (updates.toppings || []).map((t, idx) => ({
+          id: t.id && /^\d+$/.test(String(t.id)) ? String(t.id) : undefined,
+          ingredientId: t.ingredientId && /^\d+$/.test(String(t.ingredientId)) ? String(t.ingredientId) : null,
+          componentName: t.name,
+          unit: t.unit || 'pcs',
+          unitCost: Number(t.hpp ?? t.sellingPrice ?? 0),
+          isActive: true,
+          sortOrder: idx,
+        }))
+      );
+    }
+
+    await this.syncFromBackend(true);
+    return this.getProductById(id) ?? null;
+  }
+
+  public async toggleProductActiveAsync(id: string, forceActive?: boolean): Promise<ProductToggleResult> {
+    const existing = this.getProductById(id);
+    if (!existing) return { ok: false, error: 'Produk tidak ditemukan.' };
+    const nextActive = typeof forceActive === 'boolean' ? forceActive : existing.isActive === false;
+    try {
+      await productsApi.updateStatus(id, nextActive);
+      await this.syncFromBackend(true);
+      return { ok: true, product: this.getProductById(id) };
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: err?.response?.data?.error?.message || err?.message || 'Gagal mengubah status produk.',
+      };
+    }
+  }
+
+  public async deleteProductSafeAsync(id: string): Promise<ProductDeleteResult> {
+    try {
+      await productsApi.remove(id);
+      await this.syncFromBackend(true);
+      return { ok: true };
+    } catch (err: any) {
+      return {
+        ok: false,
+        blockedByRelation: err?.response?.status === 409,
+        error: err?.response?.data?.error?.message || err?.message || 'Gagal menghapus produk.',
+      };
+    }
   }
 }
 

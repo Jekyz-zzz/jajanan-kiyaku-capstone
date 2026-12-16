@@ -25,7 +25,10 @@ interface IngredientPriceUpdateModalProps {
   ingredient: IngredientItem | null;
   products?: ProductItem[];
   zIndexClass?: string;
-  onSavePrice: (id: string, input: IngredientPriceUpdateInput) => IngredientMutationResult;
+  onSavePrice: (
+    id: string,
+    input: IngredientPriceUpdateInput
+  ) => Promise<IngredientMutationResult> | IngredientMutationResult;
 }
 
 const PURCHASE_UNIT_OPTIONS = [
@@ -208,30 +211,33 @@ export const IngredientPriceUpdateModal: React.FC<IngredientPriceUpdateModalProp
     setIsConfirmOpen(true);
   };
 
-  const handleConfirmSavePrice = () => {
+  const handleConfirmSavePrice = async () => {
     if (submitLockRef.current || !liveCalculation || !liveCalculation.ok) return;
     submitLockRef.current = true;
     setIsSubmitting(true);
 
-    const res = onSavePrice(ingredient.id, {
-      purchasePrice,
-      purchaseQuantity,
-      purchaseUnit: liveCalculation.normalizedPurchaseUnit,
-      baseUnit: liveCalculation.normalizedBaseUnit,
-    });
+    try {
+      const res = await onSavePrice(ingredient.id, {
+        purchasePrice,
+        purchaseQuantity,
+        purchaseUnit: liveCalculation.normalizedPurchaseUnit,
+        baseUnit: liveCalculation.normalizedBaseUnit,
+      });
 
-    submitLockRef.current = false;
-    setIsSubmitting(false);
-    setIsConfirmOpen(false);
+      setIsConfirmOpen(false);
 
-    if (!res.ok) {
-      const errMsg = res.error || 'Gagal memperbarui harga bahan baku.';
-      setSubmitError(errMsg);
-      showToast(errMsg, 'error');
-      return;
+      if (!res.ok) {
+        const errMsg = res.error || 'Gagal memperbarui harga bahan baku.';
+        setSubmitError(errMsg);
+        showToast(errMsg, 'error');
+        return;
+      }
+
+      onClose();
+    } finally {
+      submitLockRef.current = false;
+      setIsSubmitting(false);
     }
-
-    onClose();
   };
 
   return (

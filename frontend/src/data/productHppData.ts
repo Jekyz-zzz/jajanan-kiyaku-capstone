@@ -51,6 +51,7 @@ export const DEFAULT_PRODUCT_CATEGORIES: string[] = [
 ];
 
 export type ProductKind = 'fixed' | 'topping';
+export type ProductItemType = 'MENU' | 'TOPPING' | 'TAMBAHAN';
 
 export interface ProductTopping {
   id: string;
@@ -73,6 +74,8 @@ export interface ProductItem {
   /** Active visibility in POS cashier; inactive products remain intact for historical reports. */
   isActive?: boolean;
   productKind: ProductKind;
+  itemType?: ProductItemType;
+  variant?: string | null;
   salesUnit: string; // 'porsi', 'cup', dll.
   sellingPriceOffline: number; // POS Dine-in / Offline
   sellingPriceOnline: number; // GoFood/GrabFood

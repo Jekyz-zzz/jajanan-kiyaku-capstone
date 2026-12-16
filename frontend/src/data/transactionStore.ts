@@ -1,3 +1,4 @@
+import { expensesApi, reportsApi, transactionsApi } from '../services/api';
 import { ProductItem, INITIAL_PRODUCTS } from './productHppData';
 import { calculateTransactionSummary } from '../utils/transactionCalculations';
 
@@ -136,6 +137,8 @@ export interface TransactionItem {
   subtotalHpp: number;
   toppings?: TransactionToppingItem[];
   itemNotes?: string;
+  /** Set when the item came from a pasted WhatsApp order and needs cashier review. */
+  aiReview?: { reason: string; unresolved: boolean };
 }
 
 export interface PaymentDetails {
@@ -1041,6 +1044,124 @@ class TransactionStore {
       };
     }
     return { ok: false, blockedByRelation: true, error: 'Akun sistem tidak dapat dihapus.' };
+  }
+
+  public async syncFromBackend(isAdminPusat = false): Promise<void> {
+    const [txRes, expRes] = await Promise.all([
+      transactionsApi.list({ limit: 100, transactionType: 'SALE' }),
+      expensesApi.list({ limit: 100 }),
+    ]);
+
+    const mapAccountType = (code?: string): PaymentAccountType => {
+      const upper = String(code || '').toUpperCase();
+      if (upper.includes('QRIS')) return 'saldo_qris';
+      if (upper.includes('BANK') || upper.includes('BCA') || upper.includes('BRI') || upper.includes('TRANSFER')) {
+        return 'rekening_bank';
+      }
+      return 'kas_tunai';
+    };
+
+    const mapStatus = (status: string): TransactionStatus => {
+      if (status === 'COMPLETED') return 'selesai';
+      if (status === 'CANCELLED') return 'dibatalkan';
+      return 'draft';
+    };
+
+    if (Array.isArray(txRes.items)) {
+      this.transactions = txRes.items.map((t: any): TransactionRecord => {
+        const gross = Number(t.grossAmountExact ?? 0);
+        const shipping = Number(t.shippingFeeExact ?? 0);
+        const createdIso = t.transactionDate || t.createdAt || new Date().toISOString();
+        return {
+          id: String(t.id),
+          code: t.transactionNumber,
+          createdAt: createdIso,
+          updatedAt: t.updatedAt || createdIso,
+          channel: (t.salesChannelName || t.salesChannelCode || 'Offline Store') as ChannelType,
+          channelCategory: getChannelCategory(t.salesChannelName || t.salesChannelCode),
+          orderSource: t.salesChannelName || t.salesChannelCode || 'Offline Store',
+          outlet: t.outletName || t.outletCode || '-',
+          items: [],
+          itemsSummary: t.notes || t.transactionNumber,
+          generalNotes: t.notes ?? undefined,
+          subtotal: gross - shipping,
+          discountType: 'nominal',
+          discountValue: 0,
+          discountAmount: 0,
+          extraFee: shipping,
+          totalAmount: gross,
+          totalHpp: 0,
+          grossProfit: Number(t.netAmountExact ?? gross),
+          grossMarginPct: 0,
+          status: mapStatus(t.status),
+          payment: {
+            method: 'tunai',
+            account: 'kas_tunai',
+          },
+          actor: String(t.createdBy || 'System'),
+        };
+      });
+    }
+
+    if (Array.isArray(expRes.items)) {
+      this.expenses = expRes.items.map((e: any): ExpenseRecord => ({
+        id: String(e.id),
+        date: String(e.transactionDate || e.createdAt || new Date().toISOString()).slice(0, 10),
+        category: (e.expenseCategoryName || 'Operasional') as ExpenseCategory,
+        title: e.notes || e.expenseCategoryName || e.transactionNumber,
+        amount: Number(e.grossAmountExact ?? 0),
+        paymentAccount: e.fundingSource === 'EXTERNAL' ? 'kas_tunai' : mapAccountType(e.sourceAccountId),
+        status: e.status === 'COMPLETED' ? 'Lunas' : e.status === 'CANCELLED' ? 'Dibatalkan' : 'Draft',
+        pic: String(e.createdBy || 'System'),
+        outlet: e.outletName || e.outletCode || '-',
+        referenceId: e.transactionNumber,
+        notes: e.notes ?? undefined,
+      }));
+    }
+
+    if (isAdminPusat) {
+      try {
+        const finRes = await reportsApi.financial({ limit: 100 });
+        if (Array.isArray(finRes.balances) && finRes.balances.length > 0) {
+          this.accounts = finRes.balances.map((b: any): AccountBalance => ({
+            id: mapAccountType(b.accountCode),
+            name: b.accountName,
+            accountNumber: b.accountCode,
+            openingBalance: 0,
+            openingDate: new Date().toISOString().slice(0, 10),
+            openingNotes: `Saldo resmi database (${b.accountCode})`,
+            currentBalance: Number(b.currentBalanceExact ?? 0),
+            isActive: true,
+          }));
+        }
+        if (Array.isArray(finRes.mutations)) {
+          this.mutations = finRes.mutations.map((m: any): LedgerMutation => ({
+            id: String(m.id),
+            date: String(m.createdAt || new Date().toISOString()).slice(0, 10),
+            accountId: mapAccountType(m.accountCode),
+            accountName: m.accountCode,
+            type: m.movementType === 'IN' ? 'masuk' : 'keluar',
+            category:
+              m.transactionTypeCode === 'EXPENSE'
+                ? 'pengeluaran'
+                : m.transactionTypeCode === 'BALANCE_ADJUSTMENT'
+                ? 'penyesuaian'
+                : 'penjualan',
+            amount: Number(m.amountExact ?? 0),
+            referenceId: m.transactionNumber,
+            description: m.reversalOfTransactionId
+              ? `Reversal #${m.reversalOfTransactionId} (${m.transactionNumber})`
+              : `${m.transactionTypeCode} ${m.transactionNumber}`,
+            balanceAfter: 0,
+            actor: 'System',
+          }));
+        }
+      } catch {
+        // Keep existing balances/mutations if financial endpoint unavailable
+      }
+    }
+
+    this.persist();
   }
 }
 

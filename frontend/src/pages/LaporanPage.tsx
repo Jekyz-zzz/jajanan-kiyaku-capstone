@@ -33,6 +33,9 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { useTransactionStore } from '../hooks/useTransactionStore';
+import { useAuthStore } from '../hooks/useAuthStore';
+import { transactionStore } from '../data/transactionStore';
+import { outletStore } from '../data/outletStore';
 import {
   isCompletedTransaction,
   getChannelCategory,
@@ -154,6 +157,12 @@ type ReportTab = 'ringkasan' | 'penjualan' | 'keuangan';
 
 export const LaporanPage: React.FC = () => {
   const { transactions, expenses } = useTransactionStore();
+  const { isAdminPusat } = useAuthStore();
+
+  useEffect(() => {
+    void outletStore.syncFromBackend().catch(() => {});
+    void transactionStore.syncFromBackend(isAdminPusat).catch(() => {});
+  }, [isAdminPusat]);
   const {
     activeOutletName,
   } = useOutletStore();

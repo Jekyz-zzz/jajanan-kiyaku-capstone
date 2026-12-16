@@ -8,8 +8,8 @@ interface ProductDeleteModalProps {
   usageInfo?: ProductUsageInfo;
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: (productId: string) => boolean | void;
-  onDeactivate?: (productId: string) => boolean | void;
+  onConfirm: (productId: string) => Promise<boolean | void> | boolean | void;
+  onDeactivate?: (productId: string) => Promise<boolean | void> | boolean | void;
 }
 
 export const ProductDeleteModal: React.FC<ProductDeleteModalProps> = ({
@@ -28,11 +28,11 @@ export const ProductDeleteModal: React.FC<ProductDeleteModalProps> = ({
   const txCount = usageInfo?.transactionCount || 0;
   const isProductActive = product.isActive !== false;
 
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (isProcessing || isUsed) return;
     setIsProcessing(true);
     try {
-      const result = onConfirm(product.id);
+      const result = await onConfirm(product.id);
       if (result !== false) {
         onClose();
       }
@@ -41,11 +41,11 @@ export const ProductDeleteModal: React.FC<ProductDeleteModalProps> = ({
     }
   };
 
-  const handleDeactivate = () => {
+  const handleDeactivate = async () => {
     if (isProcessing || !onDeactivate) return;
     setIsProcessing(true);
     try {
-      const result = onDeactivate(product.id);
+      const result = await onDeactivate(product.id);
       if (result !== false) {
         onClose();
       }
