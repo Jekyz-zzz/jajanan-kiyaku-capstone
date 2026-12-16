@@ -1,7 +1,10 @@
+import { Writable } from 'node:stream';
+import pino from 'pino';
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../app.js';
 import { signAccessToken } from '../../../shared/auth.middleware.js';
+import { LOG_REDACT_OPTIONS } from '../../../shared/logger.js';
 
 const JWT_SECRET = 'test-jwt-secret-minimum-16-chars';
 
@@ -209,10 +212,14 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     expect(unauthRes.body.error.code).toBe('ERR_AUTH_001');
   });
 
-  it('answers ADMIN_PUSAT question grounded in authorized data via mocked Gemini API', async () => {
+  it('answers ADMIN_PUSAT question grounded in authorized data via mocked Gemini API using x-goog-api-key header', async () => {
     const reportsRepo = createInMemoryReportsRepo();
     let capturedPrompt = '';
-    const mockFetch = async (_url, options) => {
+    let capturedUrl = '';
+    let capturedHeaders = {};
+    const mockFetch = async (url, options) => {
+      capturedUrl = url;
+      capturedHeaders = options.headers || {};
       const payload = JSON.parse(options.body);
       capturedPrompt = payload.contents[0].parts[0].text;
       return {
@@ -249,9 +256,69 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     expect(aiRes.status).toBe(200);
     expect(aiRes.body.data.answer).toContain('200.000');
     expect(aiRes.body.data.contextSummary.netProfit).toBe(200000);
+    expect(capturedUrl).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+    );
+    expect(capturedUrl).not.toContain('key=');
+    expect(capturedUrl).not.toContain('mock-gemini-key');
+    expect(capturedHeaders['x-goog-api-key']).toBe('mock-gemini-key');
     expect(capturedPrompt).toContain('Seblak Original');
     expect(capturedPrompt).toContain('KAS_TUNAI');
     expect(capturedPrompt).not.toContain('mock-gemini-key');
+  });
+
+  it('sanitizes Gemini API errors and keeps secret headers redacted in logger', async () => {
+    const reportsRepo = createInMemoryReportsRepo();
+    const failingFetch = async () => ({
+      ok: false,
+      status: 500,
+    });
+
+    const app = createApp({
+      checkDb: async () => {},
+      authDeps: { jwtSecret: JWT_SECRET },
+      reportsDeps: { repo: reportsRepo, accessOpts: makeAccessOpts() },
+      aiDeps: {
+        apiKey: 'mock-gemini-key',
+        fetchImpl: failingFetch,
+      },
+    });
+
+    const aiRes = await request(app)
+      .post('/api/v1/ai/ask')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ question: 'Ringkasan hari ini?' });
+
+    expect(aiRes.status).toBe(502);
+    expect(aiRes.body.error.code).toBe('ERR_AI_002');
+    expect(JSON.stringify(aiRes.body)).not.toContain('mock-gemini-key');
+
+    const sentinel = 'sentinel-123';
+    const lines = [];
+    const stream = new Writable({
+      write(chunk, _encoding, callback) {
+        lines.push(chunk.toString());
+        callback();
+      },
+    });
+    const testLogger = pino({ level: 'info', redact: LOG_REDACT_OPTIONS }, stream);
+
+    testLogger.info({ GEMINI_API_KEY: sentinel }, 'case-a');
+    testLogger.info({ 'x-goog-api-key': sentinel }, 'case-b');
+    testLogger.info({ req: { headers: { 'x-goog-api-key': sentinel } } }, 'case-c');
+    testLogger.info({ headers: { 'x-goog-api-key': sentinel } }, 'case-d');
+    testLogger.info({ method: 'POST', model: 'gemini-2.5-flash' }, 'case-e');
+
+    const rawOutput = lines.join('');
+    expect(rawOutput).not.toContain(sentinel);
+
+    const parsed = lines.map((line) => JSON.parse(line));
+    expect(parsed[0].GEMINI_API_KEY).toBe('[REDACTED]');
+    expect(parsed[1]['x-goog-api-key']).toBe('[REDACTED]');
+    expect(parsed[2].req.headers['x-goog-api-key']).toBe('[REDACTED]');
+    expect(parsed[3].headers['x-goog-api-key']).toBe('[REDACTED]');
+    expect(parsed[4].method).toBe('POST');
+    expect(parsed[4].model).toBe('gemini-2.5-flash');
   });
 
   it('returns 503 ERR_AI_001 when GEMINI_API_KEY is not configured instead of dummy data', async () => {
