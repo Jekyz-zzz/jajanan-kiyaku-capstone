@@ -241,6 +241,34 @@ export function findProductByName(
   return nameMatches[0];
 }
 
+const PRODUCT_SYNC_CONCURRENCY = 4;
+
+/**
+ * Run async worker over items with a fixed concurrency cap while preserving input order.
+ */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const limit = Math.min(Math.max(1, Math.floor(concurrency)), items.length);
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (true) {
+      const current = nextIndex;
+      if (current >= items.length) return;
+      nextIndex += 1;
+      results[current] = await worker(items[current], current);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
+  return results;
+}
+
 class ProductStore {
   private products: ProductItem[] = [];
   private listeners: Set<() => void> = new Set();
@@ -623,32 +651,42 @@ class ProductStore {
       return this.getProducts();
     }
 
-    const mapped = await Promise.all(
-      res.items.map(async (p: ProductApiRecord): Promise<ProductItem> => {
-        let offlinePrice = 0;
-        let onlinePrice = 0;
+    const previousById = new Map(this.products.map((item) => [String(item.id), item]));
+    let partialFailureCount = 0;
+
+    const mapped = await mapWithConcurrency(
+      res.items,
+      PRODUCT_SYNC_CONCURRENCY,
+      async (p: ProductApiRecord): Promise<ProductItem> => {
+        const prev = previousById.get(String(p.id));
+        let offlinePrice = prev?.sellingPriceOffline ?? 0;
+        let onlinePrice = prev?.sellingPriceOnline ?? 0;
         try {
           const priceRes = await productsApi.getPrices(String(p.id));
+          let fetchedOffline = 0;
+          let fetchedOnline = 0;
           for (const pr of priceRes.prices || []) {
-            if (pr.salesChannelCode === 'OFFLINE') offlinePrice = Number(pr.price ?? 0);
+            if (pr.salesChannelCode === 'OFFLINE') fetchedOffline = Number(pr.price ?? 0);
             if (pr.salesChannelCode === 'SHOPEEFOOD' || pr.salesChannelCode === 'GOFOOD') {
-              onlinePrice = Math.max(onlinePrice, Number(pr.price ?? 0));
+              fetchedOnline = Math.max(fetchedOnline, Number(pr.price ?? 0));
             }
           }
+          offlinePrice = fetchedOffline;
+          onlinePrice = fetchedOnline;
         } catch {
-          // Ignore per-product price fetch error
+          partialFailureCount += 1;
         }
 
-        let hpp = 0;
-        let ingredientsCost = 0;
-        let packagingCost = 0;
-        let operationalCost = 0;
-        let batchPackagingCost = 0;
-        let batchOperationalCost = 0;
-        let yieldQuantity = 1;
-        let yieldUnit = p.unit || 'pcs';
-        let recipeItems: RecipeIngredient[] = [];
-        let toppings: ProductTopping[] = [];
+        let hpp = prev?.hpp ?? 0;
+        let ingredientsCost = prev?.ingredientsCost ?? 0;
+        let packagingCost = prev?.packagingCost ?? 0;
+        let operationalCost = prev?.operationalCost ?? 0;
+        let batchPackagingCost = prev?.batchPackagingCost ?? 0;
+        let batchOperationalCost = prev?.batchOperationalCost ?? 0;
+        let yieldQuantity = prev?.yieldQuantity ?? 1;
+        let yieldUnit = prev?.yieldUnit || p.unit || 'pcs';
+        let recipeItems: RecipeIngredient[] = prev?.recipe ?? [];
+        let toppings: ProductTopping[] = prev?.toppings ?? [];
 
         if (isAdminPusat) {
           try {
@@ -661,7 +699,7 @@ class ProductStore {
             batchOperationalCost = Number(hppRes.batchOperationalCostExact ?? 0);
             yieldQuantity = Number(hppRes.yieldQuantityExact ?? 1) || 1;
           } catch {
-            // Ignore per-product HPP fetch error
+            partialFailureCount += 1;
           }
 
           try {
@@ -683,9 +721,11 @@ class ProductStore {
                 costPerUnit: 0,
                 subtotal: 0,
               }));
+            } else {
+              recipeItems = [];
             }
           } catch {
-            // Ignore per-product recipe fetch error
+            partialFailureCount += 1;
           }
 
           if (p.hppMethod === 'CUSTOM') {
@@ -703,8 +743,10 @@ class ProductStore {
                   isActive: c.isActive !== false,
                 }));
             } catch {
-              // Ignore per-product custom components fetch error
+              partialFailureCount += 1;
             }
+          } else {
+            toppings = [];
           }
         }
 
@@ -738,8 +780,14 @@ class ProductStore {
           recipe: recipeItems,
           toppings,
         });
-      })
+      }
     );
+
+    if (partialFailureCount > 0) {
+      console.warn(
+        `[productStore] Sinkronisasi katalog selesai dengan ${partialFailureCount} kegagalan parsial; data sebelumnya dipertahankan bila tersedia.`
+      );
+    }
 
     this.products = mapped;
     this.persist();
