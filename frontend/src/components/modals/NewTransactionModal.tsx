@@ -27,6 +27,7 @@ import { OUTLETS } from '../../data/mockData';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { useAuthStore } from '../../hooks/useAuthStore';
 import { ProductItem } from '../../data/productHppData';
+import { productStore } from '../../data/productStore';
 import { useProductStore } from '../../hooks/useProductStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import {
@@ -69,6 +70,8 @@ import {
   AI_UNAVAILABLE_MESSAGE,
   drafToCartItems,
   linkParseLogSafely,
+  resolveModalOutletContext,
+  validateOrderCartForSubmit,
 } from '../../utils/orderDraft';
 
 const MAX_PASTE_LENGTH = 1000;
@@ -140,23 +143,43 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const [txDate, setTxDate] = useState<string>(() => formatDateTimeLocal());
 
   const { activeOutlets, activeOutletId, activeOutletName } = useOutletStore();
-  const [selectedOutlet, setSelectedOutlet] = useState<string>(() => {
-    if (initialDraft?.outlet) return initialDraft.outlet;
-    if (activeOutletId !== 'all') return activeOutletName;
-    return ''; // When 'all' is selected globally, user must pick a physical outlet
-  });
+  const [selectedOutlet, setSelectedOutlet] = useState<string>(() =>
+    resolveModalOutletContext({
+      initialDraftOutlet: initialDraft?.outlet,
+      activeOutletId,
+      activeOutletName,
+      activeOutlets,
+      userOutlets: user?.outlets,
+      isAdminPusat,
+    })
+  );
 
   useEffect(() => {
     if (isOpen) {
-      if (initialDraft?.outlet) {
-        setSelectedOutlet(initialDraft.outlet);
-      } else if (activeOutletId !== 'all') {
-        setSelectedOutlet(activeOutletName);
-      } else {
-        setSelectedOutlet('');
+      if (products.length === 0) {
+        void productStore.syncFromBackend(isAdminPusat).catch(() => {});
       }
+      setSelectedOutlet(
+        resolveModalOutletContext({
+          initialDraftOutlet: initialDraft?.outlet,
+          activeOutletId,
+          activeOutletName,
+          activeOutlets,
+          userOutlets: user?.outlets,
+          isAdminPusat,
+        })
+      );
     }
-  }, [isOpen, initialDraft, activeOutletId, activeOutletName]);
+  }, [
+    isOpen,
+    initialDraft,
+    activeOutletId,
+    activeOutletName,
+    activeOutlets,
+    user?.outlets,
+    isAdminPusat,
+    products.length,
+  ]);
   const [orderStatus, setOrderStatus] = useState<TransactionStatus>('selesai');
 
   // 2. Customer State
@@ -361,6 +384,10 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     () => validateAndComputeQrisPayment(totalAmount, qrisAdminFeeInput),
     [totalAmount, qrisAdminFeeInput]
   );
+  const orderCartValidation = useMemo(
+    () => validateOrderCartForSubmit(cartItems, products, channelCategory),
+    [cartItems, products, channelCategory]
+  );
 
   // Categories list
   const categories = ['Semua', 'Makanan', 'Camilan', 'Minuman', 'Dessert'];
@@ -539,16 +566,26 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const handleReadOrder = async () => {
     const text = pasteText.trim();
     if (!text || isReadingOrder) return;
-    setIsReadingOrder(true);
     setAiError(null);
     setErrorMsg(null);
+
+    const matchedOutlet = storeOutlets.find(
+      (o) => o.id === selectedOutlet || o.name.toLowerCase() === selectedOutlet.toLowerCase()
+    );
+    if (!matchedOutlet?.id || selectedOutlet === 'all' || selectedOutlet === 'Semua Outlet') {
+      setAiError('Pilih outlet fisik transaksi terlebih dahulu sebelum membaca pesanan WA.');
+      return;
+    }
+
+    setIsReadingOrder(true);
     try {
-      const matchedOutlet = storeOutlets.find(
-        (o) => o.id === selectedOutlet || o.name.toLowerCase() === selectedOutlet.toLowerCase()
-      );
-      const outletId = matchedOutlet?.id;
-      const { logId, draf } = await pesananApi.baca(text, outletId);
-      const rows = drafToCartItems(draf, products, channelCategory);
+      let currentProducts = products;
+      if (currentProducts.length === 0) {
+        await productStore.syncFromBackend(isAdminPusat).catch(() => {});
+        currentProducts = productStore.getProducts();
+      }
+      const { logId, draf } = await pesananApi.baca(text, matchedOutlet.id);
+      const rows = drafToCartItems(draf, currentProducts, channelCategory);
       setCartItems((prev) => [...prev, ...rows]);
       setParseLogId(String(logId));
       setAiInfo({
@@ -620,24 +657,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     if (submitLockRef.current || isSubmitting) return;
     setErrorMsg(null);
 
-    if (cartItems.length === 0) {
-      const msg = 'Pilih minimal 1 menu sebelum menyimpan.';
-      setErrorMsg(msg);
-      showToast(msg, 'error');
-      return;
-    }
-
-    if (cartItems.some((it) => !it.productId)) {
-      const msg =
-        'Ada item dari chat WA yang belum cocok dengan menu. Pilih menu yang sesuai atau hapus item bertanda ⚠.';
-      setErrorMsg(msg);
-      showToast(msg, 'error');
-      return;
-    }
-
-    const seblakValidation = validateSeblakCartState(cartItems, products, channelCategory);
-    if (!seblakValidation.isValid) {
-      const msg = seblakValidation.error || 'Seblak Rp0 wajib memiliki minimal 1 topping valid.';
+    const cartCheck = validateOrderCartForSubmit(cartItems, products, channelCategory);
+    if (!cartCheck.isValid) {
+      const msg = cartCheck.error || 'Periksa kembali item pesanan sebelum menyimpan.';
       setErrorMsg(msg);
       showToast(msg, 'error');
       return;
@@ -1477,6 +1499,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                                     p.productKind !== 'topping' &&
                                     !isToppingBasedZeroPriceMenu(p, products, channelCategory)
                                 )
+                                .sort((a, b) => {
+                                  const needle = item.productName.trim().toLowerCase();
+                                  const aMatch = a.name.toLowerCase().includes(needle) ? 0 : 1;
+                                  const bMatch = b.name.toLowerCase().includes(needle) ? 0 : 1;
+                                  return aMatch - bMatch;
+                                })
                                 .map((p) => (
                                   <option key={p.id} value={p.id}>
                                     {`${formatProductDisplayName(p)} · Rp ${resolvePosUnitPrice(p, channelCategory).toLocaleString('id-ID')}`}
@@ -1704,7 +1732,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
-                      disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
+                      disabled={
+                        isSubmitting ||
+                        cartItems.length === 0 ||
+                        !pricingValidation.isValid ||
+                        !orderCartValidation.isValid
+                      }
                       onClick={() => executeSave('draft')}
                       className="py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
@@ -1713,7 +1746,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                     <button
                       type="button"
-                      disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
+                      disabled={
+                        isSubmitting ||
+                        cartItems.length === 0 ||
+                        !pricingValidation.isValid ||
+                        !orderCartValidation.isValid
+                      }
                       onClick={() => executeSave('transaksi')}
                       className="py-2 px-3 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] text-white text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer"
                     >
@@ -1723,7 +1761,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                   <button
                     type="button"
-                    disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
+                    disabled={
+                      isSubmitting ||
+                      cartItems.length === 0 ||
+                      !pricingValidation.isValid ||
+                      !orderCartValidation.isValid
+                    }
                     onClick={() => executeSave('transaksi_cetak')}
                     className="w-full py-2 px-3 rounded-xl bg-[#EDE7F6] hover:bg-[#E3D8F4] text-[#3C21B7] text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
