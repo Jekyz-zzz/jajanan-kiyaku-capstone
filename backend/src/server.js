@@ -1,4 +1,5 @@
 import { createApp } from './app.js';
+import { attachAnalyticsGatewayUpgrade } from './features/analytics/analytics.gateway.js';
 import { pool } from './shared/db.js';
 import { env } from './shared/env.js';
 import { logger } from './shared/logger.js';
@@ -18,6 +19,8 @@ const server = app.listen(env.PORT, env.HOST, async () => {
     logger.warn({ err }, 'Could not verify database runtime identity at startup');
   }
 });
+
+attachAnalyticsGatewayUpgrade(server);
 
 async function shutdown(signal) {
   logger.info({ signal }, 'Shutting down server gracefully');
