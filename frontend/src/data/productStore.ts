@@ -1,3 +1,4 @@
+
 import { productsApi, ProductApiRecord, normalizeProductItemType, normalizeProductVariant } from '../services/api';
 import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping, ProductKind, ProductItemType } from './productHppData';
 import { calculateIngredientUsageCost, normalizeUnit } from '../utils/unitConverter';
@@ -25,11 +26,6 @@ export interface ProductToggleResult {
 // HELPER: CALCULATE INGREDIENT USAGE COST WITH STRICT UNIT CONVERSION
 // ============================================================================
 
-/**
- * Calculate ingredient usage cost using strict unit family conversion.
- * Throws an explicit Error if `inventoryUnit` and `usageUnit` are incompatible
- * (never falls back to 1:1 across different unit families).
- */
 export function calculateUsageCost(
   inventoryUnitPrice: number,
   inventoryUnit: string,
@@ -88,10 +84,6 @@ export interface HppRecalculationResult {
   skippedProducts: HppRecalculationSkippedProduct[];
 }
 
-/**
- * Pure helper to calculate batch production cost and per-unit HPP.
- * Legacy products without `yieldQuantity` default to `yieldQuantity = 1`.
- */
 export function calculateBatchHppSummary(
   input: BatchHppSummaryInput,
   ingredientsMap?: Map<string, { id: string; name: string; unitPrice: number; unit: string; baseUnit?: string }>
@@ -197,12 +189,6 @@ export function normalizeProductItem(product: ProductItem): ProductItem {
   };
 }
 
-/**
- * Find a product by name with optional variant disambiguation.
- * - When `variant` is provided (string or null), matches that exact variant.
- * - When `variant` is omitted (`undefined`), returns the match only if unambiguous
- *   (never arbitrarily picks one among multiple variants sharing the same name).
- */
 export function findProductByName(
   products: ProductItem[],
   name: string,
@@ -243,15 +229,13 @@ export function findProductByName(
 
 const PRODUCT_SYNC_CONCURRENCY = 4;
 
-/**
- * Run async worker over items with a fixed concurrency cap while preserving input order.
- */
 export async function mapWithConcurrency<T, R>(
   items: readonly T[],
   concurrency: number,
   worker: (item: T, index: number) => Promise<R>
 ): Promise<R[]> {
   if (items.length === 0) return [];
+
   const limit = Math.min(Math.max(1, Math.floor(concurrency)), items.length);
   const results = new Array<R>(items.length);
   let nextIndex = 0;
@@ -272,6 +256,7 @@ export async function mapWithConcurrency<T, R>(
 class ProductStore {
   private products: ProductItem[] = [];
   private listeners: Set<() => void> = new Set();
+  private syncPromises = new Map<boolean, Promise<ProductItem[]>>();
 
   constructor() {
     this.loadFromStorage();
@@ -408,12 +393,6 @@ class ProductStore {
     return this.deleteProductSafe(id).ok;
   }
 
-  /**
-   * Recalculates HPP of all products based on updated ingredient prices,
-   * strict unit conversions (normalizing `normalizedQuantity` to ingredient baseUnit),
-   * and batch yield (`totalBatchCost / yieldQuantity`).
-   * Products with incompatible units are halted with explicit `unitMismatchError`.
-   */
   public recalculateAllProductsHpp(
     ingredients: Array<{
       id: string;
@@ -518,7 +497,6 @@ class ProductStore {
         };
       });
 
-      // Recalculate toppings if any
       let toppingsChanged = false;
       const updatedToppings: ProductTopping[] | undefined = prod.toppings?.map((top) => {
         if (!top.ingredientId) return top;
@@ -551,7 +529,6 @@ class ProductStore {
         };
       });
 
-      // Stop product HPP recalculation if any ingredient or topping has incompatible units
       if (productErrors.length > 0) {
         result.skippedProducts.push({
           productId: prod.id,
@@ -637,16 +614,36 @@ class ProductStore {
     return result;
   }
 
-  /**
-   * Reset to initial products (used during data reset)
-   */
   public resetToInitial() {
     this.products = INITIAL_PRODUCTS.map(normalizeProductItem);
     this.persist();
   }
 
-  public async syncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+  /**
+   * Mencegah beberapa sinkronisasi dengan role yang sama berjalan bersamaan.
+   */
+  public syncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+    const existingSync = this.syncPromises.get(isAdminPusat);
+
+    if (existingSync) {
+      return existingSync;
+    }
+
+    const syncPromise = this.performSyncFromBackend(isAdminPusat).finally(() => {
+      if (this.syncPromises.get(isAdminPusat) === syncPromise) {
+        this.syncPromises.delete(isAdminPusat);
+      }
+    });
+
+    this.syncPromises.set(isAdminPusat, syncPromise);
+
+    return syncPromise;
+  }
+
+  private async performSyncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+    // Mengambil daftar produk dari backend.
     const res = await productsApi.list({ limit: 100 });
+
     if (!Array.isArray(res.items)) {
       return this.getProducts();
     }
@@ -661,16 +658,19 @@ class ProductStore {
         const prev = previousById.get(String(p.id));
         let offlinePrice = prev?.sellingPriceOffline ?? 0;
         let onlinePrice = prev?.sellingPriceOnline ?? 0;
+
         try {
           const priceRes = await productsApi.getPrices(String(p.id));
           let fetchedOffline = 0;
           let fetchedOnline = 0;
+
           for (const pr of priceRes.prices || []) {
             if (pr.salesChannelCode === 'OFFLINE') fetchedOffline = Number(pr.price ?? 0);
             if (pr.salesChannelCode === 'SHOPEEFOOD' || pr.salesChannelCode === 'GOFOOD') {
               fetchedOnline = Math.max(fetchedOnline, Number(pr.price ?? 0));
             }
           }
+
           offlinePrice = fetchedOffline;
           onlinePrice = fetchedOnline;
         } catch {
@@ -707,12 +707,18 @@ class ProductStore {
             const activeRecipe =
               (recipesRes.recipes || []).find((r: any) => r.isActive) ||
               (recipesRes.recipes || [])[0];
+
             if (activeRecipe) {
               yieldQuantity = Number(activeRecipe.yieldQuantity ?? yieldQuantity) || 1;
               yieldUnit = activeRecipe.yieldUnit || yieldUnit;
               batchPackagingCost = Number(activeRecipe.batchPackagingCost ?? batchPackagingCost);
               batchOperationalCost = Number(activeRecipe.batchOperationalCost ?? batchOperationalCost);
-              const detailRes = await productsApi.getRecipeDetail(String(p.id), String(activeRecipe.id));
+
+              const detailRes = await productsApi.getRecipeDetail(
+                String(p.id),
+                String(activeRecipe.id)
+              );
+
               recipeItems = (detailRes.details || []).map((d: any) => ({
                 ingredientId: String(d.ingredientId),
                 name: d.name,
@@ -796,23 +802,27 @@ class ProductStore {
 
   private buildPricesPayload(product: Partial<ProductItem>) {
     const prices: Array<{ salesChannelCode: string; price: string }> = [];
+
     if (product.sellingPriceOffline !== undefined) {
       prices.push({
         salesChannelCode: 'OFFLINE',
         price: Number(product.sellingPriceOffline || 0).toFixed(2),
       });
     }
+
     if (product.sellingPriceOnline !== undefined) {
       const online = Number(product.sellingPriceOnline || product.sellingPriceOffline || 0).toFixed(2);
       prices.push({ salesChannelCode: 'GOFOOD', price: online });
       prices.push({ salesChannelCode: 'GRABFOOD', price: online });
       prices.push({ salesChannelCode: 'SHOPEEFOOD', price: online });
     }
+
     return prices;
   }
 
   public async addProductAsync(productData: Omit<ProductItem, 'id'>): Promise<ProductItem> {
     const hppMethod = productData.productKind === 'topping' ? 'CUSTOM' : 'FIXED';
+
     const created = await productsApi.create({
       name: productData.name.trim(),
       categoryName: productData.category?.trim() || 'Makanan',
@@ -876,19 +886,25 @@ class ProductStore {
       isActive?: boolean;
       prices?: Array<{ salesChannelCode: string; price: string }>;
     } = {};
+
     if (updates.name !== undefined) payload.name = updates.name.trim();
     if (updates.category !== undefined) payload.categoryName = updates.category.trim() || 'Makanan';
     if (updates.salesUnit !== undefined) payload.unit = updates.salesUnit;
+
     if (updates.productKind !== undefined) {
       payload.hppMethod = updates.productKind === 'topping' ? 'CUSTOM' : 'FIXED';
     }
+
     if (updates.itemType !== undefined) {
       payload.itemType = normalizeProductItemType(updates.itemType);
     }
+
     if (updates.variant !== undefined) {
       payload.variant = normalizeProductVariant(updates.variant);
     }
+
     if (updates.isActive !== undefined) payload.isActive = updates.isActive;
+
     const prices = this.buildPricesPayload(updates);
     if (prices.length > 0) payload.prices = prices;
 
@@ -939,7 +955,9 @@ class ProductStore {
   public async toggleProductActiveAsync(id: string, forceActive?: boolean): Promise<ProductToggleResult> {
     const existing = this.getProductById(id);
     if (!existing) return { ok: false, error: 'Produk tidak ditemukan.' };
+
     const nextActive = typeof forceActive === 'boolean' ? forceActive : existing.isActive === false;
+
     try {
       await productsApi.updateStatus(id, nextActive);
       await this.syncFromBackend(true);
@@ -968,4 +986,3 @@ class ProductStore {
 }
 
 export const productStore = new ProductStore();
-
