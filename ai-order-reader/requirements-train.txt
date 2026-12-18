@@ -1,0 +1,3 @@
+# Dependensi tambahan untuk pelatihan & evaluasi ulang model CRF (training/)
+sklearn-crfsuite
+seqeval

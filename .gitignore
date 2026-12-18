@@ -40,6 +40,13 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 
+# Machine Learning binary model weights (upload to Google Drive, do not commit)
+*.pkl
+*.joblib
+*.crfsuite
+*.bin
+*.h5
+
 # AI Studio temporary artifacts & internal planning notes
 .aistudio/
 docs/internal/
