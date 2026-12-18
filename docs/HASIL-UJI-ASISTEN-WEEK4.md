@@ -1,6 +1,6 @@
 # Hasil uji asisten Week 4
 
-Laporan ini mencatat pengujian deployment Railway staging Week 4 dengan integrasi Express dan POS. PR AI Service menyertakan layanan FastAPI serta dokumentasi. Integrasi Express dan frontend memerlukan perubahan terpisah pada `main`.
+Laporan ini mencatat pengujian deployment Railway staging Week 4 dengan integrasi Express dan POS. PR #14 menyertakan layanan FastAPI serta dokumentasi. Perubahan integrasi Express dan frontend ditambahkan melalui PR lanjutan.
 
 Pengujian pada 18/12/2026 09:35 WIB memakai Gemini `gemini-3.5-flash-lite` dengan `ASSISTANT_MODE=gemini`. Runner membungkus fungsi asli dan panggilan HTTP asli tanpa mengganti respons provider. Empat kontrol memakai fixture FastAPI untuk mengecek angka, tanggal relatif, dan kelengkapan berbagai metrik.
 
@@ -83,3 +83,10 @@ Bukti terperinci tersedia di [hasil-nominal-asli-db.json](hasil-nominal-asli-db.
 ### Status kasus tambahan
 
 Rp0 yang valid dan penolakan `KASIR` (HTTP 403) telah teruji pada fixture. Pengujian Rp0 yang tercatat pada database tim dan login langsung dengan akun `KASIR` tim belum dilakukan. Bukti kontrol positif dan 16 penolakan Gemini live tersedia di [hasil-gemini-live-week4.json](hasil-gemini-live-week4.json). Bukti uji tanggal staging tersedia di [hasil-week4-staging.json](hasil-week4-staging.json).
+
+
+## Uji ulang integrasi Express dan frontend pada main terbaru (18 Desember 2026)
+
+Branch integrasi didasarkan pada commit `10a97d5` setelah PR #14. Dua belas file integrasi Express/frontend yang sudah teruji pada Railway staging diterapkan pada main terbaru. Uji ulang FastAPI 24/24, Express `reports-ai` 6/6, build frontend, dan pemeriksaan TypeScript lulus.
+
+Uji HTTP lokal memakai akun fixture melalui Express → FastAPI dalam mode Gemini live. Pertanyaan “Ringkasan lemarin?” menghasilkan nominal dan tanggal WIB sesuai fixture gerai 2. Tanggal kosong menghasilkan `no_data`, nilai selisih QRIS Rp0 tetap ditampilkan, dan akun fixture KASIR menerima HTTP 403. Enam belas pertanyaan di luar topik ditolak. Jalur HPP/saldo tetap menggunakan jalur Express bawaan (provider stub dalam uji), sementara bridge gagal mengembalikan HTTP 503 tanpa fallback. Repositori in-memory digunakan untuk uji ulang; bukti PostgreSQL testing aktual tetap tercatat pada bagian sebelumnya. Tidak ada migrasi atau seed DB tim.

@@ -24,6 +24,8 @@ const EnvSchema = z
     JWT_SECRET: z.string().min(16).optional(),
     JWT_EXPIRES_IN: z.string().trim().min(1).default('1d'),
     CORS_ORIGINS: z.string().trim().default('http://localhost:3001,http://localhost:5173'),
+    FASTAPI_CHAT_URL: z.string().trim().url().optional(),
+    FASTAPI_SERVICE_TOKEN: z.string().trim().min(32).optional(),
     GEMINI_API_KEY: z.string().trim().min(1).optional(),
     ORDER_READER_URL: z
       .string()
@@ -49,6 +51,14 @@ const EnvSchema = z
           path: ['DATABASE_URL'],
         });
       }
+    }
+
+    if (data.FASTAPI_CHAT_URL && !data.FASTAPI_SERVICE_TOKEN) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'FASTAPI_SERVICE_TOKEN is required when FASTAPI_CHAT_URL is configured',
+        path: ['FASTAPI_SERVICE_TOKEN'],
+      });
     }
 
     if (data.NODE_ENV === 'production' && !data.JWT_SECRET) {

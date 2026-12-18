@@ -99,6 +99,8 @@ export async function getDailyReport(
     outletId,
   });
   const netProfit = summary.totalIncome - summary.totalExpense;
+  const saleCount = summary.saleCount ?? 0;
+  const expenseCount = summary.expenseCount ?? 0;
 
   return {
     date: summary.date,
@@ -110,8 +112,9 @@ export async function getDailyReport(
     netProfit,
     cashIncome: summary.cashIncome,
     qrisIncome: summary.qrisIncome,
-    saleCount: summary.saleCount ?? 0,
-    expenseCount: summary.expenseCount ?? 0,
+    saleCount,
+    expenseCount,
+    hasTransactions: saleCount > 0 || expenseCount > 0,
     discrepancyHistory: summary.discrepancyHistory ?? [],
   };
 }
