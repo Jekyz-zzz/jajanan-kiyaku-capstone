@@ -5,12 +5,7 @@ import {
   X,
   Send,
   Sparkles,
-  Calculator,
-  ChevronRight,
   Check,
-  RotateCcw,
-  Bot,
-  ArrowRight,
 } from 'lucide-react';
 import { aiApi } from '../services/api';
 import { aiRecommendationBridge, HppRecommendation } from '../data/aiRecommendationBridge';
@@ -31,60 +26,6 @@ interface ChatMessage {
   recommendation?: HppRecommendation;
 }
 
-// Curated realistic mock recommendations for Kiyaku menu prototype
-const MOCK_RECOMMENDATIONS: Record<string, HppRecommendation> = {
-  dimsum: {
-    productName: 'Dimsum Mentai Keju Lumer',
-    category: 'Makanan',
-    hpp: 5200,
-    recommendedPrice: 14000,
-    profit: 8800,
-    margin: 62.8,
-    suggestedOnlinePrice: 17500,
-    recipeNote: 'Kulit Dimsum, Daging Ayam & Udang Olahan, Saus Mentai, Keju Quick Melt.',
-  },
-  udang: {
-    productName: 'Udang Keju Crispy Kiyaku',
-    category: 'Makanan',
-    hpp: 6100,
-    recommendedPrice: 15000,
-    profit: 8900,
-    margin: 59.3,
-    suggestedOnlinePrice: 19000,
-    recipeNote: 'Udang Kupas Segar, Keju Quick Melt, Tepung Roti Crispy, Bumbu Marinasi.',
-  },
-  takoyaki: {
-    productName: 'Takoyaki Gurita Spesial (isi 5)',
-    category: 'Makanan',
-    hpp: 4500,
-    recommendedPrice: 12000,
-    profit: 7500,
-    margin: 62.5,
-    suggestedOnlinePrice: 15000,
-    recipeNote: 'Adonan Takoyaki, Potongan Gurita, Saus Takoyaki, Katsuobushi, Mayones.',
-  },
-  matcha: {
-    productName: 'Es Matcha Latte Kiyaku 16oz',
-    category: 'Minuman',
-    hpp: 3800,
-    recommendedPrice: 10000,
-    profit: 6200,
-    margin: 62.0,
-    suggestedOnlinePrice: 12500,
-    recipeNote: 'Bubuk Matcha Premium, Susu Kental Manis & Fresh Milk, Es Batu, Cup 16oz.',
-  },
-  cireng: {
-    productName: 'Cireng Salju Bumbu Rujak',
-    category: 'Makanan',
-    hpp: 3200,
-    recommendedPrice: 9000,
-    profit: 5800,
-    margin: 64.4,
-    suggestedOnlinePrice: 11500,
-    recipeNote: 'Tepung Tapioka, Daun Bawang, Minyak Goreng, Gula Merah & Bumbu Rujak.',
-  },
-};
-
 export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
   isOpen,
   setIsOpen,
@@ -98,12 +39,12 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     {
       id: 'welcome',
       sender: 'ai',
-      text: `Halo ${profile.name}! Ada yang bisa saya bantu untuk cek HPP atau rekomendasi harga jual menu?`,
+      text: `Halo ${profile.name}! Ada yang bisa saya bantu untuk cek omzet, pengeluaran, laba bersih, atau HPP menu Kiyaku?`,
       suggestions: [
-        'Rekomendasi HPP Dimsum Mentai',
-        'Rekomendasi HPP Udang Keju',
-        'Rekomendasi HPP Takoyaki',
-        'Rekomendasi HPP Es Matcha',
+        'Berapa omzet dan laba bersih hari ini?',
+        'Berapa pengeluaran hari ini?',
+        'Produk apa yang marginnya paling tinggi?',
+        'Bagaimana ringkasan saldo akun hari ini?',
       ],
     },
   ]);
@@ -138,7 +79,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
   };
 
   const handleSendMessage = (userText: string) => {
-    if (!userText.trim()) return;
+    if (!userText.trim() || isTyping) return;
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -153,12 +94,13 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     void (async () => {
       try {
         const res = await aiApi.ask({ question: userText });
+        const replyText = res?.answer?.trim();
         setMessages((prev) => [
           ...prev,
           {
             id: `ai-${Date.now()}`,
             sender: 'ai',
-            text: res.answer,
+            text: replyText || 'Maaf, Asisten AI tidak mengembalikan jawaban. Silakan coba lagi.',
           },
         ]);
       } catch (err: any) {
@@ -249,7 +191,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                       : 'bg-white border border-purple-100/80 text-slate-800 shadow-xs rounded-bl-xs'
                   }`}
                 >
-                  <p className="whitespace-pre-line">{m.text}</p>
+                  <p className="whitespace-pre-line break-words">{m.text}</p>
 
                   {/* ============================================================== */}
                   {/* COMPACT CARD PREVIEW REKOMENDASI HPP                           */}
@@ -322,8 +264,9 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                     {m.suggestions.map((sug, sIdx) => (
                       <button
                         key={sIdx}
+                        disabled={isTyping}
                         onClick={() => handleSendMessage(sug)}
-                        className="px-2.5 py-1 rounded-full bg-white hover:bg-[#EDE7F6] border border-purple-100 text-[#3C21B7] text-[10px] font-medium transition-colors shadow-2xs cursor-pointer"
+                        className="px-2.5 py-1 rounded-full bg-white hover:bg-[#EDE7F6] disabled:opacity-50 border border-purple-100 text-[#3C21B7] text-[10px] font-medium transition-colors shadow-2xs cursor-pointer"
                       >
                         {sug}
                       </button>
@@ -350,17 +293,18 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              disabled={isTyping}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   handleSendMessage(input);
                 }
               }}
-              placeholder="Ketik permintaan rekomendasi HPP..."
-              className="flex-1 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8B63DA] transition-all"
+              placeholder="Tanyakan omzet, laba, pengeluaran, atau HPP..."
+              className="flex-1 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8B63DA] transition-all disabled:opacity-60"
             />
             <button
               onClick={() => handleSendMessage(input)}
-              disabled={!input.trim()}
+              disabled={!input.trim() || isTyping}
               className="w-8 h-8 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] disabled:opacity-40 text-white flex items-center justify-center transition-all cursor-pointer shadow-xs shrink-0"
               title="Kirim Pesan"
             >

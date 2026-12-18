@@ -4,6 +4,8 @@ import cors from 'cors';
 import routes from './routes/routes.js';
 import { createAccountsRouter } from './features/accounts/accounts.routes.js';
 import { createAiRouter } from './features/ai/ai.routes.js';
+import { createAnalyticsGatewayRouter } from './features/analytics/analytics.gateway.js';
+import { createAnalyticsRouter } from './features/analytics/analytics.routes.js';
 import { createAuthRouter } from './features/auth/auth.routes.js';
 import { createCashSessionsRouter } from './features/cash-sessions/cash-sessions.routes.js';
 import { createCorrectionRequestsRouter } from './features/correction-requests/correction-requests.routes.js';
@@ -67,6 +69,8 @@ export function createApp({
   transactionsDeps = {},
   correctionRequestsDeps = {},
   reportsDeps = {},
+  analyticsDeps = {},
+  analyticsGatewayDeps = {},
   aiDeps = {},
   orderReaderDeps = {},
   usersDeps = {},
@@ -170,6 +174,23 @@ export function createApp({
     createCorrectionRequestsRouter({ jwtSecret: authDeps.jwtSecret, ...correctionRequestsDeps })
   );
   app.use('/api/v1/reports', createReportsRouter({ jwtSecret: authDeps.jwtSecret, ...reportsDeps }));
+  app.use(
+    '/api/v1/analytics',
+    createAnalyticsRouter({
+      jwtSecret: authDeps.jwtSecret,
+      sessionStore: authDeps.analyticsSessionStore,
+      findUserAuthStatusById: authDeps.findUserAuthStatusById,
+      ...analyticsDeps,
+    })
+  );
+  app.use(
+    '/analytics',
+    createAnalyticsGatewayRouter({
+      sessionStore: authDeps.analyticsSessionStore,
+      findUserAuthStatusById: authDeps.findUserAuthStatusById,
+      ...analyticsGatewayDeps,
+    })
+  );
   app.use('/api/v1/products', createProductCatalogRouter({ jwtSecret: authDeps.jwtSecret, ...productsCatalogDeps }));
   app.use('/api/v1/products', createRecipesRouter({ jwtSecret: authDeps.jwtSecret, ...recipesDeps }));
   app.use('/api/v1/pesanan/baca', orderReaderLimiter);

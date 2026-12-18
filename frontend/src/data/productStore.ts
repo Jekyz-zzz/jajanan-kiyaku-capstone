@@ -1,5 +1,6 @@
-import { productsApi } from '../services/api';
-import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping, ProductKind } from './productHppData';
+
+import { productsApi, ProductApiRecord, normalizeProductItemType, normalizeProductVariant } from '../services/api';
+import { ProductItem, INITIAL_PRODUCTS, RecipeIngredient, ProductTopping, ProductKind, ProductItemType } from './productHppData';
 import { calculateIngredientUsageCost, normalizeUnit } from '../utils/unitConverter';
 import { transactionStore } from './transactionStore';
 
@@ -25,11 +26,6 @@ export interface ProductToggleResult {
 // HELPER: CALCULATE INGREDIENT USAGE COST WITH STRICT UNIT CONVERSION
 // ============================================================================
 
-/**
- * Calculate ingredient usage cost using strict unit family conversion.
- * Throws an explicit Error if `inventoryUnit` and `usageUnit` are incompatible
- * (never falls back to 1:1 across different unit families).
- */
 export function calculateUsageCost(
   inventoryUnitPrice: number,
   inventoryUnit: string,
@@ -88,10 +84,6 @@ export interface HppRecalculationResult {
   skippedProducts: HppRecalculationSkippedProduct[];
 }
 
-/**
- * Pure helper to calculate batch production cost and per-unit HPP.
- * Legacy products without `yieldQuantity` default to `yieldQuantity = 1`.
- */
 export function calculateBatchHppSummary(
   input: BatchHppSummaryInput,
   ingredientsMap?: Map<string, { id: string; name: string; unitPrice: number; unit: string; baseUnit?: string }>
@@ -189,9 +181,82 @@ export function calculateBatchHppSummary(
 
 const STORAGE_KEY_PRODUCTS = 'kiyaku_products_v2';
 
+export function normalizeProductItem(product: ProductItem): ProductItem {
+  return {
+    ...product,
+    itemType: normalizeProductItemType(product.itemType),
+    variant: normalizeProductVariant(product.variant),
+  };
+}
+
+export function findProductByName(
+  products: ProductItem[],
+  name: string,
+  variant?: string | null
+): ProductItem | undefined {
+  const normalizedName = name.trim().toLowerCase();
+  if (!normalizedName) return undefined;
+
+  const nameMatches = products.filter(
+    (p) => p.name.trim().toLowerCase() === normalizedName
+  );
+  if (nameMatches.length === 0) return undefined;
+
+  if (variant !== undefined) {
+    const targetVariant = normalizeProductVariant(variant);
+    if (targetVariant === null) {
+      return nameMatches.find((p) => normalizeProductVariant(p.variant) === null);
+    }
+    const targetLower = targetVariant.toLowerCase();
+    return nameMatches.find(
+      (p) => (normalizeProductVariant(p.variant) ?? '').toLowerCase() === targetLower
+    );
+  }
+
+  if (nameMatches.length === 1) {
+    return nameMatches[0];
+  }
+
+  const distinctVariants = new Set(
+    nameMatches.map((p) => (normalizeProductVariant(p.variant) ?? '').toLowerCase())
+  );
+  if (distinctVariants.size > 1) {
+    return undefined;
+  }
+
+  return nameMatches[0];
+}
+
+const PRODUCT_SYNC_CONCURRENCY = 4;
+
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+
+  const limit = Math.min(Math.max(1, Math.floor(concurrency)), items.length);
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker(): Promise<void> {
+    while (true) {
+      const current = nextIndex;
+      if (current >= items.length) return;
+      nextIndex += 1;
+      results[current] = await worker(items[current], current);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => runWorker()));
+  return results;
+}
+
 class ProductStore {
   private products: ProductItem[] = [];
   private listeners: Set<() => void> = new Set();
+  private syncPromises = new Map<boolean, Promise<ProductItem[]>>();
 
   constructor() {
     this.loadFromStorage();
@@ -226,6 +291,10 @@ class ProductStore {
     return this.products.find((p) => p.id === id);
   }
 
+  public findProductByName(name: string, variant?: string | null): ProductItem | undefined {
+    return findProductByName(this.products, name, variant);
+  }
+
   public getProductUsageInfo(id: string): ProductUsageInfo {
     const product = this.getProductById(id);
     const productNameLower = product?.name?.trim().toLowerCase() || '';
@@ -257,11 +326,11 @@ class ProductStore {
 
   public addProduct(productData: Omit<ProductItem, 'id'>): ProductItem {
     const newId = `prod-${Date.now()}`;
-    const newProduct: ProductItem = {
+    const newProduct: ProductItem = normalizeProductItem({
       ...productData,
       isActive: productData.isActive !== false,
       id: newId,
-    };
+    });
 
     this.products.unshift(newProduct);
     this.persist();
@@ -272,10 +341,10 @@ class ProductStore {
     const idx = this.products.findIndex((p) => p.id === id);
     if (idx === -1) return false;
 
-    this.products[idx] = {
+    this.products[idx] = normalizeProductItem({
       ...this.products[idx],
       ...updates,
-    };
+    });
 
     this.persist();
     return true;
@@ -324,12 +393,6 @@ class ProductStore {
     return this.deleteProductSafe(id).ok;
   }
 
-  /**
-   * Recalculates HPP of all products based on updated ingredient prices,
-   * strict unit conversions (normalizing `normalizedQuantity` to ingredient baseUnit),
-   * and batch yield (`totalBatchCost / yieldQuantity`).
-   * Products with incompatible units are halted with explicit `unitMismatchError`.
-   */
   public recalculateAllProductsHpp(
     ingredients: Array<{
       id: string;
@@ -434,7 +497,6 @@ class ProductStore {
         };
       });
 
-      // Recalculate toppings if any
       let toppingsChanged = false;
       const updatedToppings: ProductTopping[] | undefined = prod.toppings?.map((top) => {
         if (!top.ingredientId) return top;
@@ -467,7 +529,6 @@ class ProductStore {
         };
       });
 
-      // Stop product HPP recalculation if any ingredient or topping has incompatible units
       if (productErrors.length > 0) {
         result.skippedProducts.push({
           productId: prod.id,
@@ -553,46 +614,79 @@ class ProductStore {
     return result;
   }
 
-  /**
-   * Reset to initial products (used during data reset)
-   */
   public resetToInitial() {
-    this.products = INITIAL_PRODUCTS;
+    this.products = INITIAL_PRODUCTS.map(normalizeProductItem);
     this.persist();
   }
 
-  public async syncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+  /**
+   * Mencegah beberapa sinkronisasi dengan role yang sama berjalan bersamaan.
+   */
+  public syncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+    const existingSync = this.syncPromises.get(isAdminPusat);
+
+    if (existingSync) {
+      return existingSync;
+    }
+
+    const syncPromise = this.performSyncFromBackend(isAdminPusat).finally(() => {
+      if (this.syncPromises.get(isAdminPusat) === syncPromise) {
+        this.syncPromises.delete(isAdminPusat);
+      }
+    });
+
+    this.syncPromises.set(isAdminPusat, syncPromise);
+
+    return syncPromise;
+  }
+
+  private async performSyncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+    // Mengambil daftar produk dari backend.
     const res = await productsApi.list({ limit: 100 });
+
     if (!Array.isArray(res.items)) {
       return this.getProducts();
     }
 
-    const mapped = await Promise.all(
-      res.items.map(async (p: any): Promise<ProductItem> => {
-        let offlinePrice = 0;
-        let onlinePrice = 0;
+    const previousById = new Map(this.products.map((item) => [String(item.id), item]));
+    let partialFailureCount = 0;
+
+    const mapped = await mapWithConcurrency(
+      res.items,
+      PRODUCT_SYNC_CONCURRENCY,
+      async (p: ProductApiRecord): Promise<ProductItem> => {
+        const prev = previousById.get(String(p.id));
+        let offlinePrice = prev?.sellingPriceOffline ?? 0;
+        let onlinePrice = prev?.sellingPriceOnline ?? 0;
+
         try {
           const priceRes = await productsApi.getPrices(String(p.id));
+          let fetchedOffline = 0;
+          let fetchedOnline = 0;
+
           for (const pr of priceRes.prices || []) {
-            if (pr.salesChannelCode === 'OFFLINE') offlinePrice = Number(pr.price ?? 0);
+            if (pr.salesChannelCode === 'OFFLINE') fetchedOffline = Number(pr.price ?? 0);
             if (pr.salesChannelCode === 'SHOPEEFOOD' || pr.salesChannelCode === 'GOFOOD') {
-              onlinePrice = Math.max(onlinePrice, Number(pr.price ?? 0));
+              fetchedOnline = Math.max(fetchedOnline, Number(pr.price ?? 0));
             }
           }
+
+          offlinePrice = fetchedOffline;
+          onlinePrice = fetchedOnline;
         } catch {
-          // Ignore per-product price fetch error
+          partialFailureCount += 1;
         }
 
-        let hpp = 0;
-        let ingredientsCost = 0;
-        let packagingCost = 0;
-        let operationalCost = 0;
-        let batchPackagingCost = 0;
-        let batchOperationalCost = 0;
-        let yieldQuantity = 1;
-        let yieldUnit = p.unit || 'pcs';
-        let recipeItems: RecipeIngredient[] = [];
-        let toppings: ProductTopping[] = [];
+        let hpp = prev?.hpp ?? 0;
+        let ingredientsCost = prev?.ingredientsCost ?? 0;
+        let packagingCost = prev?.packagingCost ?? 0;
+        let operationalCost = prev?.operationalCost ?? 0;
+        let batchPackagingCost = prev?.batchPackagingCost ?? 0;
+        let batchOperationalCost = prev?.batchOperationalCost ?? 0;
+        let yieldQuantity = prev?.yieldQuantity ?? 1;
+        let yieldUnit = prev?.yieldUnit || p.unit || 'pcs';
+        let recipeItems: RecipeIngredient[] = prev?.recipe ?? [];
+        let toppings: ProductTopping[] = prev?.toppings ?? [];
 
         if (isAdminPusat) {
           try {
@@ -605,7 +699,7 @@ class ProductStore {
             batchOperationalCost = Number(hppRes.batchOperationalCostExact ?? 0);
             yieldQuantity = Number(hppRes.yieldQuantityExact ?? 1) || 1;
           } catch {
-            // Ignore per-product HPP fetch error
+            partialFailureCount += 1;
           }
 
           try {
@@ -613,12 +707,18 @@ class ProductStore {
             const activeRecipe =
               (recipesRes.recipes || []).find((r: any) => r.isActive) ||
               (recipesRes.recipes || [])[0];
+
             if (activeRecipe) {
               yieldQuantity = Number(activeRecipe.yieldQuantity ?? yieldQuantity) || 1;
               yieldUnit = activeRecipe.yieldUnit || yieldUnit;
               batchPackagingCost = Number(activeRecipe.batchPackagingCost ?? batchPackagingCost);
               batchOperationalCost = Number(activeRecipe.batchOperationalCost ?? batchOperationalCost);
-              const detailRes = await productsApi.getRecipeDetail(String(p.id), String(activeRecipe.id));
+
+              const detailRes = await productsApi.getRecipeDetail(
+                String(p.id),
+                String(activeRecipe.id)
+              );
+
               recipeItems = (detailRes.details || []).map((d: any) => ({
                 ingredientId: String(d.ingredientId),
                 name: d.name,
@@ -627,9 +727,11 @@ class ProductStore {
                 costPerUnit: 0,
                 subtotal: 0,
               }));
+            } else {
+              recipeItems = [];
             }
           } catch {
-            // Ignore per-product recipe fetch error
+            partialFailureCount += 1;
           }
 
           if (p.hppMethod === 'CUSTOM') {
@@ -647,21 +749,25 @@ class ProductStore {
                   isActive: c.isActive !== false,
                 }));
             } catch {
-              // Ignore per-product custom components fetch error
+              partialFailureCount += 1;
             }
+          } else {
+            toppings = [];
           }
         }
 
         const grossMargin =
           offlinePrice > 0 ? Math.round(((offlinePrice - hpp) / offlinePrice) * 1000) / 10 : 0;
 
-        return {
+        return normalizeProductItem({
           id: String(p.id),
           name: p.name,
           category: p.categoryName || 'Makanan',
           status: p.isActive ? 'Tersedia' : 'Stok Kritis',
           isActive: Boolean(p.isActive),
           productKind: (p.hppMethod === 'CUSTOM' ? 'topping' : 'fixed') as ProductKind,
+          itemType: p.itemType as ProductItemType,
+          variant: p.variant,
           salesUnit: p.unit || 'pcs',
           sellingPriceOffline: offlinePrice,
           sellingPriceOnline: onlinePrice || offlinePrice,
@@ -679,9 +785,15 @@ class ProductStore {
           totalBatchCost: Math.round(hpp * yieldQuantity),
           recipe: recipeItems,
           toppings,
-        };
-      })
+        });
+      }
     );
+
+    if (partialFailureCount > 0) {
+      console.warn(
+        `[productStore] Sinkronisasi katalog selesai dengan ${partialFailureCount} kegagalan parsial; data sebelumnya dipertahankan bila tersedia.`
+      );
+    }
 
     this.products = mapped;
     this.persist();
@@ -690,28 +802,34 @@ class ProductStore {
 
   private buildPricesPayload(product: Partial<ProductItem>) {
     const prices: Array<{ salesChannelCode: string; price: string }> = [];
+
     if (product.sellingPriceOffline !== undefined) {
       prices.push({
         salesChannelCode: 'OFFLINE',
         price: Number(product.sellingPriceOffline || 0).toFixed(2),
       });
     }
+
     if (product.sellingPriceOnline !== undefined) {
       const online = Number(product.sellingPriceOnline || product.sellingPriceOffline || 0).toFixed(2);
       prices.push({ salesChannelCode: 'GOFOOD', price: online });
       prices.push({ salesChannelCode: 'GRABFOOD', price: online });
       prices.push({ salesChannelCode: 'SHOPEEFOOD', price: online });
     }
+
     return prices;
   }
 
   public async addProductAsync(productData: Omit<ProductItem, 'id'>): Promise<ProductItem> {
     const hppMethod = productData.productKind === 'topping' ? 'CUSTOM' : 'FIXED';
+
     const created = await productsApi.create({
       name: productData.name.trim(),
       categoryName: productData.category?.trim() || 'Makanan',
       unit: productData.salesUnit || 'pcs',
       hppMethod,
+      itemType: normalizeProductItemType(productData.itemType),
+      variant: normalizeProductVariant(productData.variant),
       isActive: productData.isActive ?? true,
       prices: this.buildPricesPayload(productData),
     });
@@ -758,14 +876,35 @@ class ProductStore {
   }
 
   public async updateProductAsync(id: string, updates: Partial<ProductItem>): Promise<ProductItem | null> {
-    const payload: Record<string, any> = {};
+    const payload: {
+      name?: string;
+      categoryName?: string;
+      unit?: string;
+      hppMethod?: 'FIXED' | 'CUSTOM';
+      itemType?: ProductItemType;
+      variant?: string | null;
+      isActive?: boolean;
+      prices?: Array<{ salesChannelCode: string; price: string }>;
+    } = {};
+
     if (updates.name !== undefined) payload.name = updates.name.trim();
     if (updates.category !== undefined) payload.categoryName = updates.category.trim() || 'Makanan';
     if (updates.salesUnit !== undefined) payload.unit = updates.salesUnit;
+
     if (updates.productKind !== undefined) {
       payload.hppMethod = updates.productKind === 'topping' ? 'CUSTOM' : 'FIXED';
     }
+
+    if (updates.itemType !== undefined) {
+      payload.itemType = normalizeProductItemType(updates.itemType);
+    }
+
+    if (updates.variant !== undefined) {
+      payload.variant = normalizeProductVariant(updates.variant);
+    }
+
     if (updates.isActive !== undefined) payload.isActive = updates.isActive;
+
     const prices = this.buildPricesPayload(updates);
     if (prices.length > 0) payload.prices = prices;
 
@@ -816,7 +955,9 @@ class ProductStore {
   public async toggleProductActiveAsync(id: string, forceActive?: boolean): Promise<ProductToggleResult> {
     const existing = this.getProductById(id);
     if (!existing) return { ok: false, error: 'Produk tidak ditemukan.' };
+
     const nextActive = typeof forceActive === 'boolean' ? forceActive : existing.isActive === false;
+
     try {
       await productsApi.updateStatus(id, nextActive);
       await this.syncFromBackend(true);
@@ -845,4 +986,3 @@ class ProductStore {
 }
 
 export const productStore = new ProductStore();
-

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Eye, Edit2, Trash2, UtensilsCrossed, Power } from 'lucide-react';
 import { ProductItem } from '../../data/productHppData';
+import { formatProductDisplayName } from '../../utils/priceCalculator';
 
 interface ProductCardProps {
   product: ProductItem;
@@ -88,9 +89,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <h3
             onClick={() => onOpenDetail(product)}
             className="text-sm sm:text-base font-bold text-[#1C1635] line-clamp-1 group-hover:text-[#6C47FF] transition-colors leading-snug cursor-pointer"
-            title={product.name}
+            title={formatProductDisplayName(product)}
           >
-            {product.name}
+            {formatProductDisplayName(product)}
           </h3>
         </div>
 

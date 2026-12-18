@@ -1,151 +1,119 @@
 # Jajanan Kiyaku — POS, Financial Management & Analytics System
 
-Aplikasi operasional Point of Sale (POS), perhitungan Harga Pokok Penjualan (HPP), pencatatan keuangan multi-outlet, dan dashboard analitik usaha untuk UMKM **Jajanan Kiyaku**.
+Aplikasi operasional Point of Sale (POS), perhitungan Harga Pokok Penjualan (HPP), pencatatan keuangan multi-outlet, integrasi WhatsApp Order Reader, dan Dashboard Analitik untuk UMKM **Jajanan Kiyaku**.
 
 ---
 
-## 1. Latar Belakang & Tujuan
+## 1. Prasyarat Software & Runtime
 
-**Jajanan Kiyaku** membutuhkan sistem terstruktur untuk memisahkan pencatatan transaksi harian antar-outlet (outlet pusat dan cabang/stand *Car Free Day*), memantau arus kas pada tiga akun keuangan (**Kas Tunai**, **Saldo QRIS**, dan **Rekening Bank**), serta menganalisis tren performa penjualan dan pengeluaran usaha secara historis.
-
----
-
-## 2. Fitur Utama Frontend
-
-- **Dashboard Operasional:** Ringkasan KPI penjualan, grafik tren omzet, status transaksi terbaru, dan ekspor laporan terpadu.
-- **Transaksi / POS:** Pembuatan nota baru, draft / *open bill*, pembayaran tunai (termasuk kembalian) dan QRIS (`qrisGross`, `qrisAdminFee`, `qrisNet`), pembatalan, refund, dan cetak nota thermal.
-- **Produk & HPP:** Katalog menu, manajemen bahan baku, kalkulator HPP (`FIXED` & `CUSTOM`), dan simulasi margin harga jual.
-- **Keuangan:** Pemantauan saldo akun, pencatatan pengeluaran operasional per outlet, mutasi kas, dan ekspor rekap keuangan.
-- **Laporan:** Rekapitulasi periode & outlet, rincian penjualan per produk, serta ekspor **CSV** (kompatibel Excel) dan **PDF Print Ready**.
-- **Kelola Outlet & Manajemen Akun:** Manajemen daftar outlet aktif dan UI pengelolaan akun Admin (berbasis mock state lokal sebelum integrasi backend).
-- **Analitik:** Halaman terintegrasi iframe menuju dashboard analitik **Streamlit** (`dashboardAnalitik/`).
+- **Node.js** `v20+` / `v22+` dan **npm** (untuk `backend/` dan `frontend/`).
+- **Python** `3.10+` / `3.11+` dan **pip** (untuk `dashboardAnalitik/`).
+- **PostgreSQL 17** / akses database **Testing** (`kiyaku_testing`) yang terotorisasi.
+  > **Peringatan Keamanan:** Jangan pernah menggunakan credential atau connection string **Production** untuk pengembangan atau pengujian lokal.
 
 ---
 
-## 3. Arsitektur Sistem Saat Ini
-
-```mermaid
-flowchart LR
-    FE["Frontend Web<br/>React + TypeScript + Vite"]
-    BE["Backend REST API<br/>Express (Pengembangan Terpisah — Belum Terintegrasi)"]
-    DB[("PostgreSQL 17<br/>kiyaku_db")]
-    ST["Dashboard Analitik<br/>Python + Streamlit"]
-
-    FE -. "Target: REST API + HttpOnly Cookie<br/>Saat ini: localStorage & state lokal" .-> BE
-    BE -. "SQL" .-> DB
-    ST -- "Read-Only (psycopg v3)<br/>analytics_financial_entries" --> DB
-    FE -- "Iframe (VITE_ANALYTICS_DASHBOARD_URL)" --> ST
-```
-
-- **Frontend (`frontend/`):** React `19`, TypeScript, Vite `8`, Tailwind CSS `v4`, React Router `v7`, Axios, Recharts, dan Lucide React. Saat ini masih berjalan mandiri menggunakan `localStorage` dan mock state lokal untuk data operasional.
-- **Backend API:** Dikembangkan secara terpisah pada branch lain; integrasi endpoint REST Express ke frontend belum dijalankan secara end-to-end.
-- **Database (`database/`):** Skema relasional PostgreSQL `17.11` (`kiyaku_db`, timezone `Asia/Jakarta`) berisi 23 tabel operasional beserta constraint, trigger immutability/HPP/audit, view `v_account_balances`, serta migrasi tabel historis analitik `003_analytics_historical_tables.sql`.
-- **Dashboard Analitik (`dashboardAnalitik/`):** Aplikasi Python + Streamlit yang terhubung *read-only* ke tabel `analytics_financial_entries` di PostgreSQL (`kiyaku_db`), dengan opsi unggah CSV/XLSX manual sebagai *override*.
-
-> **Batasan Dataset Historis Analitik:** Data pada `dashboardAnalitik/dataset_final_kiyaku.csv` (207 baris pada `analytics_financial_entries`) adalah **catatan keuangan historis tingkat buku kas harian**, bukan transaksi POS individual per item/menu. Karena itu, analitik historis dipisahkan dari tabel operasional POS (`transactions`, `transaction_details`, `payments`).
-
----
-
-## 4. Struktur Folder Utama Repository
+## 2. Struktur Project
 
 ```text
 kiyaku/
-├── .gitignore                                       # Proteksi file sensitif (.env, .venv, backups, cache)
-├── README.md                                        # Panduan utama proyek
-├── frontend/                                        # Aplikasi web operasional (React + Vite + TS)
-│   ├── .env.example
-│   ├── package.json
-│   ├── public/                                      # Aset logo & favicon resmi Kiyaku
-│   └── src/
-├── dashboardAnalitik/                               # Dashboard analitik (Python + Streamlit)
-│   ├── .env.example
-│   ├── .streamlit/config.toml
-│   ├── assets/
-│   ├── app.py                                       # Entry point Streamlit
-│   ├── db.py                                        # Data access layer read-only PostgreSQL
-│   ├── import_csv_to_pg.py                          # Script import CSV historis ke PostgreSQL
-│   ├── dataset_final_kiyaku.csv                     # Dataset historis baseline (207 baris)
-│   └── requirements.txt
-├── database/                                        # Arsip schema, migrasi, & dokumentasi PostgreSQL
-│   ├── README.md
-│   ├── documentation/                               # schema.md, functions-triggers.md, views-indexes.md, seeds.md, testing.md, erd.png
-│   ├── exports/kiyaku_db.sql                        # Baseline schema PostgreSQL 17.11
-│   └── migrations/003_analytics_historical_tables.sql
-└── docs/                                            # Dokumentasi teknis proyek
-    ├── README.md
-    ├── FRONTEND_TECHNICAL_GUIDE.md
-    └── ANALYTICS_DATA_MAPPING.md
+├── backend/            # Express REST API, PostgreSQL runtime (kiyaku_app), Analytics API & Gateway
+├── frontend/           # React 19 + TypeScript + Vite 8 + Tailwind CSS v4
+├── dashboardAnalitik/  # Python + Streamlit Analytics Dashboard (Private Gateway & Preview modes)
+├── database/           # Schema PostgreSQL, migrasi 003–011, seeds, & dokumentasi
+└── docs/               # Dokumentasi teknis & laporan audit fase
 ```
 
 ---
 
-## 5. Persyaratan Instalasi
+## 3. Konfigurasi Environment (`.env` dari `.env.example`)
 
-- **Node.js** (disarankan v20+ / v22+) dan **npm** untuk menjalankan `frontend/`.
-- **Python** (3.11+ / 3.12+) dan **pip** untuk menjalankan `dashboardAnalitik/`.
-- **PostgreSQL 17** (`psql` / `pg_restore`) apabila ingin menjalankan database lokal dan koneksi PostgreSQL dashboard analitik.
+Salin masing-masing `.env.example` menjadi `.env` lokal tanpa melakukan commit file `.env` asli (`.gitignore` sudah melindungi `.env` dan `.env.*` serta mengecualikan `!.env.example`):
 
----
-
-## 6. Konfigurasi Environment Variable
-
-Salin file contoh `.env.example` pada masing-masing modul tanpa memasukkan file `.env` asli ke Git:
-
-1. **Frontend (`frontend/.env.example` → `frontend/.env`):**
-   - `VITE_API_BASE_URL=http://localhost:5700/api/v1` — Base URL target API backend (opsional sebelum backend berjalan).
-   - `VITE_ANALYTICS_DASHBOARD_URL=http://localhost:8501` — URL lokal Streamlit agar dapat ditampilkan melalui iframe pada halaman `/analitik` (kosongkan jika tidak dipakai).
-   - `APP_URL` — URL publik aplikasi (opsional).
-2. **Dashboard Analitik (`dashboardAnalitik/.env.example` → `dashboardAnalitik/.env`):**
-   - `DATABASE_URL=postgres://<db_user>:<db_password>@localhost:5432/kiyaku_db` — String koneksi PostgreSQL lokal milik pengguna untuk `db.py` dan `import_csv_to_pg.py`.
+1. **Backend (`backend/.env.example` → `backend/.env`):**
+   - Wajib lokal/testing: `NODE_ENV=development`, `HOST=localhost`, `PORT=5700`, `DATABASE_URL` (koneksi Testing dengan role least-privilege `kiyaku_app`), `JWT_SECRET` (min. 16 karakter), `CORS_ORIGINS=http://localhost:3001,http://localhost:5173`.
+   - Gateway Analitik: `ANALYTICS_GATEWAY_ENABLED=true`, `ANALYTICS_INTERNAL_URL=http://127.0.0.1:8501`, `ANALYTICS_SESSION_SECRET`, `ANALYTICS_SERVICE_SECRET`, `ANALYTICS_COOKIE_SAMESITE=lax`.
+   - Opsional AI & Order Reader: `GEMINI_API_KEY=` (simpan hanya di backend / secret manager, **jangan pernah** menaruhnya di `VITE_*`), `ORDER_READER_URL`, `ORDER_READER_API_KEY`.
+   - Migration/Seed Testing (hanya saat menjalankan script CLI): `MIGRATION_DATABASE_URL` / `TEST_DATABASE_URL` (jangan taruh `TEST_DATABASE_URL` di environment Production).
+2. **Frontend (`frontend/.env.example` → `frontend/.env`):**
+   - `VITE_API_BASE_URL=http://localhost:5700/api/v1`
+   - `VITE_ANALYTICS_GATEWAY_URL=` (opsional; default memakai `/analytics/` melalui same-origin gateway)
+3. **Dashboard Analitik (`dashboardAnalitik/.env.example` → konfigurasi proses Streamlit):**
+   - **Mode Production / Gateway (`api`):** `ANALYTICS_MODE=production`, `ANALYTICS_DATA_SOURCE=api`, `KIYAKU_BACKEND_INTERNAL_URL=http://127.0.0.1:5700`, `ANALYTICS_SERVICE_SECRET=<secret>`.
+   - **Mode Preview / Development (`preview_dataset`):** `ANALYTICS_MODE=preview`, `ANALYTICS_DATA_SOURCE=preview_dataset` (menggunakan `dataset_dummy_kiyaku.csv`, **tanpa** `DATABASE_URL`, `ANALYTICS_SERVICE_SECRET`, maupun `KIYAKU_BACKEND_INTERNAL_URL`).
 
 ---
 
-## 7. Persiapan Database (`kiyaku_db`)
+## 4. Menjalankan Aplikasi Secara Lokal
 
-1. Buat database kosong `kiyaku_db` di PostgreSQL 17 lokal.
-2. Impor skema baseline dari [database/exports/kiyaku_db.sql](./database/exports/kiyaku_db.sql).
-3. Jalankan migrasi tabel historis analitik [database/migrations/003_analytics_historical_tables.sql](./database/migrations/003_analytics_historical_tables.sql) untuk membuat tabel `analytics_csv_staging` dan `analytics_financial_entries`.
-4. *(Opsional untuk mengisi 207 baris dataset historis analitik)* Setelah `dashboardAnalitik/.env` terkonfigurasi:
-   ```powershell
-   cd "dashboardAnalitik"
-   python import_csv_to_pg.py
-   ```
-   *(Gunakan parameter `--dry-run` jika ingin memeriksa hasil parsing CSV tanpa menulis ke database).*
+> Port terverifikasi saat ini: **Frontend `3001`**, **Backend `5700`** (`http://localhost:5700/api/v1`), **Streamlit Privat `8501`**. Port dapat disesuaikan melalui konfigurasi jika diperlukan.
 
----
-
-## 8. Cara Menjalankan Frontend (Windows PowerShell)
-
+### A. Menjalankan Backend (`backend/`)
 ```powershell
-cd "frontend"
+cd backend
 npm install
-npm run dev
+npm run dev    # atau: npm start
 ```
+Verifikasi cepat: `GET http://localhost:5700/healthz` mengembalikan `200 OK`.
 
-- Secara default (`frontend/package.json`), Vite berjalan pada `http://localhost:3000` (atau port berikutnya jika `3000` sedang dipakai).
-- Perintah verifikasi di `frontend/`:
-  - `npm run lint` — TypeScript typecheck (`tsc --noEmit`).
-  - `npm run build` — Build produksi (`vite build`).
-
----
-
-## 9. Cara Menjalankan Dashboard Analitik Streamlit (Windows PowerShell)
-
+### B. Menjalankan Frontend (`frontend/`)
+Jalankan pada port `3001` agar selaras dengan `CORS_ORIGINS` backend (`http://localhost:3001,http://localhost:5173`):
 ```powershell
-cd "dashboardAnalitik"
-python -m pip install -r requirements.txt
-python -m streamlit run app.py
+cd frontend
+npm install
+npm run dev -- --port 3001 --strictPort
 ```
 
-- Secara default Streamlit berjalan pada `http://localhost:8501`.
-- Jika `VITE_ANALYTICS_DASHBOARD_URL=http://localhost:8501` diatur pada `frontend/.env`, halaman `/analitik` di aplikasi React akan menampilkan dashboard Streamlit ini melalui iframe.
-- Apabila PostgreSQL lokal belum terhubung, dashboard tetap menyediakan pengunggahan manual file `.csv` / `.xlsx` (mis. `dataset_final_kiyaku.csv`) pada sidebar.
+### C. Menjalankan Dashboard Analitik Streamlit (`dashboardAnalitik/`)
+```powershell
+cd dashboardAnalitik
+python -m pip install -r requirements.txt
+```
+- **Mode Private Gateway (belakang Backend `/analytics`, `ADMIN_PUSAT` only):**
+  ```powershell
+  python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.baseUrlPath analytics --server.headless true
+  ```
+- **Mode Preview / Development (Dataset Agregat `dataset_dummy_kiyaku.csv`):**
+  ```powershell
+  $env:ANALYTICS_MODE="preview"; $env:ANALYTICS_DATA_SOURCE="preview_dataset"
+  python -m streamlit run app.py --server.headless true
+  ```
+
+### Arsitektur Analytics & Status Forecasting
+- **Production:** Streamlit hanya membaca Dedicated Analytics API (`/api/v1/analytics/*`) melalui Backend Authentication Gateway (`/analytics`, role `ADMIN_PUSAT` saja). Akses PostgreSQL langsung (`db.py`), fallback ke dataset dummy, unggah CSV manual, dan retraining UI **dinonaktifkan**.
+- **Forecasting:** Modul forecasting (`forecast_kiyaku.py` / `joblib.load()`) saat ini **dinonaktifkan** sampai provenance artifact dan kompatibilitas dependency dari tim Data Science dikonfirmasi.
 
 ---
 
-## 10. Dokumentasi Teknis Lanjutan
+## 5. Menjalankan Test
 
-- [Indeks Dokumentasi (`docs/README.md`)](./docs/README.md)
-- [Panduan Teknis Frontend (`docs/FRONTEND_TECHNICAL_GUIDE.md`)](./docs/FRONTEND_TECHNICAL_GUIDE.md)
-- [Pemetaan Dataset Analitik (`docs/ANALYTICS_DATA_MAPPING.md`)](./docs/ANALYTICS_DATA_MAPPING.md)
-- [Dokumentasi Database (`database/README.md`)](./database/README.md)
+- **Backend (`backend/`):**
+  - `npm test` — Menjalankan suite Vitest (`migrate`, `seed-katalog`, `products`, `transactions`, `analytics`, `analytics-gateway`, `reports-ai`)
+  - `npm run lint` — Menjalankan ESLint (`eslint .`)
+- **Frontend (`frontend/`):**
+  - `npm run lint` — TypeScript check (`tsc --noEmit`)
+  - `npx tsx --test src/data/__tests__/*.test.ts src/utils/__tests__/*.test.ts` — Unit tests frontend
+  - `npm run build` — Production build (`vite build`)
+- **Dashboard Analitik (`dashboardAnalitik/`):**
+  - `python -m unittest discover -s tests -v` — Unit & isolation tests Dual Data Source dan API client
+
+---
+
+## 6. Perbedaan Testing, Preview/Development, dan Production
+
+| Aspek | Testing (Lokal/QA) | Preview / Development (GitHub/Demo) | Production |
+|---|---|---|---|
+| **Database** | `kiyaku_testing` (`kiyaku_app`) | Tidak ada (tanpa akses DB) | Database operasional (`kiyaku_app`, `NODE_ENV=production`) |
+| **Sumber Data Analitik** | Dedicated Analytics API (`api`) | `dataset_dummy_kiyaku.csv` (`preview_dataset`) | Dedicated Analytics API (`api`, *fail-closed*) |
+| **Akses Streamlit** | Gateway lokal `/analytics` (`ADMIN_PUSAT`) | Standalone / dev preview (tanpa secret Production) | Privat di belakang Gateway (`/analytics`, `ADMIN_PUSAT` only) |
+
+---
+
+## 7. Troubleshooting
+
+- **Login gagal dengan HTTP 403 (`ERR_CORS_001`):** Port frontend (mis. `3000`) belum termasuk di `CORS_ORIGINS` pada `backend/.env`. Jalankan frontend di port `3001` (`npm run dev -- --port 3001 --strictPort`) atau tambahkan origin yang sesuai ke `CORS_ORIGINS` lalu restart backend.
+- **API base URL salah / tidak terhubung ke backend:** Periksa `VITE_API_BASE_URL` pada `frontend/.env` (pastikan `http://localhost:5700/api/v1` dan diakhiri `/api/v1`).
+- **Port sudah digunakan (`EADDRINUSE`):** Periksa proses yang listen di port `3001` / `5700` dan hentikan proses duplikat sebelum menjalankan ulang server.
+- **Backend tidak terhubung ke database:** Pastikan `DATABASE_URL` pada `backend/.env` mengarah ke database **Testing** yang valid dan CA/TLS sesuai (`DB_SSL_CA_PATH` / `DB_SSL_CA_PEM`).
+- **Analytics Dashboard tidak tersedia:** Pastikan backend berjalan, session `ADMIN_PUSAT` aktif, dan Streamlit berjalan privat di `127.0.0.1:8501` dengan `--server.baseUrlPath analytics` (serta `ANALYTICS_SERVICE_SECRET` cocok antara backend dan Streamlit).
+- **Perubahan `.env` frontend belum terbaca Vite:** Hentikan dan jalankan ulang `npm run dev -- --port 3001 --strictPort` karena Vite membaca `VITE_*` saat startup.

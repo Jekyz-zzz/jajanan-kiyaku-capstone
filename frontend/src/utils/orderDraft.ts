@@ -1,7 +1,12 @@
 import type { ProductItem } from '../data/productHppData';
 import type { ChannelCategory, TransactionItem } from '../data/transactionStore';
 import type { DrafPesanan } from '../services/api';
-import { isProductSellableInPos, resolvePosUnitPrice } from './priceCalculator';
+import {
+  isProductSellableInPos,
+  isToppingBasedZeroPriceMenu,
+  resolvePosUnitPrice,
+  validateSeblakCartState,
+} from './priceCalculator';
 
 export const AI_UNAVAILABLE_MESSAGE = 'AI tidak tersedia, silakan input manual';
 
@@ -34,25 +39,27 @@ function buildRow(args: {
       : isProductSellableInPos(product, args.channelCategory)
     : false;
 
-  if (!product || !sellable) {
+  if (!product || !sellable || args.flagged) {
     const why = !product
       ? args.menuId === null
         ? 'Tidak cocok dengan menu'
         : 'Menu tidak ditemukan di daftar produk'
-      : 'Produk tidak aktif atau harganya Rp0 di POS';
+      : !sellable
+      ? 'Produk tidak aktif atau harganya Rp0 di POS'
+      : null;
     return {
       productId: '',
       productName: args.fallbackName,
-      category: '',
+      category: product?.category || '',
       productKind: 'fixed',
-      salesUnit: 'porsi',
+      salesUnit: product?.salesUnit || 'porsi',
       quantity: args.quantity,
       unitPrice: 0,
       unitHpp: 0,
       subtotalPrice: 0,
       subtotalHpp: 0,
       itemNotes: args.notes || undefined,
-      aiReview: { reason: joinReasons(why, args.reason), unresolved: true },
+      aiReview: { reason: joinReasons(why, args.reason) || 'Perlu dicek kasir', unresolved: true },
     };
   }
 
@@ -70,9 +77,6 @@ function buildRow(args: {
     subtotalPrice: unitPrice * args.quantity,
     subtotalHpp: unitHpp * args.quantity,
     itemNotes: args.notes || undefined,
-    aiReview: args.flagged
-      ? { reason: args.reason || 'Perlu dicek kasir', unresolved: false }
-      : undefined,
   };
 }
 
@@ -182,4 +186,104 @@ export async function linkParseLogSafely(args: {
   } finally {
     if (timerId !== undefined) clearTimeout(timerId);
   }
+}
+
+export interface OrderCartValidationResult {
+  isValid: boolean;
+  error?: string;
+}
+
+/**
+ * Validate cart items before any transaction save (draft, selesai, or print).
+ * Blocks unresolved Order Reader items (missing productId or perlu_dicek/unresolved),
+ * invalid Rp0 items (other than valid topping-based Seblak), and Seblak without toppings.
+ */
+export function validateOrderCartForSubmit(
+  cartItems: TransactionItem[],
+  products: ProductItem[],
+  channelCategory: ChannelCategory
+): OrderCartValidationResult {
+  if (cartItems.length === 0) {
+    return { isValid: false, error: 'Pilih minimal 1 menu sebelum menyimpan.' };
+  }
+
+  for (const item of cartItems) {
+    if (!item.productId || item.aiReview?.unresolved) {
+      return {
+        isValid: false,
+        error:
+          'Ada item dari chat WA yang belum dipilih atau masih perlu dikonfirmasi (bertanda ⚠). Pilih varian/menu yang sesuai atau hapus item tersebut.',
+      };
+    }
+
+    const product = products.find((p) => String(p.id) === String(item.productId));
+    const isSeblakParent = product
+      ? isToppingBasedZeroPriceMenu(product, products, channelCategory) ||
+        (product.itemType === 'MENU' && resolvePosUnitPrice(product, channelCategory) <= 0)
+      : false;
+    if (!isSeblakParent && (!Number.isFinite(item.unitPrice) || item.unitPrice <= 0)) {
+      return {
+        isValid: false,
+        error: `Item "${item.productName}" memiliki harga Rp 0 yang tidak valid. Pilih varian/menu dengan harga valid.`,
+      };
+    }
+  }
+
+  const seblakCheck = validateSeblakCartState(cartItems, products, channelCategory);
+  if (!seblakCheck.isValid) {
+    return {
+      isValid: false,
+      error: seblakCheck.error || 'Seblak Rp0 wajib memiliki minimal 1 topping valid.',
+    };
+  }
+
+  return { isValid: true };
+}
+
+export interface ModalOutletContextInput {
+  initialDraftOutlet?: string | null;
+  activeOutletId: string;
+  activeOutletName: string;
+  activeOutlets: Array<{ id: string; name: string }>;
+  userOutlets?: Array<{ id: string; name: string }>;
+  isAdminPusat: boolean;
+}
+
+/**
+ * Resolve the initial physical outlet for NewTransactionModal safely within RBAC.
+ * Returns '' when global 'all' is selected and user has access to multiple outlets.
+ */
+export function resolveModalOutletContext(input: ModalOutletContextInput): string {
+  const allowedOutlets = input.isAdminPusat
+    ? input.activeOutlets
+    : input.activeOutlets.filter((o) =>
+        (input.userOutlets ?? []).some(
+          (uo) => String(uo.id) === String(o.id) || uo.name.toLowerCase() === o.name.toLowerCase()
+        )
+      );
+
+  if (input.initialDraftOutlet) {
+    const draftAllowed = allowedOutlets.find(
+      (o) =>
+        o.name.toLowerCase() === input.initialDraftOutlet!.toLowerCase() ||
+        String(o.id) === String(input.initialDraftOutlet)
+    );
+    if (draftAllowed) return draftAllowed.name;
+    return input.isAdminPusat ? input.initialDraftOutlet : '';
+  }
+
+  if (input.activeOutletId && input.activeOutletId !== 'all') {
+    const matchedActive = allowedOutlets.find(
+      (o) =>
+        String(o.id) === String(input.activeOutletId) ||
+        o.name.toLowerCase() === input.activeOutletName.toLowerCase()
+    );
+    if (matchedActive) return matchedActive.name;
+  }
+
+  if (allowedOutlets.length === 1) {
+    return allowedOutlets[0].name;
+  }
+
+  return '';
 }

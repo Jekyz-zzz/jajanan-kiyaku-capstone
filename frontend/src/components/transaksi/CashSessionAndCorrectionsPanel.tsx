@@ -26,6 +26,7 @@ export const CashSessionAndCorrectionsPanel: React.FC<CashSessionAndCorrectionsP
   const [actualQris, setActualQris] = useState('');
   const [showOpenForm, setShowOpenForm] = useState(false);
   const [showCloseForm, setShowCloseForm] = useState(false);
+  const [lastClosedSummary, setLastClosedSummary] = useState<any | null>(null);
 
   const [pendingCorrections, setPendingCorrections] = useState<any[]>([]);
   const [isProcessingCorr, setIsProcessingCorr] = useState<string | null>(null);
@@ -75,9 +76,14 @@ export const CashSessionAndCorrectionsPanel: React.FC<CashSessionAndCorrectionsP
     e.preventDefault();
     if (!currentSession?.id) return;
     try {
-      await cashSessionsApi.close(String(currentSession.id), {
+      const closeResult = await cashSessionsApi.close(String(currentSession.id), {
         actualCash: Number(actualCash || 0).toFixed(2),
         actualQris: Number(actualQris || 0).toFixed(2),
+      });
+      setLastClosedSummary({
+        sessionId: String(currentSession.id),
+        ...(closeResult?.reconciliation ?? {}),
+        unpaidDraftsCount: closeResult?.warnings?.unpaidDraftsCount ?? 0,
       });
       showToast('Sesi kas berhasil ditutup.', 'success');
       setShowCloseForm(false);
@@ -241,6 +247,88 @@ export const CashSessionAndCorrectionsPanel: React.FC<CashSessionAndCorrectionsP
           </button>
         </form>
       )}
+
+      {lastClosedSummary && (() => {
+        const fmt = (v: unknown) => `Rp ${Math.abs(Number(v ?? 0)).toLocaleString('id-ID')}`;
+        const fmtSigned = (v: unknown) => {
+          const n = Number(v ?? 0);
+          if (n === 0) return 'Rp0';
+          return `${n > 0 ? '+' : '-'}${fmt(n)}`;
+        };
+        const rows = [
+          {
+            label: 'Tunai',
+            opening: lastClosedSummary.openingCashExact,
+            system: lastClosedSummary.systemCashExact,
+            actual: lastClosedSummary.actualCashExact,
+            diff: lastClosedSummary.cashDiscrepancyExact,
+          },
+          {
+            label: 'QRIS',
+            opening: lastClosedSummary.openingQrisExact,
+            system: lastClosedSummary.systemQrisExact,
+            actual: lastClosedSummary.actualQrisExact,
+            diff: lastClosedSummary.qrisDiscrepancyExact,
+          },
+        ];
+        return (
+          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold text-[#1C1635]">
+                Ringkasan Tutup Kas (Sesi #{lastClosedSummary.sessionId})
+              </p>
+              <button
+                type="button"
+                onClick={() => setLastClosedSummary(null)}
+                className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                title="Tutup ringkasan"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {rows.map((r) => {
+                const isZero = Number(r.diff ?? 0) === 0;
+                return (
+                  <div
+                    key={r.label}
+                    className={`rounded-xl border px-3 py-2 text-[11px] space-y-0.5 ${
+                      isZero ? 'border-emerald-200 bg-emerald-50/60' : 'border-red-200 bg-red-50/60'
+                    }`}
+                  >
+                    <p className="font-semibold text-slate-700">{r.label}</p>
+                    <div className="flex justify-between text-slate-600">
+                      <span>{r.label === 'Tunai' ? 'Kas Awal' : 'QRIS Awal'}</span>
+                      <span>{fmt(r.opening)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Ekspektasi {r.label} (sistem)</span>
+                      <span>{fmt(r.system)}</span>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>{r.label === 'Tunai' ? 'Kas Aktual' : 'QRIS Aktual'}</span>
+                      <span>{fmt(r.actual)}</span>
+                    </div>
+                    <div
+                      className={`flex justify-between font-bold pt-0.5 border-t ${
+                        isZero ? 'text-emerald-700 border-emerald-200' : 'text-red-600 border-red-200'
+                      }`}
+                    >
+                      <span>Selisih {r.label}</span>
+                      <span>{fmtSigned(r.diff)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            {Number(lastClosedSummary.unpaidDraftsCount) > 0 && (
+              <p className="text-[11px] text-amber-700">
+                Perhatian: {lastClosedSummary.unpaidDraftsCount} draft/open bill belum dibayar pada sesi ini.
+              </p>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Pending Correction Requests (visible when any pending exist) */}
       {pendingCorrections.length > 0 && (

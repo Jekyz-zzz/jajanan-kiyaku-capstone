@@ -264,14 +264,77 @@ export const ingredientsApi = {
   },
 };
 
+export type ProductItemTypeApi = 'MENU' | 'TOPPING' | 'TAMBAHAN';
+
+export interface ProductApiRecord {
+  id: string;
+  categoryId: string | null;
+  categoryName: string | null;
+  sku: string;
+  name: string;
+  unit: string;
+  hppMethod: 'FIXED' | 'CUSTOM';
+  itemType: ProductItemTypeApi;
+  variant: string | null;
+  isActive: boolean;
+  prices?: Array<{
+    id: string;
+    productId: string;
+    salesChannelId: string;
+    salesChannelCode: string;
+    salesChannelName: string;
+    isOnline: boolean;
+    price: number;
+    priceExact: string;
+  }>;
+}
+
+const VALID_PRODUCT_ITEM_TYPES = new Set<ProductItemTypeApi>(['MENU', 'TOPPING', 'TAMBAHAN']);
+
+export function normalizeProductItemType(value: unknown): ProductItemTypeApi {
+  if (typeof value === 'string') {
+    const upper = value.trim().toUpperCase() as ProductItemTypeApi;
+    if (VALID_PRODUCT_ITEM_TYPES.has(upper)) {
+      return upper;
+    }
+  }
+  return 'MENU';
+}
+
+export function normalizeProductVariant(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function mapApiProduct(raw: Partial<ProductApiRecord> & Record<string, unknown>): ProductApiRecord {
+  return {
+    id: String(raw.id ?? ''),
+    categoryId: raw.categoryId != null ? String(raw.categoryId) : null,
+    categoryName: typeof raw.categoryName === 'string' ? raw.categoryName : null,
+    sku: typeof raw.sku === 'string' ? raw.sku : '',
+    name: typeof raw.name === 'string' ? raw.name : '',
+    unit: typeof raw.unit === 'string' && raw.unit ? raw.unit : 'pcs',
+    hppMethod: raw.hppMethod === 'CUSTOM' ? 'CUSTOM' : 'FIXED',
+    itemType: normalizeProductItemType(raw.itemType ?? raw.item_type),
+    variant: normalizeProductVariant(raw.variant),
+    isActive: raw.isActive !== false,
+    ...(Array.isArray(raw.prices) ? { prices: raw.prices } : {}),
+  };
+}
+
 export const productsApi = {
   async list(params?: Record<string, string | number | boolean | undefined>) {
     const res = await apiClient.get('/products', { params });
-    return unwrap<{ items: any[]; pagination: any }>(res);
+    const data = unwrap<{ items: Array<Partial<ProductApiRecord> & Record<string, unknown>>; pagination: Record<string, unknown> }>(res);
+    return {
+      ...data,
+      items: Array.isArray(data.items) ? data.items.map(mapApiProduct) : [],
+    };
   },
   async getById(id: string) {
     const res = await apiClient.get(`/products/${id}`);
-    return unwrap<any>(res);
+    return mapApiProduct(unwrap<Partial<ProductApiRecord> & Record<string, unknown>>(res));
   },
   async create(payload: {
     sku?: string;
@@ -280,11 +343,13 @@ export const productsApi = {
     categoryName?: string;
     unit?: string;
     hppMethod?: 'FIXED' | 'CUSTOM';
+    itemType?: ProductItemTypeApi;
+    variant?: string | null;
     isActive?: boolean;
     prices?: Array<{ salesChannelCode: string; price: number | string }>;
   }) {
     const res = await apiClient.post('/products', payload);
-    return unwrap<any>(res);
+    return mapApiProduct(unwrap<Partial<ProductApiRecord> & Record<string, unknown>>(res));
   },
   async update(
     id: string,
@@ -295,16 +360,18 @@ export const productsApi = {
       categoryName?: string;
       unit?: string;
       hppMethod?: 'FIXED' | 'CUSTOM';
+      itemType?: ProductItemTypeApi;
+      variant?: string | null;
       isActive?: boolean;
       prices?: Array<{ salesChannelCode: string; price: number | string }>;
     }
   ) {
     const res = await apiClient.patch(`/products/${id}`, payload);
-    return unwrap<any>(res);
+    return mapApiProduct(unwrap<Partial<ProductApiRecord> & Record<string, unknown>>(res));
   },
   async updateStatus(id: string, isActive: boolean) {
     const res = await apiClient.patch(`/products/${id}/status`, { isActive });
-    return unwrap<any>(res);
+    return mapApiProduct(unwrap<Partial<ProductApiRecord> & Record<string, unknown>>(res));
   },
   async upsertPrices(id: string, prices: Array<{ salesChannelCode: string; price: number | string }>) {
     const res = await apiClient.put(`/products/${id}/prices`, { prices });
@@ -535,7 +602,7 @@ export const reportsApi = {
 
 export const aiApi = {
   async ask(payload: { question: string; date?: string; outletId?: string }) {
-    const res = await apiClient.post('/ai/ask', payload);
+    const res = await apiClient.post('/ai/ask', payload, { timeout: 25000 });
     return unwrap<{ answer: string; contextSummary: any }>(res);
   },
 };
@@ -587,5 +654,21 @@ export const pesananApi = {
   async simpanHasil(logId: string, payload: { hasilFinal: Record<string, unknown>; notaId?: string }) {
     const res = await apiClient.patch(`/pesanan/baca/${logId}`, payload);
     return unwrap<any>(res);
+  },
+};
+
+export interface AnalyticsSessionResponse {
+  gatewayPath: string;
+  expiresAt: string;
+}
+
+export const analyticsSessionApi = {
+  async createSession() {
+    const res = await apiClient.post('/auth/analytics-session', {}, { withCredentials: true });
+    return unwrap<AnalyticsSessionResponse>(res);
+  },
+  async revokeSession() {
+    const res = await apiClient.post('/auth/analytics-session/logout', {}, { withCredentials: true });
+    return unwrap<{ revoked: boolean }>(res);
   },
 };

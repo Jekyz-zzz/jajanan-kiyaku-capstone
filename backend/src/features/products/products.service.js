@@ -10,6 +10,8 @@ function mapProduct(row) {
     name: row.name,
     unit: row.unit,
     hppMethod: row.hppMethod,
+    itemType: row.itemType ?? 'MENU',
+    variant: row.variant ?? null,
     isActive: Boolean(row.isActive),
   };
 }
@@ -109,7 +111,8 @@ export async function getProductPrices(productId, user, repo = productsRepositor
 }
 
 export async function createProduct(payload, repo = productsRepository) {
-  const duplicateName = await repo.findProductByName(payload.name);
+  const targetVariant = payload.variant ?? null;
+  const duplicateName = await repo.findProductByName(payload.name, null, targetVariant);
   if (duplicateName) {
     throw new ConflictError(`Product "${payload.name}" already exists`);
   }
@@ -123,6 +126,8 @@ export async function createProduct(payload, repo = productsRepository) {
       categoryName: payload.categoryName,
       unit: payload.unit ?? 'pcs',
       hppMethod: payload.hppMethod ?? 'FIXED',
+      itemType: payload.itemType ?? 'MENU',
+      variant: targetVariant,
       isActive: payload.isActive ?? true,
       prices: payload.prices ?? [],
       outletIds: payload.outletIds,
@@ -153,10 +158,12 @@ export async function updateProduct(productId, payload, repo = productsRepositor
     throw new NotFoundError('Product not found');
   }
 
-  if (payload.name !== undefined) {
-    const duplicateName = await repo.findProductByName(payload.name, String(productId));
+  if (payload.name !== undefined || payload.variant !== undefined) {
+    const targetName = payload.name ?? existing.name;
+    const targetVariant = payload.variant !== undefined ? payload.variant : (existing.variant ?? null);
+    const duplicateName = await repo.findProductByName(targetName, String(productId), targetVariant);
     if (duplicateName) {
-      throw new ConflictError(`Product "${payload.name}" already exists`);
+      throw new ConflictError(`Product "${targetName}" already exists`);
     }
   }
 

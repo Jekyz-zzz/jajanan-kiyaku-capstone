@@ -45,4 +45,23 @@ export const authRepository = {
     );
     return rows;
   },
+
+  /**
+   * Look up active status and role code for a user by ID.
+   * @param {string | number | bigint} userId
+   */
+  async findUserAuthStatusById(userId) {
+    const { rows } = await query(
+      `SELECT
+         u.id::text AS id,
+         u.is_active AS "isActive",
+         r.code AS "roleCode"
+       FROM public.users u
+       JOIN public.roles r ON r.id = u.role_id
+       WHERE u.id = $1::bigint
+       LIMIT 1`,
+      [String(userId)]
+    );
+    return rows[0] ?? null;
+  },
 };

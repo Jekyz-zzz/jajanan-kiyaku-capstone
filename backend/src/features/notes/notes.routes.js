@@ -9,6 +9,16 @@ import {
   PayNoteSchema,
 } from './notes.schema.js';
 
+/**
+ * Legacy isolated FR-002 Notes router.
+ *
+ * Superseded by `/api/v1/order-reader` (WhatsApp parsing) and
+ * `/api/v1/transactions` (`DRAFT` / `SALE` / `CANCELLED` lifecycle).
+ * Kept isolated: `auth.middleware.js` rejects legacy `'owner'`/`'employee'`
+ * tokens with 401, and `requireRole('owner', 'employee')` blocks valid
+ * `ADMIN_PUSAT`/`KASIR` tokens with 403 so unmigrated `order_notes` queries
+ * cannot be reached. Do not add Kiyaku roles without full schema reconciliation.
+ */
 export function createNotesRouter({ repo, jwtSecret } = {}) {
   const router = express.Router();
   const authenticate = createAuthenticateMiddleware({ jwtSecret });

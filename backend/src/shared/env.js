@@ -31,6 +31,12 @@ const EnvSchema = z
       .url()
       .default('https://kiyaku-order-reader-api.vercel.app/parse-order'),
     ORDER_READER_API_KEY: z.string().trim().min(1).optional(),
+    ANALYTICS_INTERNAL_URL: z.string().trim().url().default('http://127.0.0.1:8501'),
+    ANALYTICS_GATEWAY_ENABLED: z.enum(['true', 'false']).default('true'),
+    ANALYTICS_SESSION_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+    ANALYTICS_SESSION_SECRET: z.string().min(16).optional(),
+    ANALYTICS_SERVICE_SECRET: z.string().min(16).optional(),
+    ANALYTICS_COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== 'test') {
