@@ -1,0 +1,61 @@
+{
+  "waktu_wib": "2026-12-18T09:39:49.131987+07:00",
+  "express_readyz": 200,
+  "fastapi_health": {
+    "status": "ok",
+    "data_source": "express"
+  },
+  "gerai": "Warung Jajanan Kiyaku",
+  "role": "ADMIN_PUSAT",
+  "hasil": [
+    {
+      "pertanyaan": "Ringkasan lemarin?",
+      "tanggal_wib": "2026-12-17",
+      "gerai_id": "1",
+      "hasTransactions": false,
+      "http": 200,
+      "status": "no_data",
+      "mode": "gemini",
+      "source": "express",
+      "jawaban": "Data laporan untuk 2026-12-17 (gerai 1) belum tersedia.",
+      "lulus": true
+    },
+    {
+      "pertanyaan": "How much was revenue yesterday?",
+      "tanggal_wib": "2026-12-17",
+      "gerai_id": "1",
+      "hasTransactions": false,
+      "http": 200,
+      "status": "no_data",
+      "mode": "gemini",
+      "source": "express",
+      "jawaban": "Data laporan untuk 2026-12-17 (gerai 1) belum tersedia.",
+      "lulus": true
+    },
+    {
+      "pertanyaan": "Daily summary 2 days ago?",
+      "tanggal_wib": "2026-12-16",
+      "gerai_id": "1",
+      "hasTransactions": false,
+      "http": 200,
+      "status": "no_data",
+      "mode": "gemini",
+      "source": "express",
+      "jawaban": "Data laporan untuk 2026-12-16 (gerai 1) belum tersedia.",
+      "lulus": true
+    },
+    {
+      "pertanyaan": "Untung hari ini berapa?",
+      "tanggal_wib": "2026-12-18",
+      "gerai_id": "1",
+      "hasTransactions": false,
+      "http": 200,
+      "status": "no_data",
+      "mode": "gemini",
+      "source": "express",
+      "jawaban": "Data laporan untuk 2026-12-18 (gerai 1) belum tersedia.",
+      "lulus": true
+    }
+  ],
+  "lulus": 4
+}
