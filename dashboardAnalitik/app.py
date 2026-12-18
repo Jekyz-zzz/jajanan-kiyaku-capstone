@@ -8,6 +8,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 import gdown
+import requests
+import os
 from forecast_kiyaku import HARI_INDONESIA, load_artifact, prediksi_n_hari, train_from_dataframe
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -27,22 +29,91 @@ def _get_gdrive_model_id() -> str:
         return DEFAULT_GDRIVE_ID
     
 
+def download_gdrive_model(file_id, output_path):
+    session = requests.Session()
+
+    url = "https://drive.google.com/uc"
+
+    response = session.get(
+        url,
+        params={
+            "export": "download",
+            "id": file_id
+        },
+        stream=True,
+        timeout=120
+    )
+
+    token = None
+
+    for key, value in response.cookies.items():
+        if key.startswith("download_warning"):
+            token = value
+            break
+
+    if token:
+        response.close()
+        response = session.get(
+            url,
+            params={
+                "export": "download",
+                "id": file_id,
+                "confirm": token
+            },
+            stream=True,
+            timeout=120
+        )
+
+    response.raise_for_status()
+
+    content_type = response.headers.get("Content-Type", "")
+
+    if "text/html" in content_type.lower():
+        response.close()
+        raise RuntimeError(
+            "Google Drive mengirim halaman HTML, bukan file model."
+        )
+
+    temp_path = str(output_path) + ".tmp"
+
+    try:
+        with open(temp_path, "wb") as f:
+            for chunk in response.iter_content(1024 * 1024):
+                if chunk:
+                    f.write(chunk)
+
+        if os.path.getsize(temp_path) == 0:
+            raise RuntimeError("File model kosong.")
+
+        os.replace(temp_path, output_path)
+
+    finally:
+        response.close()
+
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+    return str(output_path)
+
 @st.cache_resource
 def get_forecast_artifact():
-    # Unduh otomatis dari Google Drive jika file model belum ada di disk
+
     if not MODEL_PATH.exists():
         file_id = _get_gdrive_model_id()
-        url = f"https://drive.google.com/uc?id={file_id}"
+
         try:
-            with st.spinner("Mengunduh model forecasting dari Google Drive..."):
-                gdown.download(url, str(MODEL_PATH), quiet=True)
+            with st.spinner("Mengunduh model forecasting..."):
+                download_gdrive_model(file_id, MODEL_PATH)
+
         except Exception as e:
-            st.warning(f"Gagal mengunduh model dari Google Drive: {e}")
+            st.error(f"Gagal mengunduh model: {e}")
+            return None
 
-    if MODEL_PATH.exists():
+    try:
         return load_artifact(MODEL_PATH)
-
-    return None
+    except Exception as e:
+        st.error(f"Gagal membaca model: {e}")
+        return None
 
 # KONFIGURASI HALAMAN
 st.set_page_config(
