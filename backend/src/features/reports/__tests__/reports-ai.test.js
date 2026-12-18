@@ -140,6 +140,7 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     expect(dailyRes.status).toBe(200);
     expect(dailyRes.body.data.totalIncome).toBe(250000);
     expect(dailyRes.body.data.netProfit).toBe(200000);
+    expect(dailyRes.body.data.hasTransactions).toBe(true);
 
     const dashRes = await request(app)
       .get('/api/v1/reports/dashboard')
@@ -219,6 +220,7 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     let capturedPrompt = '';
     let capturedUrl = '';
     let capturedHeaders = {};
+    let finishReason = 'STOP';
     const mockFetch = async (url, options) => {
       capturedUrl = url;
       capturedHeaders = options.headers || {};
@@ -230,8 +232,13 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
           return {
             candidates: [
               {
+                finishReason,
                 content: {
-                  parts: [{ text: 'Laba bersih harian tercatat Rp 200.000.' }],
+                  parts: [
+                    { thought: true, text: 'Internal reasoning' },
+                    { text: 'Laba bersih harian tercatat Rp 200.000.' },
+                    { text: '\nProduk dengan margin tinggi adalah Seblak Original.' },
+                  ],
                 },
               },
             ],
@@ -257,6 +264,9 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
 
     expect(aiRes.status).toBe(200);
     expect(aiRes.body.data.answer).toContain('200.000');
+    expect(aiRes.body.data.answer).toContain('Produk dengan margin tinggi adalah Seblak Original.');
+    expect(aiRes.body.data.answer).not.toContain('Internal reasoning');
+    expect(capturedPrompt).toContain('bahasa Indonesia');
     expect(aiRes.body.data.contextSummary.netProfit).toBe(200000);
     expect(capturedUrl).toBe(
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent'
@@ -267,6 +277,15 @@ describe('Phase 5.18: Reports & Grounded AI Assistant', () => {
     expect(capturedPrompt).toContain('Seblak Original');
     expect(capturedPrompt).toContain('KAS_TUNAI');
     expect(capturedPrompt).not.toContain('mock-gemini-key');
+
+    finishReason = 'MAX_TOKENS';
+    const incomplete = await request(app)
+      .post('/api/v1/ai/ask')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ question: 'Ringkasan laba hari ini?' });
+    expect(incomplete.status).toBe(502);
+    expect(incomplete.body.error.message).toContain('belum menyelesaikan jawaban');
+    expect(incomplete.body.data).toBeUndefined();
   });
 
   it('sanitizes Gemini API errors and keeps secret headers redacted in logger', async () => {

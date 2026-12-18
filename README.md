@@ -123,7 +123,7 @@ python -m pip install -r requirements.txt
 
 ## 8. Asisten laporan harian (Week 4)
 
-**Lingkup PR AI Service.** FastAPI dan dokumentasi ditambahkan di sini. Integrasi POS → Express → FastAPI yang dijelaskan di bawah telah diuji pada deployment Railway staging Week 4. Branch `main` saat PR ini dibuat belum memiliki bridge FastAPI, penerusan filter gerai frontend, atau perubahan konfigurasi Express tersebut. Tim dapat mengintegrasikan perubahan Express dan frontend teruji sebagai langkah berikutnya.
+**Integrasi Week 4.** Layanan FastAPI dan dokumentasi tersedia dari PR #14. Perubahan lanjutan menambahkan bridge Express, kontrak laporan harian, dan penerusan filter gerai POS. Alur POS → Express → FastAPI telah diuji pada deployment Railway staging Week 4. Aktifkan bridge dengan `FASTAPI_CHAT_URL` dan token layanan yang sama untuk memakai FastAPI pada topik laporan harian.
 
 Asisten POS dapat membaca pemasukan, pengeluaran, laba, selisih tunai/QRIS, dan ringkasan harian melalui akun `ADMIN_PUSAT`. Login menggunakan email melalui Express. Kasir ditolak oleh middleware role. Topik HPP dan saldo akun tetap memakai fitur AI Express yang sudah ada.
 

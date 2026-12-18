@@ -18,7 +18,7 @@ export async function askFinancialAssistant(question, deps = {}) {
 
   const apiKey = deps.apiKey ?? env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new AppError(503, 'ERR_AI_001', 'AI Assistant is not configured');
+    throw new AppError(503, 'ERR_AI_001', 'Asisten AI belum dikonfigurasi.');
   }
 
   const repo = deps.reportsRepo;
@@ -60,11 +60,12 @@ export async function askFinancialAssistant(question, deps = {}) {
   };
 
   const prompt = [
-    'You are the financial assistant for UMKM Jajanan Kiyaku.',
-    'Answer concisely based ONLY on the recorded JSON data below.',
-    'If the requested metric or period is not present in the JSON data, state clearly that the data is not available. Do NOT fabricate numbers.',
+    'Kamu adalah asisten keuangan UMKM Jajanan Kiyaku.',
+    'Seluruh jawaban harus menggunakan bahasa Indonesia, terlepas dari bahasa pertanyaan.',
+    'Jawab secara ringkas dan lengkap, hanya berdasarkan data JSON di bawah.',
+    'Jika metrik atau periode yang diminta tidak ada dalam data, jelaskan bahwa datanya belum tersedia. Jangan mengarang angka.',
     `Data: ${JSON.stringify(contextPayload)}`,
-    `Owner question: ${question}`,
+    `Pertanyaan pemilik: ${question}`,
   ].join('\n');
 
   const fetchImpl = deps.fetchImpl || fetch;
@@ -81,21 +82,31 @@ export async function askFinancialAssistant(question, deps = {}) {
       },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: 4096 },
       }),
       signal: AbortSignal.timeout(20000),
     });
   } catch {
-    throw new AppError(502, 'ERR_AI_002', 'External AI service is unavailable or timed out');
+    throw new AppError(502, 'ERR_AI_002', 'Layanan AI sedang tidak tersedia atau waktu tunggu habis.');
   }
 
   if (!response.ok) {
-    throw new AppError(502, 'ERR_AI_002', 'External AI service returned an error');
+    throw new AppError(502, 'ERR_AI_002', 'Layanan AI sedang mengalami gangguan.');
   }
 
   const body = await response.json();
-  const answer = body?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+  const candidate = body?.candidates?.[0];
+  if (candidate?.finishReason && candidate.finishReason !== 'STOP') {
+    throw new AppError(502, 'ERR_AI_002', 'Layanan AI belum menyelesaikan jawaban. Silakan coba lagi.');
+  }
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const answer = parts
+    .filter((part) => typeof part?.text === 'string' && !part.thought)
+    .map((part) => part.text)
+    .join('')
+    .trim();
   if (!answer) {
-    throw new AppError(502, 'ERR_AI_002', 'External AI service returned an empty response');
+    throw new AppError(502, 'ERR_AI_002', 'Layanan AI belum mengembalikan jawaban.');
   }
 
   return {

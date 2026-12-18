@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const AskAiSchema = z
   .object({
     question: z.string().trim().min(2).max(500),
+    topic: z.enum(['daily', 'hpp_and_balance']).optional(),
     date: z
       .string()
       .trim()

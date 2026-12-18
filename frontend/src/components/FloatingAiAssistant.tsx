@@ -10,6 +10,7 @@ import {
 import { aiApi } from '../services/api';
 import { aiRecommendationBridge, HppRecommendation } from '../data/aiRecommendationBridge';
 import { useProfileStore } from '../hooks/useProfileStore';
+import { outletStore } from '../data/outletStore';
 
 interface FloatingAiAssistantProps {
   isOpen: boolean;
@@ -17,6 +18,17 @@ interface FloatingAiAssistantProps {
   initialPrompt?: string | null;
   onConsumeInitialPrompt?: () => void;
 }
+
+type AssistantTopic = 'daily' | 'hpp_and_balance';
+
+const assistantErrorMessages: Record<string, string> = {
+  ERR_AI_001: 'Asisten AI belum dikonfigurasi pada server.',
+  ERR_AI_002: 'Asisten belum menyelesaikan permintaan. Silakan coba lagi sebentar.',
+  ERR_RATE_001: 'Terlalu banyak pertanyaan. Coba lagi dalam satu menit.',
+  ERR_VAL_001: 'Pertanyaan atau pilihan gerai tidak valid. Periksa kembali isianmu.',
+  ERR_AUTH_001: 'Sesi masuk tidak berlaku. Silakan masuk kembali.',
+  ERR_AUTH_002: 'Akunmu tidak memiliki akses ke asisten.',
+};
 
 interface ChatMessage {
   id: string;
@@ -50,6 +62,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
   ]);
 
   const [input, setInput] = useState('');
+  const [topic, setTopic] = useState<AssistantTopic>('daily');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -65,7 +78,8 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
 
   useEffect(() => {
     if (isOpen && initialPrompt && initialPrompt.trim()) {
-      handleSendMessage(initialPrompt);
+      setTopic('daily');
+      handleSendMessage(initialPrompt, 'daily');
       onConsumeInitialPrompt?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,7 +92,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     navigate('/produk-hpp');
   };
 
-  const handleSendMessage = (userText: string) => {
+  const handleSendMessage = (userText: string, messageTopic: AssistantTopic = topic) => {
     if (!userText.trim() || isTyping) return;
 
     const userMsg: ChatMessage = {
@@ -93,7 +107,12 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
 
     void (async () => {
       try {
-        const res = await aiApi.ask({ question: userText });
+        const activeOutletId = outletStore.getActiveOutletId();
+        const res = await aiApi.ask({
+          question: userText,
+          topic: messageTopic,
+          outletId: messageTopic === 'daily' && activeOutletId !== 'all' ? activeOutletId : undefined,
+        });
         const replyText = res?.answer?.trim();
         setMessages((prev) => [
           ...prev,
@@ -109,10 +128,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
           {
             id: `ai-${Date.now()}`,
             sender: 'ai',
-            text:
-              err?.code === 'ERR_AI_001'
-                ? 'Asisten AI belum dikonfigurasi pada server (GEMINI_API_KEY belum tersedia).'
-                : err?.message || 'Asisten AI tidak tersedia saat ini.',
+            text: assistantErrorMessages[err?.code] || 'Asisten AI tidak tersedia saat ini. Silakan coba lagi.',
           },
         ]);
       } finally {
@@ -191,7 +207,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                       : 'bg-white border border-purple-100/80 text-slate-800 shadow-xs rounded-bl-xs'
                   }`}
                 >
-                  <p className="whitespace-pre-line break-words">{m.text}</p>
+                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</p>
 
                   {/* ============================================================== */}
                   {/* COMPACT CARD PREVIEW REKOMENDASI HPP                           */}
@@ -265,7 +281,11 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                       <button
                         key={sIdx}
                         disabled={isTyping}
-                        onClick={() => handleSendMessage(sug)}
+                        onClick={() => {
+                          const messageTopic = /margin|saldo akun/i.test(sug) ? 'hpp_and_balance' : 'daily';
+                          setTopic(messageTopic);
+                          handleSendMessage(sug, messageTopic);
+                        }}
                         className="px-2.5 py-1 rounded-full bg-white hover:bg-[#EDE7F6] disabled:opacity-50 border border-purple-100 text-[#3C21B7] text-[10px] font-medium transition-colors shadow-2xs cursor-pointer"
                       >
                         {sug}
@@ -287,6 +307,20 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
             <div ref={messagesEndRef} />
           </div>
 
+          <div className="px-3 pt-2 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0">
+            <label htmlFor="kiyaku-assistant-topic" className="text-xs text-slate-600">Topik</label>
+            <select
+              id="kiyaku-assistant-topic"
+              value={topic}
+              disabled={isTyping}
+              onChange={(e) => setTopic(e.target.value as AssistantTopic)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800"
+            >
+              <option value="daily">Laporan harian</option>
+              <option value="hpp_and_balance">HPP &amp; saldo akun</option>
+            </select>
+          </div>
+
           {/* Message Input Footer */}
           <div className="p-3 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0">
             <input
@@ -299,7 +333,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                   handleSendMessage(input);
                 }
               }}
-              placeholder="Tanyakan omzet, laba, pengeluaran, atau HPP..."
+              placeholder={topic === 'daily' ? 'Tanyakan omzet, laba, atau selisih kas...' : 'Tanyakan HPP, margin, atau saldo akun...'}
               className="flex-1 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8B63DA] transition-all disabled:opacity-60"
             />
             <button

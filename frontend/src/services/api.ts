@@ -1,8 +1,12 @@
 import axios, { AxiosError, AxiosInstance } from 'axios';
 
+const kiyakuBackendUrl = import.meta.env?.VITE_KIYAKU_BACKEND_URL?.trim().replace(/\/+$/, '');
+const kiyakuApiBaseUrl = kiyakuBackendUrl &&
+  (kiyakuBackendUrl.endsWith('/api/v1') ? kiyakuBackendUrl : `${kiyakuBackendUrl}/api/v1`);
 const API_BASE_URL =
   import.meta.env?.VITE_API_BASE_URL ||
   import.meta.env?.VITE_API_URL ||
+  kiyakuApiBaseUrl ||
   (import.meta.env?.PROD ? '/api/v1' : 'http://localhost:5700/api/v1');
 
 const TOKEN_STORAGE_KEY = 'kiyaku_access_token';
@@ -601,7 +605,7 @@ export const reportsApi = {
 };
 
 export const aiApi = {
-  async ask(payload: { question: string; date?: string; outletId?: string }) {
+  async ask(payload: { question: string; date?: string; outletId?: string; topic?: 'daily' | 'hpp_and_balance' }) {
     const res = await apiClient.post('/ai/ask', payload, { timeout: 25000 });
     return unwrap<{ answer: string; contextSummary: any }>(res);
   },
