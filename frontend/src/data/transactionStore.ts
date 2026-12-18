@@ -1092,10 +1092,14 @@ class TransactionStore {
           grossProfit: Number(t.netAmountExact ?? gross),
           grossMarginPct: 0,
           status: mapStatus(t.status),
-          payment: {
-            method: 'tunai',
-            account: 'kas_tunai',
-          },
+          payment: (() => {
+            const pmCode = String(t.paymentMethodCode || '').toUpperCase();
+            if (pmCode === 'QRIS') return { method: 'qris' as PaymentMethod, account: 'saldo_qris' as PaymentAccountType };
+            if (pmCode === 'BANK_TRANSFER' || pmCode === 'TRANSFER') {
+              return { method: 'transfer' as PaymentMethod, account: 'rekening_bank' as PaymentAccountType };
+            }
+            return { method: 'tunai' as PaymentMethod, account: 'kas_tunai' as PaymentAccountType };
+          })(),
           actor: String(t.createdBy || 'System'),
         };
       });
