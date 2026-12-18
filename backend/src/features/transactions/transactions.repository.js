@@ -218,7 +218,13 @@ export const transactionsRepository = {
     const offsetIdx = dataParams.length;
 
     const { rows } = await query(
-      `SELECT ${TX_HEADER_SELECT}
+      `SELECT ${TX_HEADER_SELECT},
+         (SELECT pm.code
+            FROM public.payments pay
+            JOIN public.payment_methods pm ON pm.id = pay.payment_method_id
+           WHERE pay.transaction_id = t.id
+           ORDER BY pay.id ASC
+           LIMIT 1) AS "paymentMethodCode"
        ${TX_HEADER_JOINS}
        ${whereClause}
        ORDER BY t.transaction_date DESC, t.id DESC
