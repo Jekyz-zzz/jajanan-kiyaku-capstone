@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { env } from './env.js';
+import { logger } from './logger.js';
 
 const { Pool } = pg;
 
@@ -67,9 +68,13 @@ function buildPoolConfig() {
 
 export const pool = new Pool({
   ...buildPoolConfig(),
-  max: 15,
+  max: env.DB_POOL_MAX,
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 5_000,
+});
+
+pool.on('error', (err) => {
+  logger.error({ err }, 'Unexpected PostgreSQL idle client error');
 });
 
 /**

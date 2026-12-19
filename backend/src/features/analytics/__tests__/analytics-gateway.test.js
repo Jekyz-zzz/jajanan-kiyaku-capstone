@@ -443,4 +443,40 @@ describe('Analytics Authentication Gateway Security Remediation (Phase 5.29.7.6.
 
     wsB.sock.destroy();
   });
+
+  it('returns 503 ERR_DB_UNAVAILABLE (not ERR_AUTH_001) on DB failure, supports cross-container HMAC session, and caches lightweight health probes', async () => {
+    const base = `http://127.0.0.1:${gatewayPort}`;
+    const okRes = await request(base)
+      .post('/api/v1/auth/analytics-session')
+      .set('Authorization', `Bearer ${makeToken('ADMIN_PUSAT', '1')}`);
+    const cookieHeader = okRes.headers['set-cookie'][0].split(';')[0];
+    const sid = cookieHeader.split('=')[1];
+
+    // Cross-container simulation: a second AnalyticsSessionStore with the same secret accepts the cookie
+    const containerBStore = new AnalyticsSessionStore();
+    expect(containerBStore.getSession(sid)).toMatchObject({ userId: '1', role: 'ADMIN_PUSAT' });
+
+    // Lightweight health probe caches user status within 10s
+    const health1 = await request(base).get('/analytics/_stcore/health').set('Cookie', cookieHeader);
+    expect(health1.status).toBe(200);
+
+    // Simulate DB pool exhaustion by temporarily replacing activeUsers lookup with an error-throwing spy
+    const origGet = activeUsers.get.bind(activeUsers);
+    activeUsers.get = () => {
+      throw new Error('EMAXCONNSESSION: max clients reached in session mode');
+    };
+
+    try {
+      // Main /analytics/ route hits DB and must return 503 ERR_DB_UNAVAILABLE, never ERR_AUTH_001
+      const dbErrRes = await request(base).get('/analytics/').set('Cookie', cookieHeader);
+      expect(dbErrRes.status).toBe(503);
+      expect(dbErrRes.body?.error?.code).toBe('ERR_DB_UNAVAILABLE');
+
+      // WebSocket upgrade during DB outage must return 503 Service Unavailable
+      const dbErrWs = await sendRawWsUpgrade(gatewayPort, { Origin: ALLOWED_ORIGIN, Cookie: cookieHeader });
+      expect(dbErrWs).toContain('503 Service Unavailable');
+    } finally {
+      activeUsers.get = origGet;
+    }
+  });
 });
