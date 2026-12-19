@@ -227,7 +227,8 @@ export function findProductByName(
   return nameMatches[0];
 }
 
-const PRODUCT_SYNC_CONCURRENCY = 4;
+const PRODUCT_SYNC_CONCURRENCY = 2;
+const PRODUCT_SYNC_COOLDOWN_MS = 10_000;
 
 export async function mapWithConcurrency<T, R>(
   items: readonly T[],
@@ -257,6 +258,7 @@ class ProductStore {
   private products: ProductItem[] = [];
   private listeners: Set<() => void> = new Set();
   private syncPromises = new Map<boolean, Promise<ProductItem[]>>();
+  private lastSyncedAt = new Map<boolean, number>();
 
   constructor() {
     this.loadFromStorage();
@@ -620,20 +622,31 @@ class ProductStore {
   }
 
   /**
-   * Mencegah beberapa sinkronisasi dengan role yang sama berjalan bersamaan.
+   * Mencegah beberapa sinkronisasi dengan role yang sama berjalan bersamaan
+   * atau berulang terlalu cepat dalam jeda cooldown.
    */
-  public syncFromBackend(isAdminPusat = false): Promise<ProductItem[]> {
+  public syncFromBackend(isAdminPusat = false, force = false): Promise<ProductItem[]> {
     const existingSync = this.syncPromises.get(isAdminPusat);
 
     if (existingSync) {
       return existingSync;
     }
 
-    const syncPromise = this.performSyncFromBackend(isAdminPusat).finally(() => {
-      if (this.syncPromises.get(isAdminPusat) === syncPromise) {
-        this.syncPromises.delete(isAdminPusat);
-      }
-    });
+    const lastSync = this.lastSyncedAt.get(isAdminPusat) ?? 0;
+    if (!force && this.products.length > 0 && Date.now() - lastSync < PRODUCT_SYNC_COOLDOWN_MS) {
+      return Promise.resolve(this.getProducts());
+    }
+
+    const syncPromise = this.performSyncFromBackend(isAdminPusat)
+      .then((items) => {
+        this.lastSyncedAt.set(isAdminPusat, Date.now());
+        return items;
+      })
+      .finally(() => {
+        if (this.syncPromises.get(isAdminPusat) === syncPromise) {
+          this.syncPromises.delete(isAdminPusat);
+        }
+      });
 
     this.syncPromises.set(isAdminPusat, syncPromise);
 

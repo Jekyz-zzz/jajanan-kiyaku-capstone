@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { env } from '../../shared/env.js';
+import { logger } from '../../shared/logger.js';
 
 export const ANALYTICS_SESSION_COOKIE = 'kiyaku_analytics_sid';
 const DEV_FALLBACK_SESSION_SECRET = 'dev-only-analytics-session-secret-change';
@@ -57,16 +58,23 @@ function closeSocketWithWs4401(sock) {
 }
 
 export class AnalyticsSessionStore {
-  constructor() {
+  constructor({ sessionSecret } = {}) {
+    this.sessionSecret = sessionSecret;
     this.sessions = new Map();
     this.wsConnections = new Map();
+    this.revokedSessions = new Map();
+    this.userStatusCache = new Map();
   }
 
   createSession({ userId, role, ttlSeconds = env.ANALYTICS_SESSION_TTL_SECONDS }) {
     this.pruneExpired();
-    const sessionId = crypto.randomBytes(32).toString('hex');
+    const jti = crypto.randomBytes(16).toString('hex');
     const now = Date.now();
     const expiresAt = now + ttlSeconds * 1000;
+    const sessionId = signHmacToken(
+      { jti, sub: String(userId), role, iat: now, exp: expiresAt },
+      resolveAnalyticsSessionSecret(this.sessionSecret)
+    );
     const record = {
       sessionId,
       userId: String(userId),
@@ -80,13 +88,29 @@ export class AnalyticsSessionStore {
 
   getSession(sessionId) {
     if (!sessionId || typeof sessionId !== 'string') return null;
+    if (this.revokedSessions.has(sessionId)) return null;
+
     const record = this.sessions.get(sessionId);
-    if (!record) return null;
-    if (Date.now() >= record.expiresAt) {
-      this.revokeSession(sessionId);
-      return null;
+    if (record) {
+      if (Date.now() >= record.expiresAt) {
+        this.revokeSession(sessionId);
+        return null;
+      }
+      return record;
     }
-    return record;
+
+    const payload = verifyHmacToken(sessionId, resolveAnalyticsSessionSecret(this.sessionSecret));
+    if (!payload || !payload.sub || !payload.role) return null;
+
+    const hydrated = {
+      sessionId,
+      userId: String(payload.sub),
+      role: payload.role,
+      createdAt: typeof payload.iat === 'number' ? payload.iat : Date.now(),
+      expiresAt: payload.exp,
+    };
+    this.sessions.set(sessionId, hydrated);
+    return hydrated;
   }
 
   registerWebSocket(sessionId, entry) {
@@ -127,8 +151,25 @@ export class AnalyticsSessionStore {
 
   revokeSession(sessionId) {
     if (!sessionId) return false;
+    const existing = this.sessions.get(sessionId);
+    const expiresAt = existing?.expiresAt ?? Date.now() + env.ANALYTICS_SESSION_TTL_SECONDS * 1000;
+    this.revokedSessions.set(sessionId, expiresAt);
     this.closeSessionWebSockets(sessionId);
     return this.sessions.delete(sessionId);
+  }
+
+  getCachedUserStatus(userId, maxAgeMs = 10_000) {
+    const entry = this.userStatusCache.get(String(userId));
+    if (!entry) return undefined;
+    if (Date.now() - entry.cachedAt > maxAgeMs) {
+      this.userStatusCache.delete(String(userId));
+      return undefined;
+    }
+    return entry.status;
+  }
+
+  setCachedUserStatus(userId, status) {
+    this.userStatusCache.set(String(userId), { status, cachedAt: Date.now() });
   }
 
   revokeByUserId(userId) {
@@ -148,6 +189,16 @@ export class AnalyticsSessionStore {
     for (const [sid, record] of this.sessions.entries()) {
       if (now >= record.expiresAt) {
         this.revokeSession(sid);
+      }
+    }
+    for (const [sid, exp] of this.revokedSessions.entries()) {
+      if (now >= exp) {
+        this.revokedSessions.delete(sid);
+      }
+    }
+    for (const [uid, entry] of this.userStatusCache.entries()) {
+      if (now - entry.cachedAt > 60_000) {
+        this.userStatusCache.delete(uid);
       }
     }
   }
@@ -301,7 +352,33 @@ export async function validateAnalyticsSessionRequest(
   }
 
   if (typeof findUserAuthStatusById === 'function') {
-    const userStatus = await findUserAuthStatusById(session.userId);
+    const reqPath = req.originalUrl || req.url || '';
+    const isLightweightProbe =
+      reqPath.startsWith('/analytics/_stcore/health') ||
+      reqPath.startsWith('/analytics/_stcore/host-config');
+
+    let userStatus = isLightweightProbe
+      ? sessionStore.getCachedUserStatus?.(session.userId, 10_000)
+      : undefined;
+
+    if (userStatus === undefined) {
+      try {
+        userStatus = await findUserAuthStatusById(session.userId);
+      } catch (err) {
+        logger.error(
+          { err, userId: session.userId, path: reqPath },
+          'Database error while validating analytics session'
+        );
+        return {
+          valid: false,
+          status: 503,
+          code: 'ERR_DB_UNAVAILABLE',
+          message: 'Database temporarily unavailable while validating analytics session',
+        };
+      }
+      sessionStore.setCachedUserStatus?.(session.userId, userStatus);
+    }
+
     if (!userStatus || userStatus.isActive !== true || userStatus.roleCode !== 'ADMIN_PUSAT') {
       sessionStore.revokeSession(sid);
       return { valid: false, status: 403, code: 'ERR_AUTH_002', message: 'Analytics session revoked due to role or account status' };

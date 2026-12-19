@@ -21,6 +21,7 @@ const EnvSchema = z
     PGDATABASE: z.string().trim().min(1).optional(),
     DB_SSL_CA_PATH: z.string().trim().min(1).optional(),
     DB_SSL_CA_PEM: z.string().trim().min(1).optional(),
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(15).default(5),
     JWT_SECRET: z.string().min(16).optional(),
     JWT_EXPIRES_IN: z.string().trim().min(1).default('1d'),
     CORS_ORIGINS: z.string().trim().default('http://localhost:3001,http://localhost:5173'),

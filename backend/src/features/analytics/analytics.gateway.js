@@ -190,7 +190,8 @@ export function attachAnalyticsGatewayUpgrade(
     }
 
     if (!authResult.valid) {
-      socket.write(`HTTP/1.1 ${authResult.status} Unauthorized\r\nConnection: close\r\n\r\n`);
+      const reason = authResult.status === 503 ? 'Service Unavailable' : authResult.status === 403 ? 'Forbidden' : 'Unauthorized';
+      socket.write(`HTTP/1.1 ${authResult.status} ${reason}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
       return;
     }

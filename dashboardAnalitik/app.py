@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 import gdown
 import requests
@@ -122,6 +123,183 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+def inject_kiyaku_theme():
+    """Harmonize Streamlit UI & Plotly charts with the Kiyaku Web design system."""
+    pio.templates["kiyaku"] = go.layout.Template(
+        layout=go.Layout(
+            font=dict(
+                family="Plus Jakarta Sans, system-ui, -apple-system, sans-serif",
+                color="#1C1635",
+                size=12,
+            ),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            margin=dict(l=16, r=24, t=48, b=28),
+            colorway=["#6C47FF", "#8B63DA", "#10B981", "#F59E0B", "#EF4444", "#3B82F6"],
+            xaxis=dict(
+                gridcolor="#ECEAF8",
+                zerolinecolor="#DECDF6",
+                linecolor="#DECDF6",
+                tickfont=dict(color="#64748B"),
+            ),
+            yaxis=dict(
+                gridcolor="#ECEAF8",
+                zerolinecolor="#DECDF6",
+                linecolor="#DECDF6",
+                tickfont=dict(color="#64748B"),
+            ),
+            legend=dict(
+                bgcolor="rgba(255,255,255,0.8)",
+                bordercolor="#DECDF6",
+                borderwidth=1,
+                font=dict(color="#1C1635"),
+            ),
+            hoverlabel=dict(
+                bgcolor="#1C1635",
+                font_color="#FFFFFF",
+                font_family="Plus Jakarta Sans, system-ui, sans-serif",
+            ),
+        )
+    )
+    pio.templates.default = "kiyaku"
+
+    st.markdown(
+        """
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+        html, body, [class*="css"], .stApp {
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+            color: #1C1635;
+        }
+
+        .stApp {
+            background-color: #FAF9FD;
+        }
+
+        .block-container {
+            padding-top: 1.25rem !important;
+            padding-bottom: 2.25rem !important;
+        }
+
+        section[data-testid="stSidebar"] {
+            background-color: #F5F3FF !important;
+            border-right: 1px solid rgba(222, 205, 246, 0.85) !important;
+        }
+
+        h1, h2, h3, h4 {
+            color: #1C1635 !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.02em;
+        }
+
+        /* Metric cards matching Kiyaku web rounded-[20px] surface */
+        div[data-testid="stMetric"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid rgba(222, 205, 246, 0.85) !important;
+            border-radius: 20px !important;
+            padding: 0.85rem 0.95rem !important;
+            box-shadow: 0 1px 3px rgba(28, 22, 53, 0.04) !important;
+        }
+
+        div[data-testid="stMetricLabel"] p {
+            color: #64748B !important;
+            font-weight: 600 !important;
+            font-size: 0.76rem !important;
+            white-space: normal !important;
+            line-height: 1.25 !important;
+        }
+
+        div[data-testid="stMetricValue"],
+        div[data-testid="stMetricValue"] > div {
+            color: #1C1635 !important;
+            font-weight: 700 !important;
+            font-size: clamp(1.05rem, 1.35vw, 1.35rem) !important;
+            line-height: 1.25 !important;
+        }
+
+        div[data-testid="stMetricDelta"] {
+            font-size: 0.75rem !important;
+        }
+
+        /* Pill tabs matching Kiyaku web */
+        div[data-testid="stTabs"] [role="tablist"],
+        .stTabs [data-baseweb="tab-list"] {
+            display: flex !important;
+            flex-wrap: wrap !important;
+            gap: 0.35rem !important;
+            background-color: #F5F3FF !important;
+            padding: 0.35rem !important;
+            border-radius: 16px !important;
+            border: 1px solid rgba(222, 205, 246, 0.7) !important;
+        }
+
+        div[data-testid="stTabs"] button[role="tab"],
+        .stTabs [data-baseweb="tab"] {
+            border-radius: 12px !important;
+            padding: 0.4rem 0.75rem !important;
+            font-weight: 600 !important;
+            font-size: 0.8rem !important;
+            color: #475569 !important;
+            border: none !important;
+            background-color: transparent !important;
+            height: auto !important;
+        }
+
+        div[data-testid="stTabs"] button[role="tab"][aria-selected="true"],
+        .stTabs [aria-selected="true"] {
+            background-color: #FFFFFF !important;
+            color: #6C47FF !important;
+            box-shadow: 0 1px 2px rgba(28, 22, 53, 0.06) !important;
+        }
+
+        .stTabs [data-baseweb="tab-highlight"],
+        .stTabs [data-baseweb="tab-border"] {
+            display: none !important;
+        }
+
+        /* Buttons & download buttons */
+        .stButton > button,
+        .stDownloadButton > button {
+            border-radius: 12px !important;
+            font-weight: 600 !important;
+            border: 1px solid #DECDF6 !important;
+            transition: all 0.15s ease !important;
+        }
+
+        .stButton > button[kind="primary"] {
+            background-color: #6C47FF !important;
+            color: #FFFFFF !important;
+            border-color: #6C47FF !important;
+        }
+
+        .stButton > button[kind="primary"]:hover {
+            background-color: #5835E5 !important;
+        }
+
+        /* Chart & expander containers */
+        div[data-testid="stExpander"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid rgba(222, 205, 246, 0.85) !important;
+            border-radius: 20px !important;
+        }
+
+        div[data-testid="stPlotlyChart"] {
+            background-color: #FFFFFF !important;
+            border: 1px solid rgba(222, 205, 246, 0.85) !important;
+            border-radius: 20px !important;
+            padding: 0.75rem !important;
+            box-shadow: 0 1px 3px rgba(28, 22, 53, 0.04) !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+inject_kiyaku_theme()
 
 FINAL_SCHEMA_COLS = [
     "TANGGAL", "URAIAN", "PEMASUKAN", "PENGELUARAN", "SALDO",
