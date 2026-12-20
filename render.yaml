@@ -1,5 +1,5 @@
-# Render Blueprint for the Express API. Contains NO secrets: every `sync: false`
-# value is entered by hand in the Render dashboard (see docs/DEPLOY.md).
+# Render Blueprint for Kiyaku Express API & Private Streamlit Analytics.
+# Contains NO secrets: every `sync: false` value is entered manually in the Render dashboard (see docs/DEPLOY.md).
 services:
   - type: web
     name: kiyaku-api
@@ -26,5 +26,50 @@ services:
         sync: false
       - key: DB_SSL_CA_PEM
         sync: false
+      - key: DB_POOL_MAX
+        value: "5"
       - key: GEMINI_API_KEY
+        sync: false
+      - key: ORDER_READER_URL
+        sync: false
+      - key: ORDER_READER_API_KEY
+        sync: false
+      # Private Streamlit Analytics Gateway (set ANALYTICS_GATEWAY_ENABLED=false if kiyaku-analytics is not provisioned)
+      - key: ANALYTICS_GATEWAY_ENABLED
+        value: "true"
+      # Internal HTTP URL of kiyaku-analytics (e.g. http://<private-host>:<port>); never expose Streamlit publicly
+      - key: ANALYTICS_INTERNAL_URL
+        sync: false
+      - key: ANALYTICS_SESSION_TTL_SECONDS
+        value: "900"
+      # Use "lax" when frontend & /analytics share an origin; use "none" over HTTPS if cross-site iframe
+      - key: ANALYTICS_COOKIE_SAMESITE
+        value: lax
+      - key: ANALYTICS_SESSION_SECRET
+        sync: false
+      - key: ANALYTICS_SERVICE_SECRET
+        sync: false
+
+  # Private Streamlit sidecar (no public URL; accessible only via kiyaku-api /analytics gateway).
+  # NOTE: Render Private Services (`type: pserv`) require `plan: starter` or higher (free plan is not supported for pserv).
+  - type: pserv
+    name: kiyaku-analytics
+    runtime: python
+    rootDir: dashboardAnalitik
+    plan: starter
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: streamlit run app.py --server.address 0.0.0.0 --server.port $PORT --server.baseUrlPath analytics --server.headless true --server.enableCORS false --server.enableXsrfProtection true --browser.gatherUsageStats false
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: ANALYTICS_MODE
+        value: production
+      - key: ANALYTICS_DATA_SOURCE
+        value: api
+      # Internal HTTP URL of kiyaku-api (e.g. http://<kiyaku-api-private-host>:<port>)
+      - key: KIYAKU_BACKEND_INTERNAL_URL
+        sync: false
+      # Shared HMAC secret matching kiyaku-api ANALYTICS_SERVICE_SECRET
+      - key: ANALYTICS_SERVICE_SECRET
         sync: false

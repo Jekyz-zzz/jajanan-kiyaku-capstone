@@ -242,3 +242,33 @@ export function validateAndComputeQrisPayment(
     qrisNet: Math.max(0, qrisGross - fee),
   };
 }
+
+export function buildCompleteSalePayload(args: {
+  paymentMethod: 'tunai' | 'transfer' | 'qris';
+  paymentMethodId: string;
+  accountId: string;
+  qrisCalc: QrisPaymentCalculationResult;
+  notes?: string;
+}): {
+  paymentMethodId: string;
+  accountId: string;
+  platformFee?: string;
+  notes?: string;
+} {
+  const payload: {
+    paymentMethodId: string;
+    accountId: string;
+    platformFee?: string;
+    notes?: string;
+  } = {
+    paymentMethodId: args.paymentMethodId,
+    accountId: args.accountId,
+    notes: args.notes,
+  };
+
+  if (args.paymentMethod === 'qris' && args.qrisCalc.isValid && args.qrisCalc.qrisAdminFee > 0) {
+    payload.platformFee = args.qrisCalc.qrisAdminFee.toFixed(2);
+  }
+
+  return payload;
+}

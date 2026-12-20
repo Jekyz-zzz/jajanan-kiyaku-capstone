@@ -54,3 +54,6 @@ docs/internal/
 # OS & editor junk
 .DS_Store
 Thumbs.db
+
+# Kiyaku - private operational datasets
+dashboardAnalitik/dataset_final_kiyaku.csv

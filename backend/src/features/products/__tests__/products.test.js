@@ -74,6 +74,8 @@ describe('Phase 5.2: Products & Prices Read-Only API', () => {
             name: 'Dimsum Mentai',
             unit: 'porsi',
             hppMethod: 'FIXED',
+            itemType: 'MENU',
+            variant: null,
             isActive: true,
           },
         ],
@@ -270,5 +272,220 @@ describe('Phase 5.2: Products & Prices Read-Only API', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('ERR_VAL_001');
     }
+  });
+});
+
+describe('Phase 5.29.3.1: Product itemType & variant Integration', () => {
+  it('returns itemType and variant in GET /api/v1/products and GET /api/v1/products/:id', async () => {
+    const repo = {
+      findProducts: vi.fn().mockResolvedValue({
+        total: 2,
+        rows: [
+          {
+            id: '101',
+            categoryId: '1',
+            categoryName: 'Dimsum',
+            sku: 'DMS-ORI',
+            name: 'Dimsum',
+            unit: 'porsi',
+            hppMethod: 'FIXED',
+            itemType: 'MENU',
+            variant: 'Original',
+            isActive: true,
+          },
+          {
+            id: '102',
+            categoryId: '2',
+            categoryName: 'Seblak',
+            sku: 'TOP-CEKER',
+            name: 'Ceker',
+            unit: 'pcs',
+            hppMethod: 'FIXED',
+            itemType: 'TOPPING',
+            variant: null,
+            isActive: true,
+          },
+        ],
+      }),
+      findProductById: vi.fn().mockResolvedValue({
+        id: '103',
+        categoryId: '3',
+        categoryName: 'Minuman',
+        sku: 'TAM-ES',
+        name: 'Es Batu',
+        unit: 'cup',
+        hppMethod: 'FIXED',
+        itemType: 'TAMBAHAN',
+        variant: 'Cup Besar',
+        isActive: true,
+      }),
+    };
+
+    const app = buildTestApp(repo);
+    const listRes = await request(app)
+      .get('/api/v1/products')
+      .set('Authorization', `Bearer ${makeToken('ADMIN_PUSAT')}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.data.items[0]).toMatchObject({
+      id: '101',
+      itemType: 'MENU',
+      variant: 'Original',
+    });
+    expect(listRes.body.data.items[1]).toMatchObject({
+      id: '102',
+      itemType: 'TOPPING',
+      variant: null,
+    });
+
+    const detailRes = await request(app)
+      .get('/api/v1/products/103')
+      .set('Authorization', `Bearer ${makeToken('ADMIN_PUSAT')}`);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data).toMatchObject({
+      id: '103',
+      itemType: 'TAMBAHAN',
+      variant: 'Cup Besar',
+    });
+  });
+
+  it('validates itemType enum and variant length/non-empty on POST /api/v1/products', async () => {
+    const repo = {
+      findProductByName: vi.fn().mockResolvedValue(null),
+      createProduct: vi.fn().mockResolvedValue({
+        id: '201',
+        categoryId: '1',
+        categoryName: 'Seblak',
+        sku: 'TOP-BAKSO',
+        name: 'Bakso',
+        unit: 'pcs',
+        hppMethod: 'FIXED',
+        itemType: 'TOPPING',
+        variant: 'Urat',
+        isActive: true,
+      }),
+      findProductPrices: vi.fn().mockResolvedValue([]),
+    };
+    const app = buildTestApp(repo);
+    const token = makeToken('ADMIN_PUSAT');
+
+    const okRes = await request(app)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        name: 'Bakso',
+        itemType: 'TOPPING',
+        variant: 'Urat',
+      });
+    expect(okRes.status).toBe(201);
+    expect(repo.findProductByName).toHaveBeenCalledWith('Bakso', null, 'Urat');
+    expect(repo.createProduct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Bakso',
+        itemType: 'TOPPING',
+        variant: 'Urat',
+      })
+    );
+    expect(okRes.body.data).toMatchObject({ itemType: 'TOPPING', variant: 'Urat' });
+
+    const badEnum = await request(app)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Invalid Item', itemType: 'SNACK' });
+    expect(badEnum.status).toBe(400);
+    expect(badEnum.body.error.code).toBe('ERR_VAL_001');
+
+    const emptyVariant = await request(app)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Empty Variant', variant: '   ' });
+    expect(emptyVariant.status).toBe(400);
+    expect(emptyVariant.body.error.code).toBe('ERR_VAL_001');
+
+    const tooLongVariant = await request(app)
+      .post('/api/v1/products')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Long Variant', variant: 'a'.repeat(151) });
+    expect(tooLongVariant.status).toBe(400);
+    expect(tooLongVariant.body.error.code).toBe('ERR_VAL_001');
+  });
+
+  it('supports partial PATCH /api/v1/products/:id without wiping itemType or variant', async () => {
+    const repo = {
+      findProductById: vi.fn().mockResolvedValue({
+        id: '301',
+        categoryId: '1',
+        categoryName: 'Dimsum',
+        sku: 'DMS-01',
+        name: 'Dimsum',
+        unit: 'porsi',
+        hppMethod: 'FIXED',
+        itemType: 'MENU',
+        variant: 'Mentai',
+        isActive: true,
+      }),
+      findProductByName: vi.fn().mockResolvedValue(null),
+      updateProduct: vi.fn().mockResolvedValue({
+        id: '301',
+        categoryId: '1',
+        categoryName: 'Dimsum',
+        sku: 'DMS-01',
+        name: 'Dimsum',
+        unit: 'box',
+        hppMethod: 'FIXED',
+        itemType: 'MENU',
+        variant: 'Mentai',
+        isActive: true,
+      }),
+      findProductPrices: vi.fn().mockResolvedValue([]),
+    };
+    const app = buildTestApp(repo);
+    const res = await request(app)
+      .patch('/api/v1/products/301')
+      .set('Authorization', `Bearer ${makeToken('ADMIN_PUSAT')}`)
+      .send({ unit: 'box' });
+
+    expect(res.status).toBe(200);
+    expect(repo.updateProduct).toHaveBeenCalledWith('301', {
+      unit: 'box',
+      sku: undefined,
+    });
+    expect(res.body.data).toMatchObject({
+      id: '301',
+      unit: 'box',
+      itemType: 'MENU',
+      variant: 'Mentai',
+    });
+  });
+
+  it('findProductByName disambiguates variants and avoids arbitrary picks when ambiguous', async () => {
+    const { productsRepository } = await import('../products.repository.js');
+    const dbMod = await import('../../../shared/db.js');
+    const spy = vi.spyOn(dbMod, 'query');
+
+    // Specific variant match
+    spy.mockResolvedValueOnce({
+      rows: [{ id: '10', name: 'Dimsum', variant: 'Mentai', itemType: 'MENU' }],
+    });
+    const matched = await productsRepository.findProductByName('Dimsum', null, 'Mentai');
+    expect(matched).toMatchObject({ id: '10', variant: 'Mentai' });
+
+    // Ambiguous without variant -> 2 rows returned -> returns null instead of picking arbitrarily
+    spy.mockResolvedValueOnce({
+      rows: [
+        { id: '10', name: 'Dimsum', variant: 'Mentai', itemType: 'MENU' },
+        { id: '11', name: 'Dimsum', variant: 'Original', itemType: 'MENU' },
+      ],
+    });
+    const ambiguous = await productsRepository.findProductByName('Dimsum');
+    expect(ambiguous).toBeNull();
+
+    // Unambiguous legacy product without variant -> 1 row returned -> returns it
+    spy.mockResolvedValueOnce({
+      rows: [{ id: '12', name: 'Seblak', variant: null, itemType: 'MENU' }],
+    });
+    const legacy = await productsRepository.findProductByName('Seblak');
+    expect(legacy).toMatchObject({ id: '12', variant: null, itemType: 'MENU' });
+
+    spy.mockRestore();
   });
 });

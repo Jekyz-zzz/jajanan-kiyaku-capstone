@@ -32,6 +32,7 @@ import { ConfirmDialog } from '../components/common/ConfirmDialog';
 import { useProductCategories } from '../hooks/useProductCategories';
 
 import { ToastType } from '../components/common/Toast';
+import { formatProductDisplayName } from '../utils/priceCalculator';
 
 interface ProdukHppPageProps {
   onShowToast: (message: string, type?: ToastType) => void;
@@ -562,7 +563,7 @@ export const ProdukHppPage: React.FC<ProdukHppPageProps> = ({ onShowToast }) => 
                             ) : null}
                             <div>
                               <div className="font-semibold text-slate-900 group-hover:text-[#6C47FF] transition-colors">
-                                {product.name}
+                                {formatProductDisplayName(product)}
                               </div>
                               {product.yieldQuantity && product.yieldQuantity > 1 && (
                                 <div className="text-[11px] text-slate-400">

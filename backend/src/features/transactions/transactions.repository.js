@@ -114,6 +114,40 @@ const TX_HEADER_JOINS = `
   LEFT JOIN public.expense_categories ec ON ec.id = t.expense_category_id
 `;
 
+/**
+ * Validate that any Rp0 MENU item (e.g. M01 Seblak) in a SALE is accompanied by
+ * valid active TOPPING items (> Rp0) in the same category with sufficient aggregate quantity.
+ * TAMBAHAN and other MENU items do not satisfy this requirement.
+ * @param {Array<{ itemType?: string, categoryId?: string | null, unitPriceCents: bigint, qtyMilli: bigint }>} resolvedItems
+ */
+export function validateZeroPriceMenuToppings(resolvedItems) {
+  const requiredMilliByCat = new Map();
+  const toppingMilliByCat = new Map();
+
+  for (const item of resolvedItems) {
+    const itemType = item.itemType ?? 'MENU';
+    const catId = item.categoryId ? String(item.categoryId) : null;
+
+    if (itemType === 'MENU' && item.unitPriceCents === 0n) {
+      if (!catId) {
+        throw new ValidationError('Rp0 MENU product requires a valid category and at least 1 valid TOPPING');
+      }
+      requiredMilliByCat.set(catId, (requiredMilliByCat.get(catId) ?? 0n) + item.qtyMilli);
+    } else if (itemType === 'TOPPING' && item.unitPriceCents > 0n && catId) {
+      toppingMilliByCat.set(catId, (toppingMilliByCat.get(catId) ?? 0n) + item.qtyMilli);
+    }
+  }
+
+  for (const [catId, reqMilli] of requiredMilliByCat.entries()) {
+    const availMilli = toppingMilliByCat.get(catId) ?? 0n;
+    if (availMilli <= 0n || availMilli < reqMilli) {
+      throw new ValidationError(
+        'Rp0 MENU product requires at least 1 valid TOPPING with price > 0 in the same category and sufficient quantity'
+      );
+    }
+  }
+}
+
 export const transactionsRepository = {
   sanitizeTransactionForRole,
 
@@ -304,6 +338,8 @@ export const transactionsRepository = {
       `SELECT
          p.id::text AS id,
          p.name,
+         p.item_type AS "itemType",
+         p.category_id::text AS "categoryId",
          p.hpp_method AS "hppMethod",
          p.is_active AS "isActive",
          op.is_available AS "isAvailable",
@@ -342,13 +378,19 @@ export const transactionsRepository = {
 
       resolvedItems.push({
         productId: prod.id,
+        itemType: prod.itemType ?? 'MENU',
+        categoryId: prod.categoryId ?? null,
         hppMethod: prod.hppMethod,
         quantity: item.quantity,
+        qtyMilli,
+        unitPriceCents,
         unitPriceExact: prod.priceExact,
         subtotalExact: fromCents(subtotalCents),
         customComponentIds: item.customComponentIds || [],
       });
     }
+
+    validateZeroPriceMenuToppings(resolvedItems);
 
     return { channel, itemsSubtotalCents, resolvedItems };
   },

@@ -1,11 +1,59 @@
 import { query } from '../../shared/db.js';
 
 export const orderReaderRepository = {
+  async findOutletById(outletId) {
+    const { rows } = await query(
+      `SELECT id::text AS id, is_active AS "isActive"
+       FROM public.outlets
+       WHERE id = $1::bigint`,
+      [String(outletId)]
+    );
+    return rows[0] ?? null;
+  },
+
   /**
-   * List active products as the order-reader menu.
+   * List active products available at the target outlet (or user's outlets for KASIR).
    * Price uses the WHATSAPP channel, falling back to OFFLINE; NULL when neither exists.
+   * @param {{ outletId?: string, userId?: string, role?: string }} [scope]
    */
-  async findActiveMenu() {
+  async findActiveMenu({ outletId, userId, role } = {}) {
+    const params = [];
+    let availabilityClause;
+
+    if (outletId) {
+      params.push(String(outletId));
+      availabilityClause = `EXISTS (
+        SELECT 1
+        FROM public.outlet_products op
+        JOIN public.outlets o ON o.id = op.outlet_id
+        WHERE op.product_id = p.id
+          AND op.is_available = TRUE
+          AND o.is_active = TRUE
+          AND op.outlet_id = $1::bigint
+      )`;
+    } else if (role === 'KASIR' && userId) {
+      params.push(String(userId));
+      availabilityClause = `EXISTS (
+        SELECT 1
+        FROM public.outlet_products op
+        JOIN public.outlets o ON o.id = op.outlet_id
+        JOIN public.user_outlets uo ON uo.outlet_id = op.outlet_id
+        WHERE op.product_id = p.id
+          AND op.is_available = TRUE
+          AND o.is_active = TRUE
+          AND uo.user_id = $1::bigint
+      )`;
+    } else {
+      availabilityClause = `EXISTS (
+        SELECT 1
+        FROM public.outlet_products op
+        JOIN public.outlets o ON o.id = op.outlet_id
+        WHERE op.product_id = p.id
+          AND op.is_available = TRUE
+          AND o.is_active = TRUE
+      )`;
+    }
+
     const { rows } = await query(
       `SELECT
          p.id::text AS id,
@@ -23,7 +71,9 @@ export const orderReaderRepository = {
          ON po.product_id = p.id
         AND po.sales_channel_id = (SELECT id FROM public.sales_channels WHERE code = 'OFFLINE')
        WHERE p.is_active = TRUE
-       ORDER BY p.id`
+         AND ${availabilityClause}
+       ORDER BY p.id`,
+      params
     );
     return rows;
   },

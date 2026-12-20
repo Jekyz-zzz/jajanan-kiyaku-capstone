@@ -19,15 +19,20 @@ import {
   Globe,
   Calendar,
   Search,
+  ClipboardPaste,
+  TriangleAlert,
+  Loader2,
 } from 'lucide-react';
 import { OUTLETS } from '../../data/mockData';
 import { useOutletStore } from '../../hooks/useOutletStore';
 import { useAuthStore } from '../../hooks/useAuthStore';
 import { ProductItem } from '../../data/productHppData';
+import { productStore } from '../../data/productStore';
 import { useProductStore } from '../../hooks/useProductStore';
 import { useTransactionStore } from '../../hooks/useTransactionStore';
 import {
   cashSessionsApi,
+  pesananApi,
   referencesApi,
   transactionsApi,
 } from '../../services/api';
@@ -45,15 +50,31 @@ import {
   ShippingInfo
 } from '../../data/transactionStore';
 import {
+  buildSeblakWithToppingsCartRows,
+  formatProductDisplayName,
   getSellableToppingsForPos,
+  getValidToppingsForMenu,
   isProductSellableInPos,
+  isToppingBasedZeroPriceMenu,
+  matchesProductSearch,
   resolvePosUnitPrice,
+  validateSeblakCartState,
 } from '../../utils/priceCalculator';
 import {
+  buildCompleteSalePayload,
   calculateTransactionSummary,
   validateDiscountAndExtraFee,
   validateAndComputeQrisPayment,
 } from '../../utils/transactionCalculations';
+import {
+  AI_UNAVAILABLE_MESSAGE,
+  drafToCartItems,
+  linkParseLogSafely,
+  resolveModalOutletContext,
+  validateOrderCartForSubmit,
+} from '../../utils/orderDraft';
+
+const MAX_PASTE_LENGTH = 1000;
 
 export interface NewTransactionModalProps {
   isOpen: boolean;
@@ -102,14 +123,14 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         : 'Offline Store')
   );
 
-  // Active & priced (> Rp0) products filterable for sale from Produk & HPP
+  // Active & priced (> Rp0) or topping-based Rp0 MENU products filterable for sale from Produk & HPP
   const availableProducts = useMemo(() => {
-    return products.filter((p) => isProductSellableInPos(p, channelCategory));
+    return products.filter((p) => isProductSellableInPos(p, channelCategory, products));
   }, [products, channelCategory]);
 
   const hiddenUnpricedCount = useMemo(() => {
     return products.filter(
-      (p) => p.status !== 'Pre-Order' && !isProductSellableInPos(p, channelCategory)
+      (p) => p.status !== 'Pre-Order' && !isProductSellableInPos(p, channelCategory, products)
     ).length;
   }, [products, channelCategory]);
   const [onlineOrigin, setOnlineOrigin] = useState<string>(
@@ -122,23 +143,43 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const [txDate, setTxDate] = useState<string>(() => formatDateTimeLocal());
 
   const { activeOutlets, activeOutletId, activeOutletName } = useOutletStore();
-  const [selectedOutlet, setSelectedOutlet] = useState<string>(() => {
-    if (initialDraft?.outlet) return initialDraft.outlet;
-    if (activeOutletId !== 'all') return activeOutletName;
-    return ''; // When 'all' is selected globally, user must pick a physical outlet
-  });
+  const [selectedOutlet, setSelectedOutlet] = useState<string>(() =>
+    resolveModalOutletContext({
+      initialDraftOutlet: initialDraft?.outlet,
+      activeOutletId,
+      activeOutletName,
+      activeOutlets,
+      userOutlets: user?.outlets,
+      isAdminPusat,
+    })
+  );
 
   useEffect(() => {
     if (isOpen) {
-      if (initialDraft?.outlet) {
-        setSelectedOutlet(initialDraft.outlet);
-      } else if (activeOutletId !== 'all') {
-        setSelectedOutlet(activeOutletName);
-      } else {
-        setSelectedOutlet('');
+      if (products.length === 0) {
+        void productStore.syncFromBackend(isAdminPusat).catch(() => {});
       }
+      setSelectedOutlet(
+        resolveModalOutletContext({
+          initialDraftOutlet: initialDraft?.outlet,
+          activeOutletId,
+          activeOutletName,
+          activeOutlets,
+          userOutlets: user?.outlets,
+          isAdminPusat,
+        })
+      );
     }
-  }, [isOpen, initialDraft, activeOutletId, activeOutletName]);
+  }, [
+    isOpen,
+    initialDraft,
+    activeOutletId,
+    activeOutletName,
+    activeOutlets,
+    user?.outlets,
+    isAdminPusat,
+    products.length,
+  ]);
   const [orderStatus, setOrderStatus] = useState<TransactionStatus>('selesai');
 
   // 2. Customer State
@@ -156,6 +197,10 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   // Topping Picker Modal State
   const [activeToppingProduct, setActiveToppingProduct] = useState<ProductItem | null>(null);
   const [tempToppingPicks, setTempToppingPicks] = useState<{ [toppingId: string]: number }>({});
+  // Catalog-topping Picker State for Rp0 MENU (e.g. M01 Seblak)
+  const [activeCatalogToppingMenu, setActiveCatalogToppingMenu] = useState<ProductItem | null>(null);
+  const [catalogToppingPicks, setCatalogToppingPicks] = useState<{ [toppingId: string]: number }>({});
+  const [catalogParentQty, setCatalogParentQty] = useState<number>(1);
 
   // 5. Discount State
   const [discountType, setDiscountType] = useState<'nominal' | 'percent'>(
@@ -178,8 +223,35 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   // UI Flow State
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const submitLockRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
   const [completedTx, setCompletedTx] = useState<TransactionRecord | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  // 7. Paste WhatsApp order (AI order reader) State
+  const [showPaste, setShowPaste] = useState<boolean>(false);
+  const [pasteText, setPasteText] = useState<string>('');
+  const [isReadingOrder, setIsReadingOrder] = useState<boolean>(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiInfo, setAiInfo] = useState<{ unknown: string[]; generalNote: string | null } | null>(
+    null
+  );
+  const [parseLogId, setParseLogId] = useState<string | null>(null);
+
+  const resetPasteState = () => {
+    setShowPaste(false);
+    setPasteText('');
+    setIsReadingOrder(false);
+    setAiError(null);
+    setAiInfo(null);
+    setParseLogId(null);
+  };
 
   const handleChannelCategoryChange = (nextCategory: ChannelCategory) => {
     setChannelCategory(nextCategory);
@@ -209,6 +281,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
     setCompletedTx(null);
     setErrorMsg(null);
+    resetPasteState();
     submitLockRef.current = false;
 
     if (initialDraft) {
@@ -311,6 +384,10 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     () => validateAndComputeQrisPayment(totalAmount, qrisAdminFeeInput),
     [totalAmount, qrisAdminFeeInput]
   );
+  const orderCartValidation = useMemo(
+    () => validateOrderCartForSubmit(cartItems, products, channelCategory),
+    [cartItems, products, channelCategory]
+  );
 
   // Categories list
   const categories = ['Semua', 'Makanan', 'Camilan', 'Minuman', 'Dessert'];
@@ -319,11 +396,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const filteredProducts = useMemo(() => {
     return availableProducts.filter((p) => {
       if (selectedCategory !== 'Semua' && p.category !== selectedCategory) return false;
-      if (productSearch.trim()) {
-        const q = productSearch.toLowerCase();
-        return p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
-      }
-      return true;
+      return matchesProductSearch(p, productSearch);
     });
   }, [availableProducts, selectedCategory, productSearch]);
 
@@ -331,10 +404,17 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
   const handleAddProduct = (product: ProductItem) => {
     setErrorMsg(null);
 
-    if (!isProductSellableInPos(product, channelCategory)) {
+    if (!isProductSellableInPos(product, channelCategory, products)) {
       setErrorMsg(
         'Produk dengan harga Rp0 belum dapat dipilih di POS. Lengkapi harga pada menu Produk & HPP.'
       );
+      return;
+    }
+
+    if (isToppingBasedZeroPriceMenu(product, products, channelCategory)) {
+      setActiveCatalogToppingMenu(product);
+      setCatalogToppingPicks({});
+      setCatalogParentQty(1);
       return;
     }
 
@@ -436,6 +516,29 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     setTempToppingPicks({});
   };
 
+  const handleConfirmCatalogToppings = () => {
+    if (!activeCatalogToppingMenu) return;
+    const selections = Object.entries(catalogToppingPicks).map(([toppingId, quantity]) => ({
+      toppingId,
+      quantity,
+    }));
+    const built = buildSeblakWithToppingsCartRows({
+      parentProduct: activeCatalogToppingMenu,
+      parentQuantity: catalogParentQty,
+      toppingSelections: selections,
+      allProducts: products,
+      channelCategory,
+    });
+    if (!built.ok) {
+      setErrorMsg(built.error);
+      return;
+    }
+    setCartItems((prev) => [...prev, ...(built.rows as TransactionItem[])]);
+    setActiveCatalogToppingMenu(null);
+    setCatalogToppingPicks({});
+    setCatalogParentQty(1);
+  };
+
   const handleUpdateItemQty = (index: number, delta: number) => {
     setCartItems((prev) => {
       const copy = [...prev];
@@ -459,6 +562,78 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     setCartItems((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Read pasted WhatsApp chat via AI; failure never blocks manual input
+  const handleReadOrder = async () => {
+    const text = pasteText.trim();
+    if (!text || isReadingOrder) return;
+    setAiError(null);
+    setErrorMsg(null);
+
+    const matchedOutlet = storeOutlets.find(
+      (o) => o.id === selectedOutlet || o.name.toLowerCase() === selectedOutlet.toLowerCase()
+    );
+    if (!matchedOutlet?.id || selectedOutlet === 'all' || selectedOutlet === 'Semua Outlet') {
+      setAiError('Pilih outlet fisik transaksi terlebih dahulu sebelum membaca pesanan WA.');
+      return;
+    }
+
+    setIsReadingOrder(true);
+    try {
+      let currentProducts = products;
+      if (currentProducts.length === 0) {
+        await productStore.syncFromBackend(isAdminPusat).catch(() => {});
+        currentProducts = productStore.getProducts();
+      }
+      const { logId, draf } = await pesananApi.baca(text, matchedOutlet.id);
+      const rows = drafToCartItems(draf, currentProducts, channelCategory);
+      setCartItems((prev) => [...prev, ...rows]);
+      setParseLogId(String(logId));
+      setAiInfo({
+        unknown: (draf.tidak_dikenali ?? []).map((u) =>
+          typeof u === 'string' ? u : String(u?.teks ?? JSON.stringify(u))
+        ),
+        generalNote: draf.catatan_umum ?? null,
+      });
+      setPasteText('');
+      setShowPaste(false);
+      if (rows.length === 0) setAiError('Tidak ada item yang terbaca dari chat. Silakan input manual.');
+    } catch {
+      setAiError(AI_UNAVAILABLE_MESSAGE);
+    } finally {
+      setIsReadingOrder(false);
+    }
+  };
+
+  // Let the cashier pair a not-matched AI row with a real product
+  const handleAssignProduct = (index: number, productId: string) => {
+    const product = availableProducts.find((p) => p.id === productId);
+    if (!product || product.productKind === 'topping') return;
+    if (isToppingBasedZeroPriceMenu(product, products, channelCategory)) return;
+    const unitPrice = resolvePosUnitPrice(product, channelCategory);
+    setCartItems((prev) =>
+      prev.map((item, i) =>
+        i !== index
+          ? item
+          : {
+              ...item,
+              productId: product.id,
+              productName: product.name,
+              category: product.category,
+              productKind: 'fixed',
+              salesUnit: product.salesUnit || 'porsi',
+              unitPrice,
+              unitHpp: product.hpp,
+              subtotalPrice: unitPrice * item.quantity,
+              subtotalHpp: product.hpp * item.quantity,
+              itemNotes: product.variant
+                ? [item.itemNotes, `Varian: ${product.variant}`].filter(Boolean).join('; ')
+                : item.itemNotes,
+              aiReview: undefined,
+            }
+      )
+    );
+  };
+
   // Reset and Close
   const handleModalClose = () => {
     setCartItems([]);
@@ -472,6 +647,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     setCashReceivedInput('');
     setCompletedTx(null);
     setErrorMsg(null);
+    resetPasteState();
     submitLockRef.current = false;
     onClose();
   };
@@ -481,8 +657,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
     if (submitLockRef.current || isSubmitting) return;
     setErrorMsg(null);
 
-    if (cartItems.length === 0) {
-      const msg = 'Pilih minimal 1 menu sebelum menyimpan.';
+    const cartCheck = validateOrderCartForSubmit(cartItems, products, channelCategory);
+    if (!cartCheck.isValid) {
+      const msg = cartCheck.error || 'Periksa kembali item pesanan sebelum menyimpan.';
       setErrorMsg(msg);
       showToast(msg, 'error');
       return;
@@ -633,11 +810,16 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
       }
 
       if (statusToSave !== 'draft') {
-        savedTx = await transactionsApi.completeSale(String(savedTx.id), {
-          paymentMethodId: matchedPm.id,
-          accountId,
-          notes: generalNotes || undefined,
-        });
+        savedTx = await transactionsApi.completeSale(
+          String(savedTx.id),
+          buildCompleteSalePayload({
+            paymentMethod,
+            paymentMethodId: matchedPm.id,
+            accountId,
+            qrisCalc,
+            notes: generalNotes || undefined,
+          })
+        );
       }
 
       const { transactionStore } = await import('../../data/transactionStore');
@@ -674,6 +856,23 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
         actor: user?.name || 'Kasir',
       };
 
+      // Link the AI parse log to the saved nota; a failure or timeout must never fail the saved nota
+      if (parseLogId) {
+        const logIdToPatch = parseLogId;
+        setParseLogId(null);
+        const linkResult = await linkParseLogSafely({
+          logId: logIdToPatch,
+          notaId: String(savedTx.id),
+          items: cartItems,
+          total: totalAmount,
+          linkFn: pesananApi.simpanHasil,
+        });
+        if (!linkResult.linked && linkResult.warning) {
+          showToast(linkResult.warning, 'info');
+        }
+      }
+
+      if (!isMountedRef.current) return;
       setCompletedTx(finalRecord);
       if (onSuccess) onSuccess(finalRecord);
 
@@ -1149,14 +1348,15 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                         >
                           <div>
                             <span className="text-[11px] font-bold text-slate-800 line-clamp-1">
-                              {p.name}
+                              {formatProductDisplayName(p)}
                             </span>
                           </div>
 
                           <div className="flex items-center justify-between pt-1 mt-1 border-t border-slate-100 text-xs">
                             <span className="font-semibold text-[#1C1635]">
-                              {p.productKind === 'topping'
-                                ? 'Topping'
+                              {p.productKind === 'topping' ||
+                              isToppingBasedZeroPriceMenu(p, products, channelCategory)
+                                ? 'Sesuai Topping'
                                 : `Rp ${price.toLocaleString('id-ID')}`}
                             </span>
                             <span className="text-[11px] font-bold text-[#3C21B7]">
@@ -1182,16 +1382,81 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                     <span className="font-bold text-xs text-[#1C1635]">
                       Pesanan ({cartItems.length})
                     </span>
-                    {cartItems.length > 0 && (
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setCartItems([])}
-                        className="text-[11px] text-rose-600 hover:text-rose-800 font-medium cursor-pointer"
+                        onClick={() => setShowPaste((v) => !v)}
+                        className="flex items-center gap-1 text-[11px] text-[#3C21B7] hover:text-[#2A1585] font-semibold cursor-pointer"
                       >
-                        Hapus Semua
+                        <ClipboardPaste className="w-3 h-3" />
+                        <span>Tempel chat WA</span>
                       </button>
-                    )}
+                      {cartItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCartItems([]);
+                            setAiInfo(null);
+                            setParseLogId(null);
+                          }}
+                          className="text-[11px] text-rose-600 hover:text-rose-800 font-medium cursor-pointer"
+                        >
+                          Hapus Semua
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Paste WhatsApp chat */}
+                  {showPaste && (
+                    <div className="bg-white p-2 rounded-lg border border-slate-200 space-y-1.5">
+                      <textarea
+                        value={pasteText}
+                        onChange={(e) => setPasteText(e.target.value)}
+                        maxLength={MAX_PASTE_LENGTH}
+                        rows={4}
+                        placeholder="Tempel chat pesanan WhatsApp di sini..."
+                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#8B63DA] resize-none"
+                      />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-slate-400">
+                          {pasteText.length}/{MAX_PASTE_LENGTH}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isReadingOrder || pasteText.trim() === ''}
+                          onClick={handleReadOrder}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                        >
+                          {isReadingOrder && <Loader2 className="w-3 h-3 animate-spin" />}
+                          <span>{isReadingOrder ? 'Membaca...' : 'Baca Pesanan'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {aiError && (
+                    <div className="p-2 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-[11px] flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{aiError}</span>
+                    </div>
+                  )}
+
+                  {aiInfo && (aiInfo.unknown.length > 0 || aiInfo.generalNote) && (
+                    <div className="p-2 bg-sky-50 border border-sky-200 rounded-lg text-sky-800 text-[11px] space-y-0.5">
+                      {aiInfo.unknown.length > 0 && (
+                        <p>
+                          <span className="font-semibold">Tidak dikenali:</span>{' '}
+                          {aiInfo.unknown.join(', ')}
+                        </p>
+                      )}
+                      {aiInfo.generalNote && (
+                        <p>
+                          <span className="font-semibold">Catatan umum:</span> {aiInfo.generalNote}
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Cart Items List */}
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
@@ -1199,7 +1464,9 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                       cartItems.map((item, idx) => (
                         <div
                           key={idx}
-                          className="bg-white p-2 rounded-lg border border-slate-200 text-xs space-y-1"
+                          className={`bg-white p-2 rounded-lg border text-xs space-y-1 ${
+                            item.aiReview ? 'border-amber-300 bg-amber-50/40' : 'border-slate-200'
+                          }`}
                         >
                           <div className="flex items-start justify-between gap-1">
                             <span className="font-medium text-slate-800 truncate">
@@ -1209,6 +1476,42 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                               Rp {item.subtotalPrice.toLocaleString('id-ID')}
                             </span>
                           </div>
+
+                          {item.aiReview && (
+                            <div className="text-[10.5px] text-amber-700 flex items-start gap-1">
+                              <TriangleAlert className="w-3 h-3 shrink-0 mt-px" />
+                              <span>⚠ {item.aiReview.reason}</span>
+                            </div>
+                          )}
+                          {item.itemNotes && (
+                            <div className="text-[10.5px] text-slate-400 italic">{item.itemNotes}</div>
+                          )}
+                          {item.aiReview?.unresolved && (
+                            <select
+                              value=""
+                              onChange={(e) => handleAssignProduct(idx, e.target.value)}
+                              className="w-full bg-white border border-amber-300 rounded px-1.5 py-1 text-[11px] text-slate-700"
+                            >
+                              <option value="">Pilih menu yang sesuai...</option>
+                              {availableProducts
+                                .filter(
+                                  (p) =>
+                                    p.productKind !== 'topping' &&
+                                    !isToppingBasedZeroPriceMenu(p, products, channelCategory)
+                                )
+                                .sort((a, b) => {
+                                  const needle = item.productName.trim().toLowerCase();
+                                  const aMatch = a.name.toLowerCase().includes(needle) ? 0 : 1;
+                                  const bMatch = b.name.toLowerCase().includes(needle) ? 0 : 1;
+                                  return aMatch - bMatch;
+                                })
+                                .map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {`${formatProductDisplayName(p)} · Rp ${resolvePosUnitPrice(p, channelCategory).toLocaleString('id-ID')}`}
+                                  </option>
+                                ))}
+                            </select>
+                          )}
 
                           {/* Stepper */}
                           <div className="flex items-center justify-between pt-0.5 text-[11px]">
@@ -1429,7 +1732,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
-                      disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
+                      disabled={
+                        isSubmitting ||
+                        cartItems.length === 0 ||
+                        !pricingValidation.isValid ||
+                        !orderCartValidation.isValid
+                      }
                       onClick={() => executeSave('draft')}
                       className="py-2 px-3 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold disabled:opacity-50 cursor-pointer"
                     >
@@ -1438,7 +1746,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                     <button
                       type="button"
-                      disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
+                      disabled={
+                        isSubmitting ||
+                        cartItems.length === 0 ||
+                        !pricingValidation.isValid ||
+                        !orderCartValidation.isValid
+                      }
                       onClick={() => executeSave('transaksi')}
                       className="py-2 px-3 rounded-xl bg-[#3C21B7] hover:bg-[#3119A3] text-white text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer"
                     >
@@ -1448,7 +1761,12 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 
                   <button
                     type="button"
-                    disabled={isSubmitting || cartItems.length === 0 || !pricingValidation.isValid}
+                    disabled={
+                      isSubmitting ||
+                      cartItems.length === 0 ||
+                      !pricingValidation.isValid ||
+                      !orderCartValidation.isValid
+                    }
                     onClick={() => executeSave('transaksi_cetak')}
                     className="w-full py-2 px-3 rounded-xl bg-[#EDE7F6] hover:bg-[#E3D8F4] text-[#3C21B7] text-xs font-bold shadow-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
@@ -1542,6 +1860,122 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
                     <button
                       type="button"
                       onClick={handleConfirmToppings}
+                      className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-semibold cursor-pointer shadow-xs"
+                    >
+                      Tambahkan
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* CATALOG TOPPING PICKER MODAL FOR RP0 MENU (SEBLAK) */}
+            {activeCatalogToppingMenu && (
+              <div
+                className="fixed inset-0 z-[60] flex items-center justify-center p-3 bg-[#1C1635]/60 backdrop-blur-xs animate-in fade-in duration-150 font-['Plus_Jakarta_Sans']"
+                onClick={() => setActiveCatalogToppingMenu(null)}
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  className="bg-white rounded-[24px] p-4 sm:p-5 w-full max-w-sm shadow-2xl border border-slate-100 space-y-3"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
+                    <h3 className="font-bold text-xs text-[#1C1635]">
+                      Pilih Topping {formatProductDisplayName(activeCatalogToppingMenu)}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setActiveCatalogToppingMenu(null)}
+                      className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-slate-500"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between px-2 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                    <span className="font-semibold text-slate-700">Jumlah Porsi</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogParentQty((q) => Math.max(1, q - 1))}
+                        className="w-5 h-5 rounded bg-white border border-slate-200 text-slate-700 font-bold flex items-center justify-center"
+                      >
+                        -
+                      </button>
+                      <span className="w-5 text-center font-bold">{catalogParentQty}</span>
+                      <button
+                        type="button"
+                        onClick={() => setCatalogParentQty((q) => q + 1)}
+                        className="w-5 h-5 rounded bg-[#EDE7F6] text-[#3C21B7] font-bold flex items-center justify-center"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                    {getValidToppingsForMenu(activeCatalogToppingMenu, products, channelCategory).map((top) => {
+                      const qty = catalogToppingPicks[top.id] || 0;
+                      const topPrice = resolvePosUnitPrice(top, channelCategory);
+                      return (
+                        <div
+                          key={top.id}
+                          className="flex items-center justify-between p-2 rounded-lg border border-slate-200 text-xs"
+                        >
+                          <div>
+                            <span className="font-medium text-slate-800 block">
+                              {formatProductDisplayName(top)}
+                            </span>
+                            <span className="text-[10px] text-slate-400">
+                              Rp {topPrice.toLocaleString('id-ID')} / {top.salesUnit || 'porsi'}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCatalogToppingPicks((prev) => ({
+                                  ...prev,
+                                  [top.id]: Math.max(0, (prev[top.id] || 0) - 1),
+                                }))
+                              }
+                              className="w-5 h-5 rounded bg-slate-100 text-slate-700 font-bold flex items-center justify-center"
+                            >
+                              -
+                            </button>
+                            <span className="w-5 text-center font-bold text-xs">{qty}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCatalogToppingPicks((prev) => ({
+                                  ...prev,
+                                  [top.id]: (prev[top.id] || 0) + 1,
+                                }))
+                              }
+                              className="w-5 h-5 rounded bg-[#EDE7F6] text-[#3C21B7] font-bold flex items-center justify-center"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setActiveCatalogToppingMenu(null)}
+                      className="min-h-[38px] px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleConfirmCatalogToppings}
                       className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] text-white text-xs font-semibold cursor-pointer shadow-xs"
                     >
                       Tambahkan

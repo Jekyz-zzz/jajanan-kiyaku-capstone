@@ -178,6 +178,27 @@ export function getSellableToppingsForPos(toppings?: ProductTopping[]): ProductT
   return toppings.filter((top) => top.isActive && top.sellingPrice > 0);
 }
 
+export function formatProductDisplayName(
+  product: Pick<ProductItem, 'name' | 'variant'>
+): string {
+  const variant = typeof product.variant === 'string' ? product.variant.trim() : '';
+  return variant ? `${product.name} — ${variant}` : product.name;
+}
+
+export function matchesProductSearch(
+  product: Pick<ProductItem, 'name' | 'category' | 'variant'>,
+  query: string
+): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const variant = typeof product.variant === 'string' ? product.variant.toLowerCase() : '';
+  return (
+    product.name.toLowerCase().includes(q) ||
+    product.category.toLowerCase().includes(q) ||
+    variant.includes(q)
+  );
+}
+
 /**
  * Resolve unit price for a fixed product in POS according to active sales channel.
  */
@@ -195,13 +216,51 @@ export function resolvePosUnitPrice(
 }
 
 /**
+ * Return valid, active, priced (> Rp0) TOPPING products belonging to the same category
+ * as `menuProduct`. Strictly excludes TAMBAHAN and MENU items.
+ */
+export function getValidToppingsForMenu(
+  menuProduct: ProductItem,
+  allProducts: ProductItem[],
+  channelCategory: 'Offline Store' | 'Online Store' = 'Offline Store'
+): ProductItem[] {
+  const menuCat = (menuProduct.category || '').trim().toLowerCase();
+  if (!menuCat) return [];
+  return allProducts.filter((p) => {
+    if (p.isActive === false || p.status === 'Pre-Order') return false;
+    if (p.itemType !== 'TOPPING') return false;
+    if ((p.category || '').trim().toLowerCase() !== menuCat) return false;
+    return resolvePosUnitPrice(p, channelCategory) > 0;
+  });
+}
+
+/**
+ * True only for Rp0 MENU items (like Seblak) whose price comes from valid TOPPING
+ * products in the same category. Never returns true for TAMBAHAN (e.g. A01 Extra Cabe)
+ * or unpriced items without valid toppings.
+ */
+export function isToppingBasedZeroPriceMenu(
+  product: ProductItem,
+  allProducts: ProductItem[],
+  channelCategory: 'Offline Store' | 'Online Store' = 'Offline Store'
+): boolean {
+  if (product.isActive === false || product.status === 'Pre-Order') return false;
+  if (product.productKind === 'topping') return false;
+  if (product.itemType !== 'MENU') return false;
+  if (resolvePosUnitPrice(product, channelCategory) > 0) return false;
+  return getValidToppingsForMenu(product, allProducts, channelCategory).length > 0;
+}
+
+/**
  * Determine whether a product is allowed to be selected as a POS transaction item.
  * Products with Rp0 normal selling price (or topping products without active Rp>0 toppings)
- * must remain editable in Produk & HPP but cannot be sold in POS.
+ * must remain editable in Produk & HPP but cannot be sold in POS unless they are
+ * topping-based Rp0 MENU items (e.g. Seblak) with valid TOPPING products available.
  */
 export function isProductSellableInPos(
   product: ProductItem,
-  channelCategory: 'Offline Store' | 'Online Store' = 'Offline Store'
+  channelCategory: 'Offline Store' | 'Online Store' = 'Offline Store',
+  allProducts?: ProductItem[]
 ): boolean {
   if (product.isActive === false) return false;
   if (product.status === 'Pre-Order') return false;
@@ -210,9 +269,127 @@ export function isProductSellableInPos(
     return getSellableToppingsForPos(product.toppings).length > 0;
   }
 
-  if (product.sellingPriceOffline <= 0) return false;
+  if (product.sellingPriceOffline <= 0) {
+    if (allProducts && isToppingBasedZeroPriceMenu(product, allProducts, channelCategory)) {
+      return true;
+    }
+    return false;
+  }
   const effectivePrice = resolvePosUnitPrice(product, channelCategory);
   return effectivePrice > 0;
+}
+
+export interface SeblakCartRow {
+  productId: string;
+  productName: string;
+  category: string;
+  productKind: ProductKind;
+  salesUnit: string;
+  quantity: number;
+  unitPrice: number;
+  unitHpp: number;
+  subtotalPrice: number;
+  subtotalHpp: number;
+  itemNotes?: string;
+}
+
+export function buildSeblakWithToppingsCartRows(args: {
+  parentProduct: ProductItem;
+  parentQuantity: number;
+  toppingSelections: Array<{ toppingId: string; quantity: number }>;
+  allProducts: ProductItem[];
+  channelCategory: 'Offline Store' | 'Online Store';
+}): { ok: true; rows: SeblakCartRow[]; totalPrice: number } | { ok: false; error: string } {
+  const { parentProduct, parentQuantity, toppingSelections, allProducts, channelCategory } = args;
+  if (!isToppingBasedZeroPriceMenu(parentProduct, allProducts, channelCategory)) {
+    return { ok: false, error: 'Produk ini tidak mendukung harga berbasis topping.' };
+  }
+  if (!Number.isFinite(parentQuantity) || parentQuantity <= 0) {
+    return { ok: false, error: 'Kuantitas produk harus lebih dari 0.' };
+  }
+
+  const validToppings = getValidToppingsForMenu(parentProduct, allProducts, channelCategory);
+  const validById = new Map(validToppings.map((t) => [String(t.id), t]));
+  const toppingRows: SeblakCartRow[] = [];
+
+  for (const sel of toppingSelections) {
+    if (!Number.isFinite(sel.quantity) || sel.quantity <= 0) continue;
+    const top = validById.get(String(sel.toppingId));
+    if (!top) {
+      return { ok: false, error: 'Terdapat topping tidak valid atau belum memiliki harga jual.' };
+    }
+    const unitPrice = resolvePosUnitPrice(top, channelCategory);
+    if (unitPrice <= 0) {
+      return { ok: false, error: `Topping ${top.name} belum memiliki harga jual valid.` };
+    }
+    const effectiveQty = sel.quantity * parentQuantity;
+    toppingRows.push({
+      productId: top.id,
+      productName: top.name,
+      category: top.category,
+      productKind: 'fixed',
+      salesUnit: top.salesUnit || 'porsi',
+      quantity: effectiveQty,
+      unitPrice,
+      unitHpp: top.hpp,
+      subtotalPrice: unitPrice * effectiveQty,
+      subtotalHpp: top.hpp * effectiveQty,
+      itemNotes: `Topping untuk ${parentProduct.name}`,
+    });
+  }
+
+  if (toppingRows.length === 0) {
+    return { ok: false, error: 'Pilih minimal 1 topping yang valid untuk Seblak.' };
+  }
+
+  const parentRow: SeblakCartRow = {
+    productId: parentProduct.id,
+    productName: parentProduct.name,
+    category: parentProduct.category,
+    productKind: 'fixed',
+    salesUnit: parentProduct.salesUnit || 'mangkuk',
+    quantity: parentQuantity,
+    unitPrice: 0,
+    unitHpp: 0,
+    subtotalPrice: 0,
+    subtotalHpp: 0,
+    itemNotes: 'Harga mengikuti topping',
+  };
+
+  const totalPrice = toppingRows.reduce((sum, row) => sum + row.subtotalPrice, 0);
+  return { ok: true, rows: [parentRow, ...toppingRows], totalPrice };
+}
+
+export function validateSeblakCartState(
+  cartItems: Array<Pick<SeblakCartRow, 'productId' | 'productKind' | 'unitPrice' | 'subtotalPrice'>>,
+  allProducts: ProductItem[],
+  channelCategory: 'Offline Store' | 'Online Store'
+): { isValid: boolean; error?: string } {
+  const productById = new Map(allProducts.map((p) => [String(p.id), p]));
+  const zeroPriceMenus = cartItems.filter((item) => {
+    if (!item.productId || item.productKind === 'topping' || item.unitPrice > 0) return false;
+    const prod = productById.get(String(item.productId));
+    return Boolean(prod && prod.itemType === 'MENU' && resolvePosUnitPrice(prod, channelCategory) <= 0);
+  });
+
+  if (zeroPriceMenus.length === 0) {
+    return { isValid: true };
+  }
+
+  const hasValidTopping = cartItems.some((item) => {
+    if (!item.productId || item.subtotalPrice <= 0) return false;
+    const prod = productById.get(String(item.productId));
+    return Boolean(prod && prod.itemType === 'TOPPING' && resolvePosUnitPrice(prod, channelCategory) > 0);
+  });
+
+  if (!hasValidTopping) {
+    return {
+      isValid: false,
+      error: 'Seblak Rp0 wajib memiliki minimal 1 topping valid dengan harga OFFLINE.',
+    };
+  }
+
+  return { isValid: true };
 }
 
 export interface ProductFormValidationInput {

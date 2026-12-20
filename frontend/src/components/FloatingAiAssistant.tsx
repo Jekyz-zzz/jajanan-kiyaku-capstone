@@ -5,16 +5,12 @@ import {
   X,
   Send,
   Sparkles,
-  Calculator,
-  ChevronRight,
   Check,
-  RotateCcw,
-  Bot,
-  ArrowRight,
 } from 'lucide-react';
 import { aiApi } from '../services/api';
 import { aiRecommendationBridge, HppRecommendation } from '../data/aiRecommendationBridge';
 import { useProfileStore } from '../hooks/useProfileStore';
+import { outletStore } from '../data/outletStore';
 
 interface FloatingAiAssistantProps {
   isOpen: boolean;
@@ -23,6 +19,17 @@ interface FloatingAiAssistantProps {
   onConsumeInitialPrompt?: () => void;
 }
 
+type AssistantTopic = 'daily' | 'hpp_and_balance';
+
+const assistantErrorMessages: Record<string, string> = {
+  ERR_AI_001: 'Asisten AI belum dikonfigurasi pada server.',
+  ERR_AI_002: 'Asisten belum menyelesaikan permintaan. Silakan coba lagi sebentar.',
+  ERR_RATE_001: 'Terlalu banyak pertanyaan. Coba lagi dalam satu menit.',
+  ERR_VAL_001: 'Pertanyaan atau pilihan gerai tidak valid. Periksa kembali isianmu.',
+  ERR_AUTH_001: 'Sesi masuk tidak berlaku. Silakan masuk kembali.',
+  ERR_AUTH_002: 'Akunmu tidak memiliki akses ke asisten.',
+};
+
 interface ChatMessage {
   id: string;
   sender: 'ai' | 'user';
@@ -30,60 +37,6 @@ interface ChatMessage {
   suggestions?: string[];
   recommendation?: HppRecommendation;
 }
-
-// Curated realistic mock recommendations for Kiyaku menu prototype
-const MOCK_RECOMMENDATIONS: Record<string, HppRecommendation> = {
-  dimsum: {
-    productName: 'Dimsum Mentai Keju Lumer',
-    category: 'Makanan',
-    hpp: 5200,
-    recommendedPrice: 14000,
-    profit: 8800,
-    margin: 62.8,
-    suggestedOnlinePrice: 17500,
-    recipeNote: 'Kulit Dimsum, Daging Ayam & Udang Olahan, Saus Mentai, Keju Quick Melt.',
-  },
-  udang: {
-    productName: 'Udang Keju Crispy Kiyaku',
-    category: 'Makanan',
-    hpp: 6100,
-    recommendedPrice: 15000,
-    profit: 8900,
-    margin: 59.3,
-    suggestedOnlinePrice: 19000,
-    recipeNote: 'Udang Kupas Segar, Keju Quick Melt, Tepung Roti Crispy, Bumbu Marinasi.',
-  },
-  takoyaki: {
-    productName: 'Takoyaki Gurita Spesial (isi 5)',
-    category: 'Makanan',
-    hpp: 4500,
-    recommendedPrice: 12000,
-    profit: 7500,
-    margin: 62.5,
-    suggestedOnlinePrice: 15000,
-    recipeNote: 'Adonan Takoyaki, Potongan Gurita, Saus Takoyaki, Katsuobushi, Mayones.',
-  },
-  matcha: {
-    productName: 'Es Matcha Latte Kiyaku 16oz',
-    category: 'Minuman',
-    hpp: 3800,
-    recommendedPrice: 10000,
-    profit: 6200,
-    margin: 62.0,
-    suggestedOnlinePrice: 12500,
-    recipeNote: 'Bubuk Matcha Premium, Susu Kental Manis & Fresh Milk, Es Batu, Cup 16oz.',
-  },
-  cireng: {
-    productName: 'Cireng Salju Bumbu Rujak',
-    category: 'Makanan',
-    hpp: 3200,
-    recommendedPrice: 9000,
-    profit: 5800,
-    margin: 64.4,
-    suggestedOnlinePrice: 11500,
-    recipeNote: 'Tepung Tapioka, Daun Bawang, Minyak Goreng, Gula Merah & Bumbu Rujak.',
-  },
-};
 
 export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
   isOpen,
@@ -98,17 +51,18 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     {
       id: 'welcome',
       sender: 'ai',
-      text: `Halo ${profile.name}! Ada yang bisa saya bantu untuk cek HPP atau rekomendasi harga jual menu?`,
+      text: `Halo ${profile.name}! Ada yang bisa saya bantu untuk cek omzet, pengeluaran, laba bersih, atau HPP menu Kiyaku?`,
       suggestions: [
-        'Rekomendasi HPP Dimsum Mentai',
-        'Rekomendasi HPP Udang Keju',
-        'Rekomendasi HPP Takoyaki',
-        'Rekomendasi HPP Es Matcha',
+        'Berapa omzet dan laba bersih hari ini?',
+        'Berapa pengeluaran hari ini?',
+        'Produk apa yang marginnya paling tinggi?',
+        'Bagaimana ringkasan saldo akun hari ini?',
       ],
     },
   ]);
 
   const [input, setInput] = useState('');
+  const [topic, setTopic] = useState<AssistantTopic>('daily');
   const [isTyping, setIsTyping] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -124,7 +78,8 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
 
   useEffect(() => {
     if (isOpen && initialPrompt && initialPrompt.trim()) {
-      handleSendMessage(initialPrompt);
+      setTopic('daily');
+      handleSendMessage(initialPrompt, 'daily');
       onConsumeInitialPrompt?.();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -137,8 +92,8 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
     navigate('/produk-hpp');
   };
 
-  const handleSendMessage = (userText: string) => {
-    if (!userText.trim()) return;
+  const handleSendMessage = (userText: string, messageTopic: AssistantTopic = topic) => {
+    if (!userText.trim() || isTyping) return;
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
@@ -152,13 +107,19 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
 
     void (async () => {
       try {
-        const res = await aiApi.ask({ question: userText });
+        const activeOutletId = outletStore.getActiveOutletId();
+        const res = await aiApi.ask({
+          question: userText,
+          topic: messageTopic,
+          outletId: messageTopic === 'daily' && activeOutletId !== 'all' ? activeOutletId : undefined,
+        });
+        const replyText = res?.answer?.trim();
         setMessages((prev) => [
           ...prev,
           {
             id: `ai-${Date.now()}`,
             sender: 'ai',
-            text: res.answer,
+            text: replyText || 'Maaf, Asisten AI tidak mengembalikan jawaban. Silakan coba lagi.',
           },
         ]);
       } catch (err: any) {
@@ -167,10 +128,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
           {
             id: `ai-${Date.now()}`,
             sender: 'ai',
-            text:
-              err?.code === 'ERR_AI_001'
-                ? 'Asisten AI belum dikonfigurasi pada server (GEMINI_API_KEY belum tersedia).'
-                : err?.message || 'Asisten AI tidak tersedia saat ini.',
+            text: assistantErrorMessages[err?.code] || 'Asisten AI tidak tersedia saat ini. Silakan coba lagi.',
           },
         ]);
       } finally {
@@ -249,7 +207,7 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                       : 'bg-white border border-purple-100/80 text-slate-800 shadow-xs rounded-bl-xs'
                   }`}
                 >
-                  <p className="whitespace-pre-line">{m.text}</p>
+                  <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{m.text}</p>
 
                   {/* ============================================================== */}
                   {/* COMPACT CARD PREVIEW REKOMENDASI HPP                           */}
@@ -322,8 +280,13 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
                     {m.suggestions.map((sug, sIdx) => (
                       <button
                         key={sIdx}
-                        onClick={() => handleSendMessage(sug)}
-                        className="px-2.5 py-1 rounded-full bg-white hover:bg-[#EDE7F6] border border-purple-100 text-[#3C21B7] text-[10px] font-medium transition-colors shadow-2xs cursor-pointer"
+                        disabled={isTyping}
+                        onClick={() => {
+                          const messageTopic = /margin|saldo akun/i.test(sug) ? 'hpp_and_balance' : 'daily';
+                          setTopic(messageTopic);
+                          handleSendMessage(sug, messageTopic);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-white hover:bg-[#EDE7F6] disabled:opacity-50 border border-purple-100 text-[#3C21B7] text-[10px] font-medium transition-colors shadow-2xs cursor-pointer"
                       >
                         {sug}
                       </button>
@@ -344,23 +307,38 @@ export const FloatingAiAssistant: React.FC<FloatingAiAssistantProps> = ({
             <div ref={messagesEndRef} />
           </div>
 
+          <div className="px-3 pt-2 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0">
+            <label htmlFor="kiyaku-assistant-topic" className="text-xs text-slate-600">Topik</label>
+            <select
+              id="kiyaku-assistant-topic"
+              value={topic}
+              disabled={isTyping}
+              onChange={(e) => setTopic(e.target.value as AssistantTopic)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800"
+            >
+              <option value="daily">Laporan harian</option>
+              <option value="hpp_and_balance">HPP &amp; saldo akun</option>
+            </select>
+          </div>
+
           {/* Message Input Footer */}
           <div className="p-3 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0">
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              disabled={isTyping}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   handleSendMessage(input);
                 }
               }}
-              placeholder="Ketik permintaan rekomendasi HPP..."
-              className="flex-1 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8B63DA] transition-all"
+              placeholder={topic === 'daily' ? 'Tanyakan omzet, laba, atau selisih kas...' : 'Tanyakan HPP, margin, atau saldo akun...'}
+              className="flex-1 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#8B63DA] transition-all disabled:opacity-60"
             />
             <button
               onClick={() => handleSendMessage(input)}
-              disabled={!input.trim()}
+              disabled={!input.trim() || isTyping}
               className="w-8 h-8 rounded-xl bg-[#6C47FF] hover:bg-[#5835E5] disabled:opacity-40 text-white flex items-center justify-center transition-all cursor-pointer shadow-xs shrink-0"
               title="Kirim Pesan"
             >

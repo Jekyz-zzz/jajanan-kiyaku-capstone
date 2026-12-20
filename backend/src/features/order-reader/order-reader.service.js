@@ -182,13 +182,31 @@ export function hitungHarga(aiResult, menuRows) {
 
 /**
  * Read a pasted order text into a priced draft (not saved to transactions).
- * @param {string} text
- * @param {{ id: string }} user
+ * @param {string | { text: string, outletId?: string }} input
+ * @param {{ id: string, role?: string }} user
  * @param {typeof orderReaderRepository} [repo]
  * @param {{ fetchImpl?: typeof fetch, url?: string, apiKey?: string, timeoutMs?: number }} [aiDeps]
+ * @param {object} [accessOpts]
  */
-export async function bacaPesanan(text, user, repo = orderReaderRepository, aiDeps = {}) {
-  const menuRows = await repo.findActiveMenu();
+export async function bacaPesanan(input, user, repo = orderReaderRepository, aiDeps = {}, accessOpts = {}) {
+  const text = typeof input === 'string' ? input : input.text;
+  const outletId = typeof input === 'string' ? undefined : input.outletId;
+
+  if (outletId) {
+    if (typeof repo.findOutletById === 'function') {
+      const outlet = await repo.findOutletById(outletId);
+      if (!outlet || outlet.isActive !== true) {
+        throw new NotFoundError('Outlet not found or inactive');
+      }
+    }
+    await assertOutletAccess(user, outletId, accessOpts);
+  }
+
+  const menuRows = await repo.findActiveMenu({
+    outletId,
+    userId: String(user.id),
+    role: user.role,
+  });
   if (menuRows.length === 0) {
     throw new AppError(409, 'ERR_CONFLICT_001', 'No active products found; seed the menu catalog first');
   }

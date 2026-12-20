@@ -1,0 +1,113 @@
+{
+  "waktu_wib": "2026-12-18T22:03:27.852108+07:00",
+  "tanggal_wib": "2026-12-18",
+  "outletId": "1",
+  "gerai": "Warung Jajanan Kiyaku",
+  "role": "ADMIN_PUSAT",
+  "status_db": "connected",
+  "laporan_http": 200,
+  "laporan": {
+    "hasTransactions": true,
+    "saleCount": 6,
+    "expenseCount": 1,
+    "closedSessions": 3,
+    "amounts_idr": {
+      "revenue_idr": "126000.00",
+      "expenses_idr": "5000.00",
+      "profit_idr": "121000.00",
+      "cash_variance_idr": "-194924.00",
+      "qris_variance_idr": "36000.00"
+    }
+  },
+  "ai": {
+    "http": 200,
+    "mode": "gemini",
+    "source": "express",
+    "status": "answered",
+    "tool": "get_daily_summary",
+    "report_date": "2026-12-18",
+    "jawaban": "Laporan Kiyaku 2026-12-18 (gerai 1).\nPemasukan: Rp126.000\nPengeluaran: Rp5.000\nLaba: Rp121.000\nSelisih tunai: −Rp194.924\nSelisih QRIS: Rp36.000.",
+    "amounts_idr": {
+      "revenue_idr": "126000",
+      "expenses_idr": "5000",
+      "profit_idr": "121000",
+      "cash_variance_idr": "-194924",
+      "qris_variance_idr": "36000"
+    }
+  },
+  "cocok_per_metrik": {
+    "revenue_idr": true,
+    "expenses_idr": true,
+    "profit_idr": true,
+    "cash_variance_idr": true,
+    "qris_variance_idr": true
+  },
+  "laporan_stabil": true,
+  "lulus": true,
+  "pos_ui": {
+    "tanggal_wib": "2026-12-18",
+    "gerai": "Warung Jajanan Kiyaku",
+    "outletId": "1",
+    "filter": "Hari Ini",
+    "laporan_terlihat_idr": {
+      "total_omzet": "126000",
+      "total_pengeluaran": "5000",
+      "keuntungan_bersih": "121000"
+    },
+    "pertanyaan": "Ringkasan harian 2026-12-18",
+    "jawaban_terlihat": "Laporan Kiyaku 2026-12-18 (gerai 1). Pemasukan: Rp126.000 Pengeluaran: Rp5.000 Laba: Rp121.000 Selisih tunai: −Rp194.924 Selisih QRIS: Rp36.000.",
+    "cocok_dengan_laporan_api_dan_jawaban_ai": true
+  },
+  "uji_awal": {
+    "waktu_wib": "2026-12-18T20:50:17.266461+07:00",
+    "tanggal_wib": "2026-12-18",
+    "outletId": "1",
+    "gerai": "Warung Jajanan Kiyaku",
+    "role": "ADMIN_PUSAT",
+    "status_db": "connected",
+    "laporan_http": 200,
+    "laporan": {
+      "hasTransactions": true,
+      "saleCount": 5,
+      "expenseCount": 1,
+      "closedSessions": 2,
+      "amounts_idr": {
+        "revenue_idr": "116000.00",
+        "expenses_idr": "5000.00",
+        "profit_idr": "111000.00",
+        "cash_variance_idr": "-94924.00",
+        "qris_variance_idr": "16000.00"
+      }
+    },
+    "ai": {
+      "http": 200,
+      "mode": "gemini",
+      "source": "express",
+      "status": "answered",
+      "tool": "get_daily_summary",
+      "report_date": "2026-12-18",
+      "jawaban": "Laporan Kiyaku 2026-12-18 (gerai 1).\nPemasukan: Rp116.000\nPengeluaran: Rp5.000\nLaba: Rp111.000\nSelisih tunai: −Rp94.924\nSelisih QRIS: Rp16.000.",
+      "amounts_idr": {
+        "revenue_idr": "116000",
+        "expenses_idr": "5000",
+        "profit_idr": "111000",
+        "cash_variance_idr": "-94924",
+        "qris_variance_idr": "16000"
+      }
+    },
+    "cocok_per_metrik": {
+      "revenue_idr": true,
+      "expenses_idr": true,
+      "profit_idr": true,
+      "cash_variance_idr": true,
+      "qris_variance_idr": true
+    },
+    "laporan_stabil": true,
+    "lulus": true
+  },
+  "database_mutations_by_test": {
+    "transactions_created": 0,
+    "migrations": 0,
+    "seeds": 0
+  }
+}

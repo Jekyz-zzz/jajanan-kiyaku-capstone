@@ -39,6 +39,15 @@ export const ProductsQuerySchema = z
   })
   .strict();
 
+export const ProductItemTypeSchema = z.enum(['MENU', 'TOPPING', 'TAMBAHAN']);
+
+export const ProductVariantSchema = z
+  .string()
+  .trim()
+  .min(1, 'Variant cannot be empty')
+  .max(150, 'Variant must be at most 150 characters')
+  .nullable();
+
 export const CreateProductSchema = z
   .object({
     sku: z
@@ -53,6 +62,8 @@ export const CreateProductSchema = z
     categoryName: z.string().trim().min(1).max(100).optional(),
     unit: z.string().trim().min(1).max(30).default('pcs'),
     hppMethod: z.enum(['FIXED', 'CUSTOM']).default('FIXED'),
+    itemType: ProductItemTypeSchema.default('MENU'),
+    variant: ProductVariantSchema.optional(),
     isActive: z.boolean().optional(),
     prices: z.array(ProductPriceItemSchema).optional(),
     outletIds: z.array(PositiveBigIntStringSchema).optional(),
@@ -73,6 +84,8 @@ export const UpdateProductSchema = z
     categoryName: z.string().trim().min(1).max(100).optional(),
     unit: z.string().trim().min(1).max(30).optional(),
     hppMethod: z.enum(['FIXED', 'CUSTOM']).optional(),
+    itemType: ProductItemTypeSchema.optional(),
+    variant: ProductVariantSchema.optional(),
     isActive: z.boolean().optional(),
     prices: z.array(ProductPriceItemSchema).optional(),
   })
